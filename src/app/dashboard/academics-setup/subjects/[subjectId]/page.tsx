@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -8,37 +12,42 @@ import {
   ClipboardCheck,
   GraduationCap,
   Plus,
+  Search,
   Save,
   Settings,
-  Trash2,
+  UserMinus,
   Users,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { KpiCard } from '@/components/kpi-card';
 import {
   ApiClientError,
   deleteSubject,
-  deleteSubjectAssignment,
   getAcademicYears,
   getAssessments,
   getClasses,
   getEnrollments,
   getMembers,
   getPerformanceAnalytics,
+  getStudents,
   getSubjectAssignments,
   getSubjects,
   getTerms,
   getTimetableSlots,
   updateSubject,
   upsertSubjectAssignment,
+  unassignSubjectTeacher,
   type AcademicYear,
   type Assessment,
   type ClassSection,
   type Enrollment,
   type PerformanceAnalyticsResponse,
   type SchoolMember,
+  type Student,
   type Subject,
   type SubjectAssignment,
   type Term,
@@ -48,8 +57,16 @@ import { getAccessToken } from '@/lib/auth-storage';
 
 type SubjectTab = 'overview' | 'assignments' | 'assessments' | 'performance' | 'timetable' | 'settings';
 
-function getRefId(val: string | { _id: string }): string {
-  return typeof val === 'string' ? val : val._id;
+function getRefId(val: string | { _id: string } | null): string {
+  return val ? (typeof val === 'string' ? val : val._id) : '';
+}
+
+function getAssessmentDisplayName(name: string): string {
+  const displayName = name.replace(
+    /^(?:TEST|QUIZ|ASSIGNMENT|MIDTERM|EXAM|FINAL\s+EXAM)\s+T\d+\s+[A-Z]+\d+\s+/i,
+    '',
+  ).trim();
+  return displayName || name;
 }
 
 export default function SubjectProfilePage() {
@@ -64,6 +81,7 @@ export default function SubjectProfilePage() {
   const [terms, setTerms] = useState<Term[]>([]);
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
   const [assignments, setAssignments] = useState<SubjectAssignment[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
@@ -79,6 +97,8 @@ export default function SubjectProfilePage() {
   const [assignClassId, setAssignClassId] = useState('');
   const [assignTeacherId, setAssignTeacherId] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const [assessmentClassFilterId, setAssessmentClassFilterId] = useState('');
+  const [assessmentSearch, setAssessmentSearch] = useState('');
 
   // Settings form
   const [editName, setEditName] = useState('');
@@ -98,10 +118,11 @@ export default function SubjectProfilePage() {
     setLoading(true);
     setError(null);
     try {
-      const [subRes, yrRes, teachRes] = await Promise.all([
+      const [subRes, yrRes, teachRes, studentsRes] = await Promise.all([
         getSubjects(token),
         getAcademicYears(token),
         getMembers(token, 'teacher'),
+        getStudents(token),
       ]);
 
       const found = subRes.subjects.find((s) => s._id === subjectId) ?? null;
@@ -114,6 +135,7 @@ export default function SubjectProfilePage() {
 
       setYears(yrRes.academicYears);
       setTeachers(teachRes.members);
+      setStudents(studentsRes.students);
 
       if (yrRes.academicYears.length > 0 && !selectedYearId) {
         const current =
@@ -172,10 +194,60 @@ export default function SubjectProfilePage() {
 
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
   const teacherById = useMemo(() => new Map(teachers.map((t) => [t.userId, t])), [teachers]);
+  const studentById = useMemo(
+    () => new Map(students.map((student) => [student._id, student])),
+    [students],
+  );
   const termById = useMemo(() => new Map(terms.map((t) => [t._id, t])), [terms]);
+  const assignedClassIds = useMemo(
+    () => new Set(assignments.map((a) => getRefId(a.classSectionId))),
+    [assignments],
+  );
+  const subjectClasses = useMemo(
+    () => classes.filter((classSection) => assignedClassIds.has(classSection._id)),
+    [assignedClassIds, classes],
+  );
+  const enrolledCountByClass = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const enrollment of enrollments) {
+      counts.set(
+        enrollment.classSectionId,
+        (counts.get(enrollment.classSectionId) ?? 0) + 1,
+      );
+    }
+    return counts;
+  }, [enrollments]);
+  const studentsByClass = useMemo(() => {
+    const studentsForClass = new Map<string, Student[]>();
+    for (const enrollment of enrollments) {
+      const student = studentById.get(enrollment.studentId);
+      if (!student) continue;
+      const classStudents = studentsForClass.get(enrollment.classSectionId) ?? [];
+      classStudents.push(student);
+      studentsForClass.set(enrollment.classSectionId, classStudents);
+    }
+    return studentsForClass;
+  }, [enrollments, studentById]);
+  const filteredAssessments = useMemo(() => {
+    const query = assessmentSearch.trim().toLowerCase();
+    return assessments.filter((assessment) => {
+      if (assessmentClassFilterId && assessment.classSectionId !== assessmentClassFilterId) {
+        return false;
+      }
+
+      if (!query) return true;
+
+      const className =
+        classById.get(assessment.classSectionId)?.name ?? assessment.classSectionId;
+      const termName = termById.get(assessment.termId)?.name ?? assessment.termId;
+      return `${assessment.name} ${assessment.type.replace(/_/g, ' ')} ${className} ${termName}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [assessmentClassFilterId, assessmentSearch, assessments, classById, termById]);
 
   const distinctTeacherCount = useMemo(() => {
-    const ids = new Set(assignments.map((a) => getRefId(a.teacherUserId)));
+    const ids = new Set(assignments.map((a) => getRefId(a.teacherUserId)).filter(Boolean));
     return ids.size;
   }, [assignments]);
 
@@ -210,15 +282,15 @@ export default function SubjectProfilePage() {
     }
   }
 
-  async function handleRemoveAssignment(assignmentId: string) {
+  async function handleUnassignSubjectTeacher(assignmentId: string) {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
     setNotice(null);
     try {
-      await deleteSubjectAssignment(token, assignmentId);
+      await unassignSubjectTeacher(token, assignmentId);
       await loadYearContext(selectedYearId);
-      setNotice('Teaching assignment removed.');
+      setNotice('Teacher unassigned; the subject remains linked to the class.');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
     }
@@ -284,7 +356,7 @@ export default function SubjectProfilePage() {
         <p className="text-sm text-red-600">{error ?? 'Subject not found.'}</p>
         <Link
           href="/dashboard/academics-setup/subjects"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Subjects
         </Link>
@@ -313,9 +385,12 @@ export default function SubjectProfilePage() {
         {years.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-[var(--krakye-muted)]">Academic year:</span>
-            <select
+            <StyledSelect
               value={selectedYearId}
-              onChange={(e) => setSelectedYearId(e.target.value)}
+              onChange={(e) => {
+                setSelectedYearId(e.target.value);
+                setAssessmentClassFilterId('');
+              }}
               className="rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--krakye-text)]"
             >
               {years.map((y) => (
@@ -323,15 +398,13 @@ export default function SubjectProfilePage() {
                   {y.name} {y.isCurrent ? '(Current)' : ''}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
         )}
       </div>
 
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white p-6 sm:p-8 shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 flex-wrap">
@@ -354,13 +427,15 @@ export default function SubjectProfilePage() {
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold backdrop-blur-xs transition cursor-pointer w-fit"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold backdrop-blur-xs transition cursor-pointer w-fit"
           >
             <Settings className="w-4 h-4" />
             Subject Settings
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {/* Alerts */}
       {error && (
@@ -376,39 +451,38 @@ export default function SubjectProfilePage() {
       )}
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Classes Offering</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {assignments.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {selectedYear?.name ?? 'Selected year'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Assigned Teachers</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {distinctTeacherCount}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Teaching this subject</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Students Studying It</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {enrolledInSubjectCount}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Across assigned classes</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Assessments</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {assessments.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {terms.length} term{terms.length === 1 ? '' : 's'} in year
-          </p>
-        </div>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Classes offering"
+          value={assignments.length}
+          icon={<GraduationCap />}
+          description={selectedYear?.name ?? 'Selected year'}
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Assigned teachers"
+          value={distinctTeacherCount}
+          icon={<Users />}
+          accent="blue"
+          description="Teaching this subject"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Students studying it"
+          value={enrolledInSubjectCount}
+          icon={<UserMinus />}
+          accent="green"
+          description="Across assigned classes"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Assessments"
+          value={assessments.length}
+          icon={<ClipboardCheck />}
+          accent="amber"
+          description={`${terms.length} term${terms.length === 1 ? '' : 's'} in year`}
+          className="min-w-0"
+        />
       </div>
 
       {/* Navigation Tabs */}
@@ -430,7 +504,7 @@ export default function SubjectProfilePage() {
               setTab(item.id);
               setNotice(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
                 ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                 : 'bg-white text-[var(--krakye-muted)] border border-[var(--krakye-border)] hover:text-[var(--krakye-text)]'
@@ -486,7 +560,7 @@ export default function SubjectProfilePage() {
             </button>
 
             <Link
-              href="/dashboard/exams"
+              href="/dashboard/assessment"
               className="group flex items-center justify-between gap-3 rounded-2xl bg-white border border-[var(--krakye-border)] p-4 hover:border-[var(--krakye-purple)]/40 hover:shadow-xs transition"
             >
               <div className="flex items-center gap-3.5">
@@ -494,7 +568,7 @@ export default function SubjectProfilePage() {
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-[var(--krakye-text)]">Exams & Results</p>
+                  <p className="text-sm font-bold text-[var(--krakye-text)]">Assessments & Results</p>
                   <p className="text-xs text-[var(--krakye-muted)]">Open gradebook & scores</p>
                 </div>
               </div>
@@ -561,7 +635,7 @@ export default function SubjectProfilePage() {
                         {cls?.name ?? clsId}
                       </span>
                       <span className="text-[var(--krakye-muted)]">
-                        {t ? `${t.firstName} ${t.lastName}` : tId}
+                        {t ? `${t.firstName} ${t.lastName}` : 'Unassigned'}
                       </span>
                     </div>
                   );
@@ -581,13 +655,13 @@ export default function SubjectProfilePage() {
                 Teaching Assignments · {selectedYear?.name ?? ''}
               </h2>
               <p className="text-xs text-[var(--krakye-muted)]">
-                Every class offering {subject.name} and its assigned teacher.
+                Every class offering {subject.name}, including those without a teacher assigned.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowAssignForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {showAssignForm ? 'Close' : 'Add Teaching Assignment'}
@@ -603,7 +677,7 @@ export default function SubjectProfilePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Class
                 </label>
-                <select
+                <StyledSelect
                   required
                   value={assignClassId}
                   onChange={(e) => setAssignClassId(e.target.value)}
@@ -615,13 +689,13 @@ export default function SubjectProfilePage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Teacher
                 </label>
-                <select
+                <StyledSelect
                   required
                   value={assignTeacherId}
                   onChange={(e) => setAssignTeacherId(e.target.value)}
@@ -633,12 +707,12 @@ export default function SubjectProfilePage() {
                       {t.firstName} {t.lastName}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <button
                 type="submit"
                 disabled={assigning || !assignClassId || !assignTeacherId}
-                className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {assigning ? 'Saving...' : 'Save Assignment'}
               </button>
@@ -650,48 +724,128 @@ export default function SubjectProfilePage() {
               No classes are offering {subject.name} in {selectedYear?.name ?? 'this year'} yet.
             </div>
           ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {assignments.map((a) => {
-                const clsId = getRefId(a.classSectionId);
-                const tId = getRefId(a.teacherUserId);
-                const cls =
-                  typeof a.classSectionId === 'object'
-                    ? a.classSectionId
-                    : classById.get(clsId);
-                const t =
-                  typeof a.teacherUserId === 'object' ? a.teacherUserId : teacherById.get(tId);
-                const studentCount = enrollments.filter((e) => e.classSectionId === clsId).length;
+            <div className="overflow-x-auto rounded-2xl border border-[var(--krakye-border)] bg-white">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-gray-50/90 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">#</th>
+                    <th scope="col" className="px-4 py-3">Class</th>
+                    <th scope="col" className="px-4 py-3">Teacher</th>
+                    <th scope="col" className="px-4 py-3">Students</th>
+                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {assignments.map((assignment, index) => {
+                    const classId = getRefId(assignment.classSectionId);
+                    const teacherId = getRefId(assignment.teacherUserId);
+                    const classSection =
+                      typeof assignment.classSectionId === 'object'
+                        ? assignment.classSectionId
+                        : classById.get(classId);
+                    const classHref = `/dashboard/academics-setup/classes/${classId}`;
+                    const teacher =
+                      typeof assignment.teacherUserId === 'object'
+                        ? assignment.teacherUserId
+                        : teacherById.get(teacherId);
+                    const classStudents = studentsByClass.get(classId) ?? [];
+                    const studentCount = enrolledCountByClass.get(classId) ?? 0;
+                    const visibleStudents = classStudents.slice(0, 2);
+                    const overflowCount = Math.max(0, studentCount - visibleStudents.length);
 
-                return (
-                  <div
-                    key={a._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
-                  >
-                    <div className="min-w-0">
-                      <Link
-                        href={`/dashboard/academics-setup/classes/${clsId}`}
-                        className="text-sm font-bold text-[var(--krakye-text)] hover:text-[var(--krakye-purple)] transition"
+                    return (
+                      <tr
+                        key={assignment._id}
+                        role="link"
+                        tabIndex={0}
+                        aria-label={`Open ${classSection?.name ?? classId} class`}
+                        onClick={() => router.push(classHref)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget || event.key !== 'Enter') return;
+                          event.preventDefault();
+                          router.push(classHref);
+                        }}
+                        className="group cursor-pointer transition-colors hover:bg-[var(--krakye-tint)]/35 focus-visible:outline-2 focus-visible:outline-[var(--krakye-purple)]"
                       >
-                        {cls?.name ?? clsId}
-                      </Link>
-                      <p className="text-xs text-[var(--krakye-muted)] mt-0.5">
-                        Teacher: {t ? `${t.firstName} ${t.lastName}` : tId} ·{' '}
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="w-3 h-3" /> {studentCount} students
-                        </span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoveAssignment(a._id)}
-                      aria-label="Remove assignment"
-                      className="p-2 rounded-xl text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                );
-              })}
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--krakye-muted)]">
+                          {index + 1}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-[var(--krakye-text)] transition group-hover:text-[var(--krakye-purple)]">
+                            {classSection?.name ?? classId}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {teacher ? (
+                            <p className="font-medium text-[var(--krakye-text)]">
+                              {teacher.firstName} {teacher.lastName}
+                            </p>
+                          ) : (
+                            <span className="text-[var(--krakye-muted)]">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span
+                            role="img"
+                            aria-label={`${studentCount} students enrolled`}
+                            className="inline-flex items-center"
+                          >
+                            {studentCount === 0 ? (
+                              <span className="text-[var(--krakye-muted)]">—</span>
+                            ) : visibleStudents.length === 0 ? (
+                              <span className="text-sm font-semibold text-[var(--krakye-text)]">
+                                {studentCount}
+                              </span>
+                            ) : (
+                              <>
+                                {visibleStudents.map((student) => (
+                                  <span
+                                    key={student._id}
+                                    title={`${student.firstName} ${student.lastName}`}
+                                    className="-ml-2 inline-flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)] first:ml-0"
+                                  >
+                                    {student.photoUrl ? (
+                                      <Image
+                                        src={student.photoUrl}
+                                        alt=""
+                                        width={32}
+                                        height={32}
+                                        unoptimized
+                                        className="h-full w-full object-cover"
+                                      />
+                                    ) : (
+                                      `${student.firstName[0] ?? ''}${student.lastName[0] ?? ''}`.toUpperCase()
+                                    )}
+                                  </span>
+                                ))}
+                                {overflowCount > 0 ? (
+                                  <span className="-ml-2 inline-flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-white bg-gray-100 px-1 text-[10px] font-semibold text-gray-600">
+                                    +{overflowCount}
+                                  </span>
+                                ) : null}
+                              </>
+                            )}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleUnassignSubjectTeacher(assignment._id);
+                            }}
+                            aria-label="Unassign teacher"
+                            title="Unassign teacher"
+                            className="inline-flex rounded-full p-2 text-[var(--krakye-muted)] transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                          >
+                            <UserMinus className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -710,12 +864,39 @@ export default function SubjectProfilePage() {
               </p>
             </div>
             <Link
-              href={`/dashboard/exams?yearId=${selectedYearId}&tab=assessments`}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold"
+              href={`/dashboard/assessment?yearId=${selectedYearId}&tab=assessments`}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold"
             >
               <ClipboardCheck className="w-4 h-4" />
-              Open Exams
+              Open Assessments
             </Link>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--krakye-muted)]" />
+              <input
+                type="search"
+                value={assessmentSearch}
+                onChange={(event) => setAssessmentSearch(event.target.value)}
+                placeholder="Search assessments..."
+                aria-label="Search assessments"
+                className="w-full rounded-xl border border-[var(--krakye-border)] bg-white py-2 pl-9 pr-3 text-sm text-[var(--krakye-text)] outline-none focus:border-[var(--krakye-purple)]"
+              />
+            </div>
+            <StyledSelect
+              value={assessmentClassFilterId}
+              onChange={(event) => setAssessmentClassFilterId(event.target.value)}
+              aria-label="Filter assessments by class"
+              className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-sm"
+            >
+              <option value="">All classes</option>
+              {subjectClasses.map((classSection) => (
+                <option key={classSection._id} value={classSection._id}>
+                  {classSection.name}
+                </option>
+              ))}
+            </StyledSelect>
           </div>
 
           {assessments.length === 0 ? (
@@ -723,34 +904,73 @@ export default function SubjectProfilePage() {
               No assessments recorded for {subject.name} in {selectedYear?.name ?? 'this year'}{' '}
               yet.
             </div>
+          ) : filteredAssessments.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
+              No assessments match the selected class or search.
+            </div>
           ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {assessments.map((a) => {
-                const cls = classById.get(a.classSectionId);
-                const trm = termById.get(a.termId);
-                return (
-                  <div
-                    key={a._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[var(--krakye-text)] truncate">
-                        {a.name}
-                      </p>
-                      <p className="text-xs text-[var(--krakye-muted)] truncate">
-                        {cls?.name ?? a.classSectionId} · {trm?.name ?? a.termId} · Max:{' '}
-                        {a.maxScore}
-                      </p>
-                    </div>
-                    <Link
-                      href={`/dashboard/exams?yearId=${selectedYearId}&termId=${a.termId}&classId=${a.classSectionId}&tab=results`}
-                      className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline shrink-0"
-                    >
-                      View Scores
-                    </Link>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto rounded-2xl border border-[var(--krakye-border)] bg-white">
+              <table className="min-w-[760px] w-full text-left text-xs">
+                <thead className="bg-gray-50/90 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">#</th>
+                    <th scope="col" className="px-4 py-3">Name</th>
+                    <th scope="col" className="px-4 py-3">Class</th>
+                    <th scope="col" className="px-4 py-3">Term</th>
+                    <th scope="col" className="px-4 py-3">Type</th>
+                    <th scope="col" className="px-4 py-3">Date</th>
+                    <th scope="col" className="px-4 py-3 text-right">Max score</th>
+                    <th scope="col" className="px-4 py-3 text-right">Scores</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredAssessments.map((assessment, index) => {
+                    const className =
+                      classById.get(assessment.classSectionId)?.name ?? assessment.classSectionId;
+                    const termName = termById.get(assessment.termId)?.name ?? assessment.termId;
+                    const scoresHref = `/dashboard/assessment?yearId=${selectedYearId}&termId=${assessment.termId}&classId=${assessment.classSectionId}&tab=results`;
+
+                    return (
+                      <tr
+                        key={assessment._id}
+                        role="link"
+                        tabIndex={0}
+                        aria-label={`View scores for ${getAssessmentDisplayName(assessment.name)}`}
+                        onClick={() => router.push(scoresHref)}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget || event.key !== 'Enter') return;
+                          event.preventDefault();
+                          router.push(scoresHref);
+                        }}
+                        className="cursor-pointer transition-colors hover:bg-[var(--krakye-tint)]/35 focus-visible:outline-2 focus-visible:outline-[var(--krakye-purple)]"
+                      >
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--krakye-muted)]">
+                          {index + 1}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-[var(--krakye-text)]">
+                          {getAssessmentDisplayName(assessment.name)}
+                        </td>
+                        <td className="px-4 py-3 text-[var(--krakye-text)]">{className}</td>
+                        <td className="px-4 py-3 text-[var(--krakye-text)]">{termName}</td>
+                        <td className="whitespace-nowrap px-4 py-3 capitalize text-[var(--krakye-text)]">
+                          {assessment.type.replace(/_/g, ' ')}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--krakye-text)]">
+                          {new Date(assessment.date).toLocaleDateString()}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-[var(--krakye-text)]">
+                          {assessment.maxScore}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <span className="font-semibold text-[var(--krakye-purple)]">
+                            View scores
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -825,7 +1045,10 @@ export default function SubjectProfilePage() {
               {timetableSlots.map((slot) => {
                 const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
                 const cls = classById.get(slot.classSectionId);
-                const t = teacherById.get(slot.teacherUserId);
+                const teacherId = typeof slot.teacherUserId === 'string'
+                  ? slot.teacherUserId
+                  : slot.teacherUserId._id;
+                const t = teacherById.get(teacherId);
                 return (
                   <div
                     key={slot._id}
@@ -898,7 +1121,7 @@ export default function SubjectProfilePage() {
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 {savingSettings ? 'Saving...' : 'Save Subject'}
@@ -914,7 +1137,7 @@ export default function SubjectProfilePage() {
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="w-full px-4 py-2.5 rounded-xl bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
             >
               Delete Subject
             </button>

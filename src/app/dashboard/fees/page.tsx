@@ -1,26 +1,30 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
-  AlertCircle,
-  BadgePercent,
-  Ban,
   BarChart3,
-  CheckCircle2,
   CreditCard,
   FileText,
   Layers,
   Loader2,
+  Pencil,
   Plus,
   Receipt,
   Search,
   Send,
   Trash2,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { DatePicker } from '@/components/date-picker';
+import { KpiCard } from '@/components/kpi-card';
+import { useAdmin } from '@/lib/admin-context';
 import {
   ApiClientError,
   createFeeStructure,
@@ -31,28 +35,35 @@ import {
   getFeeStructures,
   getFeeSummary,
   getGradeLevels,
-  getInvoiceDetail,
   getInvoices,
   getStudents,
   getTerms,
-  recordPayment,
-  updateInvoice,
+  updateFeeStructure,
   type AcademicYear,
   type FeeItem,
   type FeeScope,
   type FeeStructure,
   type GradeLevel,
   type Invoice,
-  type InvoiceStatus,
-  type Payment,
   type PaymentMethod,
   type SchoolFeeSummary,
   type Student,
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { useClassRosterOptions } from '@/hooks/use-class-roster';
+import {
+  PAYMENT_METHOD_LABELS,
+  StudentFeeAccount,
+  StudentPaymentReceiptModal,
+  downloadPaymentReceiptPdf,
+  formatDate,
+  formatMoney,
+  getStudentName,
+  type ReceiptTarget,
+} from '@/components/fees/student-fee-account';
 
-type FeesTab = 'overview' | 'structures' | 'invoices' | 'payments';
+type FeesTab = 'overview' | 'structures' | 'students' | 'payments';
 
 const SCOPE_LABELS: Record<FeeScope, string> = {
   grade_level: 'Grade Level',
@@ -60,55 +71,22 @@ const SCOPE_LABELS: Record<FeeScope, string> = {
   student: 'Single Student',
 };
 
-const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Cash',
-  mobile_money: 'Mobile Money',
-  bank_transfer: 'Bank Transfer',
-  card: 'Card',
-  other: 'Other',
-};
-
-const STATUS_STYLES: Record<InvoiceStatus, string> = {
-  unpaid: 'bg-red-50 text-red-700 border-red-200',
-  partial: 'bg-amber-50 text-amber-700 border-amber-200',
-  paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  waived: 'bg-blue-50 text-blue-700 border-blue-200',
-  cancelled: 'bg-gray-100 text-gray-500 border-gray-200',
-};
-
-function formatMoney(amount: number, currency = 'GHS'): string {
-  return `${currency} ${amount.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatDate(iso?: string): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function getStudentName(studentRef: Invoice['studentId']): {
-  name: string;
-  number: string;
-} {
-  if (typeof studentRef === 'string') {
-    return { name: studentRef, number: '' };
-  }
-  return {
-    name: `${studentRef.firstName} ${studentRef.lastName}`,
-    number: studentRef.studentNumber,
-  };
-}
+// Shared with the student and parent pages: see StudentFeeAccount.
 
 export default function FeesPage() {
+  const { bootstrap } = useAdmin();
   const [activeTab, setActiveTab] = useState<FeesTab>('overview');
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const {
+    classes,
+    classSectionId,
+    setClassSectionId,
+    students: classRosterStudents,
+    loadingClasses,
+    loadingStudents,
+    error: rosterError,
+  } = useClassRosterOptions();
 
   // Core data
   const [summary, setSummary] = useState<SchoolFeeSummary | null>(null);
@@ -117,24 +95,27 @@ export default function FeesPage() {
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
 
   // Filters
   const [filterYearId, setFilterYearId] = useState('');
-  const [filterStatus, setFilterStatus] = useState<InvoiceStatus | ''>('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [studentSearchQuery, setStudentSearchQuery] = useState('');
+  const [directoryStudents, setDirectoryStudents] = useState<Student[]>([]);
+  const [directoryStudentsLoading, setDirectoryStudentsLoading] = useState(true);
+  const [directoryStudentsError, setDirectoryStudentsError] = useState<string | null>(null);
+  const [studentSearchReloadKey, setStudentSearchReloadKey] = useState(0);
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [studentAccountRefreshKey, setStudentAccountRefreshKey] = useState(0);
+  const [recentPaymentsSearch, setRecentPaymentsSearch] = useState('');
+  const [recentPaymentsPageSize, setRecentPaymentsPageSize] = useState(10);
+  const [recentPaymentsPage, setRecentPaymentsPage] = useState(1);
+  const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
 
   // Modals
   const [showCreateStructure, setShowCreateStructure] = useState(false);
+  const [editingStructureTarget, setEditingStructureTarget] = useState<FeeStructure | null>(null);
   const [showAdHocInvoice, setShowAdHocInvoice] = useState(false);
-  const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
-  const [discountTarget, setDiscountTarget] = useState<Invoice | null>(null);
-  const [detailTarget, setDetailTarget] = useState<{
-    invoice: Invoice;
-    payments: Payment[];
-  } | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<ReceiptTarget | null>(null);
   const [deleteStructureTarget, setDeleteStructureTarget] = useState<FeeStructure | null>(null);
-  const [cancelInvoiceTarget, setCancelInvoiceTarget] = useState<Invoice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const showSuccess = (text: string) => {
@@ -155,17 +136,13 @@ export default function FeesPage() {
     if (!token) return;
     setLoading(true);
     try {
-      const [sumRes, strRes, invRes, yrRes, trmRes, grdRes, stuRes] = await Promise.all([
+      const [sumRes, strRes, invRes, yrRes, trmRes, grdRes] = await Promise.all([
         getFeeSummary(token, filterYearId || undefined),
         getFeeStructures(token, { academicYearId: filterYearId || undefined }),
-        getInvoices(token, {
-          academicYearId: filterYearId || undefined,
-          status: filterStatus || undefined,
-        }),
+        getInvoices(token, { academicYearId: filterYearId || undefined }),
         getAcademicYears(token),
         getTerms(token),
         getGradeLevels(token),
-        getStudents(token),
       ]);
       setSummary(sumRes);
       setStructures(strRes.feeStructures);
@@ -173,33 +150,124 @@ export default function FeesPage() {
       setYears(yrRes.academicYears);
       setTerms(trmRes.terms);
       setGrades(grdRes.gradeLevels);
-      setStudents(stuRes.students);
     } catch (err) {
       showError(err);
     } finally {
       setLoading(false);
     }
-  }, [filterYearId, filterStatus]);
+  }, [filterYearId]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadAll());
   }, [loadAll]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadStudents() {
+      setDirectoryStudentsLoading(true);
+      setDirectoryStudentsError(null);
+      const token = getAccessToken();
+      if (!token) {
+        if (active) {
+          setDirectoryStudentsError('Sign in again to search students.');
+          setDirectoryStudentsLoading(false);
+        }
+        return;
+      }
+      try {
+        const result = await getStudents(token);
+        if (active) setDirectoryStudents(result.students);
+      } catch (err) {
+        if (active) {
+          setDirectoryStudentsError(
+            err instanceof Error ? err.message : 'Could not load students for search.',
+          );
+        }
+      } finally {
+        if (active) setDirectoryStudentsLoading(false);
+      }
+    }
+    void loadStudents();
+    return () => {
+      active = false;
+    };
+  }, [studentSearchReloadKey]);
+
   const yearMap = useMemo(() => new Map(years.map((y) => [y._id, y.name])), [years]);
   const gradeMap = useMemo(() => new Map(grades.map((g) => [g._id, g.name])), [grades]);
 
-  const filteredInvoices = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return invoices;
-    return invoices.filter((inv) => {
-      const { name, number } = getStudentName(inv.studentId);
-      return (
-        inv.invoiceNumber.toLowerCase().includes(q) ||
-        name.toLowerCase().includes(q) ||
-        number.toLowerCase().includes(q)
-      );
+  const studentsInSelectedClass = useMemo(() => {
+    if (!classSectionId) return directoryStudents;
+    if (loadingStudents || rosterError) return [];
+    const rosterIds = new Set(classRosterStudents.map((student) => student._id));
+    return directoryStudents.filter((student) => rosterIds.has(student._id));
+  }, [classRosterStudents, classSectionId, directoryStudents, loadingStudents, rosterError]);
+
+  const filteredStudents = useMemo(() => {
+    const query = studentSearchQuery.trim().toLowerCase();
+    if (!query) return [];
+    return studentsInSelectedClass.filter((student) =>
+      `${student.firstName} ${student.middleName ?? ''} ${student.lastName} ${student.studentNumber}`
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [studentSearchQuery, studentsInSelectedClass]);
+
+  const selectedStudent = studentsInSelectedClass.find((student) => student._id === selectedStudentId);
+
+  async function handleDownloadReceiptPdf() {
+    if (!receiptTarget) {
+      showError(new Error('Select a payment receipt before downloading.'));
+      return;
+    }
+    setDownloadingDocumentId('receipt');
+    try {
+      await downloadPaymentReceiptPdf({
+        schoolName: bootstrap?.school.name ?? 'School',
+        crestUrl: bootstrap?.school.crestUrl,
+        studentName: receiptTarget.studentName,
+        studentNumber: receiptTarget.studentNumber,
+        payment: receiptTarget,
+      });
+    } catch (error) {
+      showError(error);
+    } finally {
+      setDownloadingDocumentId(null);
+    }
+  }
+
+
+  const filteredRecentPayments = useMemo(() => {
+    const query = recentPaymentsSearch.trim().toLowerCase();
+    const payments = summary?.recentPayments ?? [];
+    if (!query) return payments;
+    return payments.filter((payment) => {
+      const { name, number } = getStudentName(payment.studentId);
+      return [
+        payment.receiptNumber,
+        payment.notes ?? '',
+        payment.reference ?? '',
+        PAYMENT_METHOD_LABELS[payment.method],
+        formatMoney(payment.amount, payment.currency),
+        formatDate(payment.paidAt),
+        name,
+        number,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(query);
     });
-  }, [invoices, searchQuery]);
+  }, [recentPaymentsSearch, summary]);
+
+  const recentPaymentsPageCount = Math.max(
+    1,
+    Math.ceil(filteredRecentPayments.length / recentPaymentsPageSize),
+  );
+  const currentRecentPaymentsPage = Math.min(recentPaymentsPage, recentPaymentsPageCount);
+  const visibleRecentPayments = filteredRecentPayments.slice(
+    (currentRecentPaymentsPage - 1) * recentPaymentsPageSize,
+    currentRecentPaymentsPage * recentPaymentsPageSize,
+  );
 
   async function handleGenerateInvoices(structure: FeeStructure) {
     const token = getAccessToken();
@@ -226,39 +294,8 @@ export default function FeesPage() {
     try {
       await deleteFeeStructure(token, deleteStructureTarget._id);
       setDeleteStructureTarget(null);
-      showSuccess('Fee structure deleted.');
+      showSuccess('Fee item deleted. Existing student bills were kept unchanged.');
       await loadAll();
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleCancelInvoice() {
-    if (!cancelInvoiceTarget) return;
-    const token = getAccessToken();
-    if (!token) return;
-    setBusyId(cancelInvoiceTarget._id);
-    try {
-      await updateInvoice(token, cancelInvoiceTarget._id, { status: 'cancelled' });
-      setCancelInvoiceTarget(null);
-      showSuccess('Invoice cancelled.');
-      await loadAll();
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleOpenDetail(inv: Invoice) {
-    const token = getAccessToken();
-    if (!token) return;
-    setBusyId(inv._id);
-    try {
-      const res = await getInvoiceDetail(token, inv._id);
-      setDetailTarget(res);
     } catch (err) {
       showError(err);
     } finally {
@@ -267,16 +304,36 @@ export default function FeesPage() {
   }
 
   const totals = summary?.totals;
-  const totalInvoices =
-    (totals?.unpaidCount ?? 0) +
-    (totals?.partialCount ?? 0) +
-    (totals?.paidCount ?? 0) +
-    (totals?.waivedCount ?? 0);
   const netCollectable = Math.max(0, (totals?.totalBilled ?? 0) - (totals?.totalDiscount ?? 0));
   const collectionPct =
     netCollectable > 0
       ? Math.min(100, Math.round(((totals?.totalPaid ?? 0) / netCollectable) * 100))
       : 0;
+
+  const studentStanding = useMemo(() => {
+    const byStudent = new Map<string, { paid: number; balance: number }>();
+    for (const inv of invoices) {
+      const stId = typeof inv.studentId === 'string' ? inv.studentId : inv.studentId._id;
+      const curr = byStudent.get(stId) ?? { paid: 0, balance: 0 };
+      curr.paid += inv.paidAmount;
+      curr.balance += inv.balance;
+      byStudent.set(stId, curr);
+    }
+    let clearedCount = 0;
+    let partialCount = 0;
+    let unpaidCount = 0;
+    for (const s of byStudent.values()) {
+      if (s.balance <= 0) clearedCount += 1;
+      else if (s.paid > 0) partialCount += 1;
+      else unpaidCount += 1;
+    }
+    return {
+      totalStudents: byStudent.size,
+      clearedCount,
+      partialCount,
+      unpaidCount,
+    };
+  }, [invoices]);
 
   const paymentMethodData = useMemo(() => {
     const payments = summary?.recentPayments ?? [];
@@ -301,17 +358,27 @@ export default function FeesPage() {
 
   const feeStructureData = useMemo(() => {
     const structMap = new Map(structures.map((s) => [s._id, s.name]));
-    const byStruct = new Map<string, { name: string; collected: number; balance: number }>();
+    const byStruct = new Map<string, { name: string; billed: number }>();
+    let totalBilledAcrossItems = 0;
     for (const inv of invoices) {
       const key = inv.feeStructureId ?? 'custom';
-      const name = inv.feeStructureId ? (structMap.get(inv.feeStructureId) ?? 'Fee Item') : 'Custom / Ad-hoc';
-      const curr = byStruct.get(key) ?? { name, collected: 0, balance: 0 };
-      curr.collected += inv.paidAmount;
-      curr.balance += inv.balance;
+      const name = inv.feeStructureId
+        ? structMap.get(inv.feeStructureId) ?? inv.items.map((item) => item.label).join(', ')
+        : 'Custom / Ad-hoc';
+      const curr = byStruct.get(key) ?? { name, billed: 0 };
+      curr.billed += inv.totalAmount;
+      totalBilledAcrossItems += inv.totalAmount;
       byStruct.set(key, curr);
     }
     return Array.from(byStruct.values())
-      .sort((a, b) => b.collected + b.balance - (a.collected + a.balance))
+      .map((item) => ({
+        ...item,
+        pct:
+          totalBilledAcrossItems > 0
+            ? Math.round((item.billed / totalBilledAcrossItems) * 100)
+            : 0,
+      }))
+      .sort((a, b) => b.billed - a.billed)
       .slice(0, 5);
   }, [invoices, structures]);
 
@@ -334,17 +401,10 @@ export default function FeesPage() {
     }));
   }, [summary]);
 
-  const payableInvoices = useMemo(
-    () => invoices.filter((i) => i.balance > 0 && i.status !== 'paid' && i.status !== 'waived'),
-    [invoices],
-  );
-
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
 <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -358,12 +418,12 @@ export default function FeesPage() {
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Fees &amp; Billing</h1>
             <p className="text-sm text-white/80 max-w-xl">
-              Manage fee items, student invoices, waivers, and manual payments.
+              Manage student balances, fee items, bills, and payments.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
-            <select
+            <StyledSelect
               value={filterYearId}
               onChange={(e) => setFilterYearId(e.target.value)}
               aria-label="Filter by academic year"
@@ -375,18 +435,13 @@ export default function FeesPage() {
                   {y.name}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
 
             <button
               type="button"
-              disabled={payableInvoices.length === 0}
-              onClick={() => payableInvoices[0] && setPaymentTarget(payableInvoices[0])}
-              title={
-                payableInvoices.length === 0
-                  ? 'No unpaid or partial invoices to pay'
-                  : 'Record a fee payment'
-              }
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
+              onClick={() => setActiveTab('students')}
+              title="Select a student to record a payment"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
             >
               <Wallet className="w-4 h-4" />
               Record Payment
@@ -395,7 +450,7 @@ export default function FeesPage() {
             <button
               type="button"
               onClick={() => setShowAdHocInvoice(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
             >
               <Receipt className="w-4 h-4" />
               Bill Student
@@ -404,14 +459,16 @@ export default function FeesPage() {
             <button
               type="button"
               onClick={() => setShowCreateStructure(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
             >
               <Plus className="w-4 h-4" />
               New Fee Item
             </button>
           </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {/* Banner */}
       {banner && (
@@ -429,57 +486,43 @@ export default function FeesPage() {
         </div>
       )}
 
-      {/* Calm Summary Stat Cards (matching Attendance style) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-[var(--krakye-surface)] rounded-2xl px-5 py-4 border border-[var(--krakye-border)]/70 shadow-xs flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--krakye-muted)]">Total Billed</p>
-            <p className="text-xl font-bold text-[var(--krakye-text)] mt-0.5 truncate tabular-nums">
-              {formatMoney(totals?.totalBilled ?? 0)}
-            </p>
-            <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">{totalInvoices} invoices</p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-[var(--krakye-purple)] shrink-0" />
-        </div>
-
-        <div className="bg-[var(--krakye-surface)] rounded-2xl px-5 py-4 border border-[var(--krakye-border)]/70 shadow-xs flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--krakye-muted)]">Collected</p>
-            <p className="text-xl font-bold text-[var(--krakye-text)] mt-0.5 truncate tabular-nums">
-              {formatMoney(totals?.totalPaid ?? 0)}
-            </p>
-            <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
-              {totals?.paidCount ?? 0} paid · {collectionPct}% rate
-            </p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-        </div>
-
-        <div className="bg-[var(--krakye-surface)] rounded-2xl px-5 py-4 border border-[var(--krakye-border)]/70 shadow-xs flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--krakye-muted)]">Outstanding</p>
-            <p className="text-xl font-bold text-[var(--krakye-text)] mt-0.5 truncate tabular-nums">
-              {formatMoney(totals?.totalBalance ?? 0)}
-            </p>
-            <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
-              {totals?.unpaidCount ?? 0} unpaid · {totals?.partialCount ?? 0} partial
-            </p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-        </div>
-
-        <div className="bg-[var(--krakye-surface)] rounded-2xl px-5 py-4 border border-[var(--krakye-border)]/70 shadow-xs flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[var(--krakye-muted)]">Waivers &amp; Discounts</p>
-            <p className="text-xl font-bold text-[var(--krakye-text)] mt-0.5 truncate tabular-nums">
-              {formatMoney(totals?.totalDiscount ?? 0)}
-            </p>
-            <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
-              {totals?.waivedCount ?? 0} waived
-            </p>
-          </div>
-          <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-        </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Total billed"
+          value={formatMoney(totals?.totalBilled ?? 0)}
+          icon={<FileText />}
+          description={`${studentStanding.totalStudents} billed student${studentStanding.totalStudents === 1 ? '' : 's'}`}
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Collected"
+          value={formatMoney(totals?.totalPaid ?? 0)}
+          icon={<Wallet />}
+          accent="green"
+          description={`${collectionPct}% collection rate`}
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Outstanding"
+          value={formatMoney(totals?.totalBalance ?? 0)}
+          icon={<CreditCard />}
+          accent="amber"
+          description={`${studentStanding.unpaidCount + studentStanding.partialCount} student${studentStanding.unpaidCount + studentStanding.partialCount === 1 ? '' : 's'} owing`}
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Waivers & discounts"
+          value={formatMoney(totals?.totalDiscount ?? 0)}
+          icon={<Receipt />}
+          accent="blue"
+          description={`${totals?.waivedCount ?? 0} waived`}
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
       </div>
 
       {/* Tabs */}
@@ -488,7 +531,7 @@ export default function FeesPage() {
             [
               { id: 'overview', label: 'Overview', icon: BarChart3 },
               { id: 'structures', label: 'Fee Items', icon: Layers, count: structures.length },
-              { id: 'invoices', label: 'Invoices', icon: FileText, count: invoices.length },
+              { id: 'students', label: 'Students', icon: Users },
               {
                 id: 'payments',
                 label: 'Recent Payments',
@@ -502,7 +545,7 @@ export default function FeesPage() {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
@@ -784,23 +827,21 @@ export default function FeesPage() {
               })()}
             </div>
 
-            {/* Bottom-Left (6 cols): Details-style Invoice Status Stream */}
+            {/* Bottom-Left (6 cols): Details-style Student Account Standing Stream */}
             <div className="lg:col-span-6 bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-xs flex flex-col justify-between gap-5">
               {(() => {
-                const totalInv = Math.max(1, invoices.length);
-                const paidCount = totals?.paidCount ?? invoices.filter((i) => i.status === 'paid').length;
-                const partialCount =
-                  totals?.partialCount ?? invoices.filter((i) => i.status === 'partial').length;
-                const unpaidCount =
-                  totals?.unpaidCount ?? invoices.filter((i) => i.status === 'unpaid').length;
-                const paidPct = Math.round((paidCount / totalInv) * 100);
-                const partialPct = Math.round((partialCount / totalInv) * 100);
-                const unpaidPct = Math.round((unpaidCount / totalInv) * 100);
+                const totalStudents = Math.max(1, studentStanding.totalStudents);
+                const clearedCount = studentStanding.clearedCount;
+                const partialCount = studentStanding.partialCount;
+                const unpaidCount = studentStanding.unpaidCount;
+                const clearedPct = Math.round((clearedCount / totalStudents) * 100);
+                const partialPct = Math.round((partialCount / totalStudents) * 100);
+                const unpaidPct = Math.round((unpaidCount / totalStudents) * 100);
 
                 // Symmetric stream ribbon heights at 3 stages
                 const midY = 70;
-                const h1 = Math.max(10, (paidPct / 100) * 44);
-                const h2 = Math.max(12, ((paidPct + partialPct) / 100) * 50);
+                const h1 = Math.max(10, (clearedPct / 100) * 44);
+                const h2 = Math.max(12, ((clearedPct + partialPct) / 100) * 50);
                 const h3 = Math.max(8, ((100 - unpaidPct * 0.4) / 100) * 42);
 
                 const topOuter = `M 0 ${midY - 14} C 60 ${midY - 14}, 70 ${midY - h1}, 120 ${midY - h1} C 190 ${midY - h1}, 210 ${midY - h2}, 280 ${midY - h2} C 350 ${midY - h2}, 380 ${midY - h3}, 480 ${midY - h3}`;
@@ -815,14 +856,16 @@ export default function FeesPage() {
                   <>
                     <div className="flex items-start justify-between gap-4">
                       <div>
-                        <h3 className="text-sm font-bold text-[var(--krakye-text)]">Invoice Health</h3>
+                        <h3 className="text-sm font-bold text-[var(--krakye-text)]">
+                          Student Account Standing
+                        </h3>
                         <div className="mt-3 flex flex-wrap items-center gap-6">
                           <div>
                             <p className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
-                              {paidPct}%
+                              {clearedPct}%
                             </p>
                             <p className="text-[11px] text-[var(--krakye-muted)]">
-                              Paid ({paidCount})
+                              Cleared ({clearedCount})
                             </p>
                           </div>
                           <div>
@@ -844,7 +887,7 @@ export default function FeesPage() {
                         </div>
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold tabular-nums shrink-0">
-                        {invoices.length} invoices
+                        {studentStanding.totalStudents} students
                       </span>
                     </div>
 
@@ -853,9 +896,9 @@ export default function FeesPage() {
                       <path d={innerRibbon} fill="#7C3AED" opacity="0.85" />
 
                       {[
-                        { x: 100, top: `${paidPct}%`, bot: `${paidCount} paid`, active: false },
+                        { x: 100, top: `${clearedPct}%`, bot: `${clearedCount} cleared`, active: false },
                         { x: 250, top: `${collectionPct}%`, bot: `${partialCount} partial`, active: true },
-                        { x: 400, top: `${unpaidPct}%`, bot: `${unpaidCount} due`, active: false },
+                        { x: 400, top: `${unpaidPct}%`, bot: `${unpaidCount} owing`, active: false },
                       ].map((m) => (
                         <g key={m.x}>
                           <line
@@ -923,38 +966,34 @@ export default function FeesPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                {/* Fee Items */}
+                {/* Billed by Fee Item */}
                 <div className="space-y-3">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--krakye-muted)]">
-                    By Fee Item
+                    Billed by Fee Item
                   </p>
                   {feeStructureData.length === 0 ? (
                     <p className="text-xs text-[var(--krakye-muted)]">
-                      No invoiced fee items yet.
+                      No billed fee items yet.
                     </p>
                   ) : (
-                    feeStructureData.slice(0, 4).map((f) => {
-                      const total = Math.max(1, f.collected + f.balance);
-                      const pct = Math.round((f.collected / total) * 100);
-                      return (
-                        <div key={f.name} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs gap-2">
-                            <span className="font-semibold text-[var(--krakye-text)] truncate">
-                              {f.name}
-                            </span>
-                            <span className="text-[var(--krakye-muted)] tabular-nums shrink-0">
-                              {pct}%
-                            </span>
-                          </div>
-                          <div className="h-2 rounded-full bg-[#F3F4F6] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#7C3AED] transition-all"
-                              style={{ width: `${Math.max(4, pct)}%` }}
-                            />
-                          </div>
+                    feeStructureData.slice(0, 4).map((f) => (
+                      <div key={f.name} className="space-y-1" title={formatMoney(f.billed)}>
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-semibold text-[var(--krakye-text)] truncate">
+                            {f.name}
+                          </span>
+                          <span className="text-[var(--krakye-muted)] tabular-nums shrink-0">
+                            {f.pct}%
+                          </span>
                         </div>
-                      );
-                    })
+                        <div className="h-2 rounded-full bg-[#F3F4F6] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#7C3AED] transition-all"
+                            style={{ width: `${Math.max(4, f.pct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
 
@@ -1009,260 +1048,477 @@ export default function FeesPage() {
             </div>
           </div>
         ) : activeTab === 'structures' ? (
-          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-            {structures.length === 0 ? (
-              <div className="text-center py-16">
-                <Layers className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                <p className="text-sm text-gray-500 font-medium">No fee items yet</p>
-                <p className="text-xs text-gray-400 mt-1">
-                  Create a fee item (e.g. Term 1 Tuition for Grade 1, PTA Polytank Levy for All, or a student charge)
-                </p>
+          structures.length === 0 ? (
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 text-center py-16">
+              <Layers className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+              <p className="text-sm text-gray-500 font-medium">No fee items yet</p>
+              <p className="text-xs text-gray-400 mt-1">
+                Create a fee item (e.g. Term 1 Tuition for Grade 1, PTA Polytank Levy for All, or a student charge)
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+              <div className="hidden grid-cols-[2.5rem_1.5fr_0.9fr_1.1fr_0.9fr_0.75fr_0.9fr_8rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 xl:grid">
+                <span>#</span>
+                <span>Fee Item</span>
+                <span>Grade / Scope</span>
+                <span>Year / Term</span>
+                <span>Due Date</span>
+                <span>Status</span>
+                <span>Amount</span>
+                <span className="text-right">Actions</span>
               </div>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {structures.map((s) => (
+              {structures.map((s, index) => {
+                const scopeDisplay =
+                  s.scope === 'grade_level'
+                    ? (s.gradeLevelId ? gradeMap.get(s.gradeLevelId) : undefined) ?? 'Grade Level'
+                    : s.scope === 'school_wide'
+                      ? 'All Grades'
+                      : 'Single Student';
+                const yearLabel = yearMap.get(s.academicYearId) ?? '—';
+                const termLabel = s.termId
+                  ? terms.find((t) => t._id === s.termId)?.name
+                  : undefined;
+
+                return (
                   <div
                     key={s._id}
-                    className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 hover:bg-gray-50/50 transition-colors"
+                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3.5 transition-colors hover:bg-[var(--krakye-tint)]/35 xl:grid-cols-[2.5rem_1.5fr_0.9fr_1.1fr_0.9fr_0.75fr_0.9fr_8rem] xl:items-center"
                   >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-gray-900">{s.name}</h3>
-                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-50 text-purple-700">
-                          {SCOPE_LABELS[s.scope]}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                            s.status === 'published'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}
-                        >
-                          {s.status === 'published' ? 'Published' : 'Draft'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-500">
-                        {yearMap.get(s.academicYearId) ?? 'Academic Year'}
-                        {s.gradeLevelId ? ` · ${gradeMap.get(s.gradeLevelId) ?? 'Grade'}` : ''}
-                        {s.dueDate ? ` · Due ${formatDate(s.dueDate)}` : ''}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className="text-base font-bold text-gray-900">
-                        {formatMoney(s.totalAmount, s.currency)}
+                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 xl:flex">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Fee Item
                       </span>
-
-                      <button
-                        onClick={() => void handleGenerateInvoices(s)}
-                        disabled={busyId === s._id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-xs font-semibold rounded-xl transition-colors"
-                      >
-                        {busyId === s._id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Send className="w-3.5 h-3.5" />
-                        )}
-                        {s.status === 'published' ? 'Sync Invoices' : 'Publish & Bill'}
-                      </button>
-
-                      {s.status === 'draft' && (
-                        <button
-                          onClick={() => setDeleteStructureTarget(s)}
-                          title="Delete draft"
-                          className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      <p className="truncate text-sm font-semibold text-gray-900">{s.name}</p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Grade / Scope
+                      </span>
+                      <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
+                        {scopeDisplay}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Year / Term
+                      </span>
+                      <p className="truncate text-xs font-medium text-gray-800">{yearLabel}</p>
+                      {termLabel && (
+                        <p className="truncate text-[11px] text-[var(--krakye-muted)]">{termLabel}</p>
                       )}
                     </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Due Date
+                      </span>
+                      <p className="text-xs text-gray-600">
+                        {s.dueDate ? formatDate(s.dueDate) : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Status
+                      </span>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          s.status === 'published'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {s.status === 'published' ? 'Published' : 'Draft'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Amount
+                      </span>
+                      <p className="text-sm font-bold tabular-nums text-gray-900">
+                        {formatMoney(s.totalAmount, s.currency)}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingStructureTarget(s)}
+                        disabled={busyId === s._id}
+                        aria-label={`Edit ${s.name}`}
+                        className="group/btn relative p-2 text-gray-500 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        <span
+                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          Edit
+                        </span>
+                        <span
+                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          Edit
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteStructureTarget(s)}
+                        disabled={busyId === s._id}
+                        aria-label={`Delete ${s.name}`}
+                        className="group/btn relative p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span
+                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          Delete
+                        </span>
+                        <span
+                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          Delete
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateInvoices(s)}
+                        disabled={busyId === s._id}
+                        aria-label={s.status === 'published' ? `Bill students for ${s.name}` : `Publish and bill ${s.name}`}
+                        className="group/btn relative p-2 text-purple-600 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                      >
+                        {busyId === s._id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span
+                          className={`pointer-events-none absolute right-0 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          {s.status === 'published' ? 'Bill Students' : 'Publish & Bill'}
+                        </span>
+                        <span
+                          className={`pointer-events-none absolute right-0 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                          }`}
+                        >
+                          {s.status === 'published' ? 'Bill Students' : 'Publish & Bill'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
-                ))}
+                );
+              })}
+            </div>
+          )
+        ) : activeTab === 'students' ? (
+          <div className="grid gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
+            <section className="space-y-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Find a Student</h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  Search by name or student number. Filter by current class if helpful.
+                </p>
               </div>
-            )}
-          </div>
-        ) : activeTab === 'invoices' ? (
-          <div className="space-y-4">
-            {/* Search & Status Filters */}
-            <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm flex flex-wrap items-center gap-3">
-              <div className="relative flex-1 min-w-[220px]">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                 <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by student name, number, or invoice #..."
-                  className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
+                  type="search"
+                  value={studentSearchQuery}
+                  onChange={(event) => setStudentSearchQuery(event.target.value)}
+                  placeholder="Search all students by name or number"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"
                 />
               </div>
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value as InvoiceStatus | '')}
-                className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-400"
-              >
-                <option value="">All Statuses</option>
-                <option value="unpaid">Unpaid</option>
-                <option value="partial">Partial</option>
-                <option value="paid">Paid</option>
-                <option value="waived">Waived</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-gray-600">
+                  Current Class (optional)
+                </label>
+                <StyledSelect
+                  value={classSectionId}
+                  onChange={(event) => {
+                    setClassSectionId(event.target.value);
+                    setSelectedStudentId('');
+                  }}
+                  disabled={loadingClasses}
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm disabled:opacity-60"
+                >
+                  <option value="">{loadingClasses ? 'Loading classes…' : 'All Classes'}</option>
+                  {classes.map((classSection) => (
+                    <option key={classSection._id} value={classSection._id}>
+                      {classSection.name}
+                    </option>
+                  ))}
+                </StyledSelect>
+                {classSectionId && rosterError && (
+                  <p className="mt-2 text-xs text-red-600">{rosterError}</p>
+                )}
+              </div>
 
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-              {filteredInvoices.length === 0 ? (
-                <div className="text-center py-16">
-                  <FileText className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500">No invoices match the current filters</p>
+              <div className="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto rounded-2xl border border-gray-100">
+                {directoryStudentsLoading ? (
+                  <div className="flex items-center justify-center gap-2 p-6 text-xs text-gray-500">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading students…
+                  </div>
+                ) : directoryStudentsError ? (
+                  <div className="space-y-2 p-6 text-center">
+                    <p className="text-xs text-red-600">{directoryStudentsError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setStudentSearchReloadKey((key) => key + 1)}
+                      className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-200"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : classSectionId && loadingStudents ? (
+                  <div className="flex items-center justify-center gap-2 p-6 text-xs text-gray-500">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading current class…
+                  </div>
+                ) : classSectionId && rosterError ? (
+                  <p className="p-6 text-center text-xs text-red-600">
+                    Could not filter students by this class.
+                  </p>
+                ) : !studentSearchQuery.trim() ? (
+                  <p className="p-6 text-center text-xs text-gray-500">
+                    Enter a student name or number to search.
+                  </p>
+                ) : filteredStudents.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-gray-500">
+                    No students match your search{classSectionId ? ' in this class' : ''}.
+                  </p>
+                ) : (
+                  filteredStudents.map((student) => (
+                    <button
+                      key={student._id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedStudentId(student._id);
+                      }}
+                      className={`w-full px-4 py-3 text-left transition hover:bg-purple-50 ${
+                        selectedStudentId === student._id ? 'bg-purple-50' : 'bg-white'
+                      }`}
+                    >
+                      <span className="block text-sm font-semibold text-gray-900">
+                        {student.firstName} {student.lastName}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-gray-500">{student.studentNumber}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+              {!selectedStudent ? (
+                <div className="flex min-h-64 flex-col items-center justify-center text-center">
+                  <Users className="mb-3 h-9 w-9 text-gray-300" />
+                  <p className="text-sm font-semibold text-gray-700">Select a student to view their account</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Bills and arrears from all academic years will be included.
+                  </p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {filteredInvoices.map((inv) => {
-                    const { name, number } = getStudentName(inv.studentId);
-                    const canPay =
-                      inv.status !== 'paid' && inv.status !== 'waived' && inv.status !== 'cancelled';
-                    return (
-                      <div
-                        key={inv._id}
-                        className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 hover:bg-gray-50/50 transition-colors"
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-mono font-semibold text-purple-600">
-                              {inv.invoiceNumber}
-                            </span>
-                            <span className="text-sm font-bold text-gray-900">{name}</span>
-                            {number && (
-                              <span className="text-xs text-gray-400">({number})</span>
-                            )}
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-xs font-semibold border capitalize ${STATUS_STYLES[inv.status]}`}
-                            >
-                              {inv.status}
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-500">
-                            {inv.items.map((i) => i.label).join(', ')}
-                            {inv.discount > 0
-                              ? ` · Waiver: -${formatMoney(inv.discount, inv.currency)}${inv.discountReason ? ` (${inv.discountReason})` : ''}`
-                              : ''}
-                            {inv.dueDate ? ` · Due ${formatDate(inv.dueDate)}` : ''}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="text-right">
-                            <p className="text-sm font-bold text-gray-900">
-                              Bal: {formatMoney(inv.balance, inv.currency)}
-                            </p>
-                            <p className="text-xs text-gray-400">
-                              Total {formatMoney(inv.totalAmount, inv.currency)} · Paid{' '}
-                              {formatMoney(inv.paidAmount, inv.currency)}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {canPay && (
-                              <>
-                                <button
-                                  onClick={() => setPaymentTarget(inv)}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition-colors"
-                                >
-                                  <Wallet className="w-3.5 h-3.5" />
-                                  Pay
-                                </button>
-                                <button
-                                  onClick={() => setDiscountTarget(inv)}
-                                  title="Apply waiver or scholarship"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-xl transition-colors"
-                                >
-                                  <BadgePercent className="w-3.5 h-3.5" />
-                                  Waive
-                                </button>
-                              </>
-                            )}
-                            <button
-                              onClick={() => void handleOpenDetail(inv)}
-                              className="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-xl transition-colors"
-                            >
-                              Details
-                            </button>
-                            {inv.status !== 'cancelled' && inv.paidAmount === 0 && (
-                              <button
-                                onClick={() => setCancelInvoiceTarget(inv)}
-                                title="Cancel invoice"
-                                className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
-                              >
-                                <Ban className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <StudentFeeAccount
+                  key={selectedStudent._id}
+                  student={selectedStudent}
+                  className={classes.find((item) => item._id === classSectionId)?.name}
+                  years={years}
+                  terms={terms}
+                  refreshKey={studentAccountRefreshKey}
+                  onChanged={() => void loadAll()}
+                />
               )}
-            </div>
+            </section>
           </div>
         ) : (
           /* Recent Payments Tab */
-          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-4 py-4">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Recent Payments</h3>
-                <p className="text-xs text-gray-500">
-                  {payableInvoices.length} unpaid or partial invoice
-                  {payableInvoices.length === 1 ? '' : 's'} awaiting payment
+                <h3 className="text-sm font-semibold text-gray-800">Recent Payments</h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  Payments are recorded on the student account, not against individual bills.
                 </p>
               </div>
               <button
                 type="button"
-                disabled={payableInvoices.length === 0}
-                onClick={() => payableInvoices[0] && setPaymentTarget(payableInvoices[0])}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+                onClick={() => setActiveTab('students')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--krakye-purple-deep)]"
               >
-                <Wallet className="w-3.5 h-3.5" />
-                Record Payment
+                <Wallet className="h-3.5 w-3.5" />
+                Select Student
               </button>
             </div>
-            {!summary || summary.recentPayments.length === 0 ? (
-              <div className="text-center py-16">
-                <Wallet className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                <p className="text-sm text-gray-500">No payments recorded yet</p>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-4 py-4">
+              <label className="flex items-center gap-2 text-xs text-gray-600">
+                Show
+                <StyledSelect
+                  value={recentPaymentsPageSize}
+                  onChange={(event) => {
+                    setRecentPaymentsPageSize(Number(event.target.value));
+                    setRecentPaymentsPage(1);
+                  }}
+                  className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs"
+                  aria-label="Recent payments rows per page"
+                >
+                  {[10, 25, 50].map((size) => (
+                    <option key={size} value={size}>{size}</option>
+                  ))}
+                </StyledSelect>
+                entries
+              </label>
+              <label className="ml-auto flex items-center gap-2 text-xs text-gray-600">
+                Search:
+                <span className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                  <input
+                    value={recentPaymentsSearch}
+                    onChange={(event) => {
+                      setRecentPaymentsSearch(event.target.value);
+                      setRecentPaymentsPage(1);
+                    }}
+                    className="w-44 rounded-md border border-gray-300 py-1.5 pl-7 pr-2 text-xs"
+                    aria-label="Search recent payments"
+                  />
+                </span>
+              </label>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+                <thead className="bg-gray-50 text-gray-700">
+                  <tr>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">No.</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Transaction Date</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Student</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Description</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Amount</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Payment Method</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Status</th>
+                    <th className="border border-gray-200 px-3 py-3 font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRecentPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="border border-gray-200 px-4 py-10 text-center text-gray-500">
+                        {filteredRecentPayments.length === 0 && (summary?.recentPayments.length ?? 0) > 0
+                          ? 'No payments match your search.'
+                          : 'No payments recorded yet.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleRecentPayments.map((payment, index) => {
+                      const { name, number } = getStudentName(payment.studentId);
+                      const timestamp = new Date(payment.paidAt);
+                      return (
+                        <tr
+                          key={payment._id}
+                          className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50/70'}
+                        >
+                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
+                            {(currentRecentPaymentsPage - 1) * recentPaymentsPageSize + index + 1}
+                          </td>
+                          <td className="whitespace-nowrap border border-gray-200 px-3 py-3 text-gray-700">
+                            {timestamp.toLocaleString('en-GB', {
+                              day: 'numeric',
+                              month: 'numeric',
+                              year: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </td>
+                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
+                            <span className="font-medium">{name}</span>
+                            {number && <span className="ml-1 text-gray-500">({number})</span>}
+                          </td>
+                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
+                            <span className="font-medium">{payment.notes || 'No description provided'}</span>
+                            <span className="mt-0.5 block text-[10px] text-gray-500">{payment.receiptNumber}</span>
+                          </td>
+                          <td className="whitespace-nowrap border border-gray-200 px-3 py-3 font-medium tabular-nums text-gray-800">
+                            {formatMoney(payment.amount, payment.currency)}
+                          </td>
+                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
+                            {PAYMENT_METHOD_LABELS[payment.method]}
+                          </td>
+                          <td className="border border-gray-200 px-3 py-3">
+                            <span className="rounded bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">
+                              Success
+                            </span>
+                          </td>
+                          <td className="border border-gray-200 px-3 py-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReceiptTarget({
+                                  receiptNumber: payment.receiptNumber,
+                                  amount: payment.amount,
+                                  currency: payment.currency ?? 'GHS',
+                                  method: payment.method,
+                                  reference: payment.reference,
+                                  notes: payment.notes,
+                                  paidAt: payment.paidAt,
+                                  studentName: name,
+                                  studentNumber: number,
+                                })
+                              }
+                              className="whitespace-nowrap rounded-full bg-purple-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-purple-800"
+                            >
+                              <Receipt className="mr-1 inline h-3 w-3" />
+                              View Receipt
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-gray-600">
+              <span>
+                Showing {filteredRecentPayments.length === 0 ? 0 : (currentRecentPaymentsPage - 1) * recentPaymentsPageSize + 1}
+                {' '}to {Math.min(currentRecentPaymentsPage * recentPaymentsPageSize, filteredRecentPayments.length)}
+                {' '}of {filteredRecentPayments.length} entries
+              </span>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  disabled={currentRecentPaymentsPage <= 1}
+                  onClick={() => setRecentPaymentsPage(currentRecentPaymentsPage - 1)}
+                  className="rounded-l-md border border-gray-200 px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-300"
+                >
+                  Previous
+                </button>
+                <span className="border-y border-gray-200 bg-purple-700 px-3 py-2 font-semibold text-white">
+                  {currentRecentPaymentsPage}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentRecentPaymentsPage >= recentPaymentsPageCount}
+                  onClick={() => setRecentPaymentsPage(currentRecentPaymentsPage + 1)}
+                  className="rounded-r-md border border-gray-200 px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-300"
+                >
+                  Next
+                </button>
               </div>
-            ) : (
-              <div className="divide-y divide-gray-100">
-                {summary.recentPayments.map((p) => {
-                  const { name, number } = getStudentName(p.studentId);
-                  return (
-                    <div
-                      key={p._id}
-                      className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-semibold text-emerald-600">
-                            {p.receiptNumber}
-                          </span>
-                          <span className="text-sm font-bold text-gray-900">{name}</span>
-                          {number && <span className="text-xs text-gray-400">({number})</span>}
-                        </div>
-                        <p className="text-xs text-gray-500">
-                          {PAYMENT_METHOD_LABELS[p.method]}
-                          {p.reference ? ` · Ref: ${p.reference}` : ''}
-                          {' · '}
-                          {formatDate(p.paidAt)}
-                        </p>
-                      </div>
-                      <span className="text-sm font-bold text-emerald-600">
-                        +{formatMoney(p.amount)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            </div>
           </div>
         )}
 
@@ -1272,7 +1528,6 @@ export default function FeesPage() {
           years={years}
           terms={terms}
           grades={grades}
-          students={students}
           onClose={() => setShowCreateStructure(false)}
           onCreated={async () => {
             setShowCreateStructure(false);
@@ -1283,82 +1538,60 @@ export default function FeesPage() {
         />
       )}
 
+      {editingStructureTarget && (
+        <EditFeeStructureModal
+          structure={editingStructureTarget}
+          onClose={() => setEditingStructureTarget(null)}
+          onSaved={async () => {
+            setEditingStructureTarget(null);
+            showSuccess('Fee item and its issued bills were updated.');
+            await loadAll();
+            setStudentAccountRefreshKey((key) => key + 1);
+          }}
+          onError={showError}
+        />
+      )}
+
       {/* Ad-hoc Student Invoice Modal */}
       {showAdHocInvoice && (
         <CreateAdHocInvoiceModal
           years={years}
           terms={terms}
-          students={students}
           onClose={() => setShowAdHocInvoice(false)}
           onCreated={async () => {
             setShowAdHocInvoice(false);
             showSuccess('Student invoice created.');
             await loadAll();
+            setStudentAccountRefreshKey((key) => key + 1);
           }}
           onError={showError}
         />
       )}
 
-      {/* Record Payment Modal */}
-      {paymentTarget && (
-        <RecordPaymentModal
-          invoice={paymentTarget}
-          payableInvoices={payableInvoices}
-          onSelectInvoice={setPaymentTarget}
-          onClose={() => setPaymentTarget(null)}
-          onSaved={async () => {
-            setPaymentTarget(null);
-            showSuccess('Payment recorded.');
-            await loadAll();
-          }}
-          onError={showError}
+      {receiptTarget && (
+        <StudentPaymentReceiptModal
+          payment={receiptTarget}
+          schoolName={bootstrap?.school.name ?? 'School'}
+          crestUrl={bootstrap?.school.crestUrl}
+          studentName={receiptTarget.studentName}
+          studentNumber={receiptTarget.studentNumber}
+          onDownload={() => void handleDownloadReceiptPdf()}
+          isDownloading={downloadingDocumentId === 'receipt'}
+          onClose={() => setReceiptTarget(null)}
         />
       )}
 
-      {/* Discount / Waiver Modal */}
-      {discountTarget && (
-        <DiscountModal
-          invoice={discountTarget}
-          onClose={() => setDiscountTarget(null)}
-          onSaved={async () => {
-            setDiscountTarget(null);
-            showSuccess('Waiver / discount applied.');
-            await loadAll();
-          }}
-          onError={showError}
-        />
-      )}
-
-      {/* Invoice Detail Modal */}
-      {detailTarget && (
-        <InvoiceDetailModal
-          invoice={detailTarget.invoice}
-          payments={detailTarget.payments}
-          onClose={() => setDetailTarget(null)}
-        />
-      )}
-
-      {/* Confirm Delete Draft Structure */}
+      {/* Confirm Delete Fee Item */}
       <ConfirmModal
         open={Boolean(deleteStructureTarget)}
-        title="Delete Fee Structure"
-        description={`Delete draft "${deleteStructureTarget?.name}"? This cannot be undone.`}
+        title="Delete Fee Item"
+        description={`Delete "${deleteStructureTarget?.name}"? Existing student bills will remain unchanged, but this item will no longer be available for future billing.`}
         confirmLabel="Delete"
         busy={Boolean(busyId)}
         onCancel={() => setDeleteStructureTarget(null)}
         onConfirm={() => void handleDeleteStructure()}
       />
 
-      {/* Confirm Cancel Invoice */}
-      <ConfirmModal
-        open={Boolean(cancelInvoiceTarget)}
-        title="Cancel Invoice"
-        description={`Cancel invoice ${cancelInvoiceTarget?.invoiceNumber}?`}
-        confirmLabel="Cancel Invoice"
-        busy={Boolean(busyId)}
-        onCancel={() => setCancelInvoiceTarget(null)}
-        onConfirm={() => void handleCancelInvoice()}
-      />
     </div>
   );
 }
@@ -1369,7 +1602,6 @@ function CreateFeeStructureModal({
   years,
   terms,
   grades,
-  students,
   onClose,
   onCreated,
   onError,
@@ -1377,7 +1609,6 @@ function CreateFeeStructureModal({
   years: AcademicYear[];
   terms: Term[];
   grades: GradeLevel[];
-  students: Student[];
   onClose: () => void;
   onCreated: () => Promise<void>;
   onError: (err: unknown) => void;
@@ -1388,9 +1619,18 @@ function CreateFeeStructureModal({
   const [termId, setTermId] = useState('');
   const [scope, setScope] = useState<FeeScope>('grade_level');
   const [gradeLevelId, setGradeLevelId] = useState(grades[0]?._id ?? '');
-  const [studentId, setStudentId] = useState(students[0]?._id ?? '');
+  const [studentId, setStudentId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const {
+    classes: studentClasses,
+    classSectionId,
+    setClassSectionId,
+    students: classStudents,
+    loadingClasses,
+    loadingStudents: loadingClassStudents,
+    error: classRosterError,
+  } = useClassRosterOptions(academicYearId);
 
   const filteredTerms = terms.filter((t) => !academicYearId || t.academicYearId === academicYearId);
 
@@ -1423,7 +1663,7 @@ function CreateFeeStructureModal({
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-gray-900">New Fee Item</h2>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100">
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-gray-100">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1457,7 +1697,7 @@ function CreateFeeStructureModal({
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">Applies To (Scope)</label>
-            <select
+            <StyledSelect
               value={scope}
               onChange={(e) => setScope(e.target.value as FeeScope)}
               className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
@@ -1465,13 +1705,13 @@ function CreateFeeStructureModal({
               <option value="grade_level">Grade Level (all students in a grade)</option>
               <option value="school_wide">School-Wide (every enrolled student)</option>
               <option value="student">Single Student (individual charge)</option>
-            </select>
+            </StyledSelect>
           </div>
 
           {scope === 'grade_level' && (
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Grade Level</label>
-              <select
+              <StyledSelect
                 required
                 value={gradeLevelId}
                 onChange={(e) => setGradeLevelId(e.target.value)}
@@ -1482,35 +1722,66 @@ function CreateFeeStructureModal({
                     {g.name}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
           )}
 
           {scope === 'student' && (
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Student</label>
-              <select
-                required
-                value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-              >
-                {students.map((st) => (
-                  <option key={st._id} value={st._id}>
-                    {st.firstName} {st.lastName} ({st.studentNumber})
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
+                <StyledSelect
+                  required
+                  value={classSectionId}
+                  onChange={(e) => {
+                    setClassSectionId(e.target.value);
+                    setStudentId('');
+                  }}
+                  disabled={loadingClasses || studentClasses.length === 0}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
+                >
+                  <option value="">
+                    {loadingClasses ? 'Loading classes...' : studentClasses.length ? 'Choose class...' : 'No classes available'}
                   </option>
-                ))}
-              </select>
-            </div>
+                  {studentClasses.map((classSection) => (
+                    <option key={classSection._id} value={classSection._id}>{classSection.name}</option>
+                  ))}
+                </StyledSelect>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Student</label>
+                <StyledSelect
+                  required
+                  value={studentId}
+                  onChange={(e) => setStudentId(e.target.value)}
+                  disabled={!classSectionId || loadingClassStudents}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
+                >
+                  <option value="">
+                    {!classSectionId ? 'Choose a class first...' : loadingClassStudents ? 'Loading students...' : classStudents.length ? 'Choose student...' : 'No enrolled students'}
+                  </option>
+                  {classStudents.map((student) => (
+                    <option key={student._id} value={student._id}>
+                      {student.firstName} {student.lastName} ({student.studentNumber})
+                    </option>
+                  ))}
+                </StyledSelect>
+              </div>
+              {classRosterError ? <p className="text-xs text-red-600">{classRosterError}</p> : null}
+            </>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Academic Year</label>
-              <select
+              <StyledSelect
                 required
                 value={academicYearId}
-                onChange={(e) => setAcademicYearId(e.target.value)}
+                onChange={(e) => {
+                  setAcademicYearId(e.target.value);
+                  setClassSectionId('');
+                  setStudentId('');
+                }}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
               >
                 {years.map((y) => (
@@ -1518,13 +1789,13 @@ function CreateFeeStructureModal({
                     {y.name}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">
                 Term (optional)
               </label>
-              <select
+              <StyledSelect
                 value={termId}
                 onChange={(e) => setTermId(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
@@ -1535,7 +1806,7 @@ function CreateFeeStructureModal({
                     {t.name}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
           </div>
 
@@ -1550,16 +1821,171 @@ function CreateFeeStructureModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl"
+              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-full"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl"
+              className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-semibold rounded-full"
             >
               {submitting ? 'Creating…' : 'Create Fee Item'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function EditFeeStructureModal({
+  structure,
+  onClose,
+  onSaved,
+  onError,
+}: {
+  structure: FeeStructure;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+  onError: (err: unknown) => void;
+}) {
+  const [name, setName] = useState(structure.name);
+  const [items, setItems] = useState(
+    structure.items.map((item) => ({ label: item.label, amount: String(item.amount) })),
+  );
+  const [dueDate, setDueDate] = useState(structure.dueDate?.slice(0, 10) ?? '');
+  const [submitting, setSubmitting] = useState(false);
+  const totalAmount = items.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const token = getAccessToken();
+    if (!token) return;
+    setSubmitting(true);
+    try {
+      await updateFeeStructure(token, structure._id, {
+        name: name.trim(),
+        items: items.map((item) => ({ label: item.label.trim(), amount: Number(item.amount) })),
+        dueDate: dueDate || null,
+      });
+      await onSaved();
+    } catch (err) {
+      onError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl bg-white p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">Edit Fee Item</h2>
+            <p className="mt-1 text-xs text-gray-500">
+              {SCOPE_LABELS[structure.scope]} · {structure.status}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 hover:bg-gray-100">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Saving updates already-issued, non-cancelled bills from this fee item. Recorded payments are kept.
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-600">Fee Item Name</label>
+            <input
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-gray-600">Bill Details</label>
+              <button
+                type="button"
+                onClick={() => setItems((current) => [...current, { label: '', amount: '' }])}
+                className="rounded-full bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100"
+              >
+                Add line item
+              </button>
+            </div>
+            {items.map((item, index) => (
+              <div key={index} className="grid grid-cols-[minmax(0,1fr)_8rem_auto] gap-2">
+                <input
+                  required
+                  aria-label={`Bill detail ${index + 1}`}
+                  value={item.label}
+                  onChange={(event) =>
+                    setItems((current) =>
+                      current.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, label: event.target.value } : entry,
+                      ),
+                    )
+                  }
+                  placeholder="Description"
+                  className="min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  aria-label={`Amount for bill detail ${index + 1}`}
+                  value={item.amount}
+                  onChange={(event) =>
+                    setItems((current) =>
+                      current.map((entry, entryIndex) =>
+                        entryIndex === index ? { ...entry, amount: event.target.value } : entry,
+                      ),
+                    )
+                  }
+                  placeholder="0.00"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={items.length === 1}
+                  onClick={() => setItems((current) => current.filter((_, entryIndex) => entryIndex !== index))}
+                  aria-label={`Remove bill detail ${index + 1}`}
+                  className="rounded-full p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            <p className="text-right text-xs font-semibold text-gray-600">
+              Total: {formatMoney(totalAmount, structure.currency)}
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-600">Due Date (optional)</label>
+            <DatePicker value={dueDate} onChange={setDueDate} placeholder="Select due date" />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-full bg-purple-600 px-5 py-2 text-sm font-semibold text-white hover:bg-purple-700 disabled:opacity-60"
+            >
+              {submitting ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </form>
@@ -1571,19 +1997,17 @@ function CreateFeeStructureModal({
 function CreateAdHocInvoiceModal({
   years,
   terms,
-  students,
   onClose,
   onCreated,
   onError,
 }: {
   years: AcademicYear[];
   terms: Term[];
-  students: Student[];
   onClose: () => void;
   onCreated: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
-  const [studentId, setStudentId] = useState(students[0]?._id ?? '');
+  const [studentId, setStudentId] = useState('');
   const [academicYearId, setAcademicYearId] = useState(years[0]?._id ?? '');
   const [termId, setTermId] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -1591,6 +2015,15 @@ function CreateAdHocInvoiceModal({
   const [discount, setDiscount] = useState(0);
   const [discountReason, setDiscountReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const {
+    classes: studentClasses,
+    classSectionId,
+    setClassSectionId,
+    students: classStudents,
+    loadingClasses,
+    loadingStudents: loadingClassStudents,
+    error: classRosterError,
+  } = useClassRosterOptions(academicYearId);
 
   const filteredTerms = terms.filter((t) => !academicYearId || t.academicYearId === academicYearId);
 
@@ -1622,35 +2055,64 @@ function CreateAdHocInvoiceModal({
       <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-gray-900">Bill Individual Student</h2>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100">
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-gray-100">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
+            <StyledSelect
+              required
+              value={classSectionId}
+              onChange={(e) => {
+                setClassSectionId(e.target.value);
+                setStudentId('');
+              }}
+              disabled={loadingClasses || studentClasses.length === 0}
+              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
+            >
+              <option value="">
+                {loadingClasses ? 'Loading classes...' : studentClasses.length ? 'Choose class...' : 'No classes available'}
+              </option>
+              {studentClasses.map((classSection) => (
+                <option key={classSection._id} value={classSection._id}>{classSection.name}</option>
+              ))}
+            </StyledSelect>
+          </div>
+          <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">Student</label>
-            <select
+            <StyledSelect
               required
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              disabled={!classSectionId || loadingClassStudents}
+              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
             >
-              {students.map((st) => (
-                <option key={st._id} value={st._id}>
-                  {st.firstName} {st.lastName} ({st.studentNumber})
+              <option value="">
+                {!classSectionId ? 'Choose a class first...' : loadingClassStudents ? 'Loading students...' : classStudents.length ? 'Choose student...' : 'No enrolled students'}
+              </option>
+              {classStudents.map((student) => (
+                <option key={student._id} value={student._id}>
+                  {student.firstName} {student.lastName} ({student.studentNumber})
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
+          {classRosterError ? <p className="text-xs text-red-600">{classRosterError}</p> : null}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Academic Year</label>
-              <select
+              <StyledSelect
                 required
                 value={academicYearId}
-                onChange={(e) => setAcademicYearId(e.target.value)}
+                onChange={(e) => {
+                  setAcademicYearId(e.target.value);
+                  setClassSectionId('');
+                  setStudentId('');
+                }}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
               >
                 {years.map((y) => (
@@ -1658,11 +2120,11 @@ function CreateAdHocInvoiceModal({
                     {y.name}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Term</label>
-              <select
+              <StyledSelect
                 value={termId}
                 onChange={(e) => setTermId(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
@@ -1673,7 +2135,7 @@ function CreateAdHocInvoiceModal({
                     {t.name}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
           </div>
 
@@ -1758,14 +2220,14 @@ function CreateAdHocInvoiceModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl"
+              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-full"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl"
+              className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-semibold rounded-full"
             >
               {submitting ? 'Issuing…' : 'Issue Invoice'}
             </button>
@@ -1776,359 +2238,3 @@ function CreateAdHocInvoiceModal({
   );
 }
 
-function RecordPaymentModal({
-  invoice,
-  payableInvoices,
-  onSelectInvoice,
-  onClose,
-  onSaved,
-  onError,
-}: {
-  invoice: Invoice;
-  payableInvoices: Invoice[];
-  onSelectInvoice: (inv: Invoice) => void;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
-  onError: (err: unknown) => void;
-}) {
-  const [amount, setAmount] = useState(invoice.balance);
-  const [method, setMethod] = useState<PaymentMethod>('cash');
-  const [reference, setReference] = useState('');
-  const [paidAt, setPaidAt] = useState(new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    Promise.resolve().then(() => {
-      setAmount(invoice.balance);
-    });
-  }, [invoice._id, invoice.balance]);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const token = getAccessToken();
-    if (!token) return;
-    setSubmitting(true);
-    try {
-      await recordPayment(token, invoice._id, {
-        amount: Number(amount),
-        method,
-        reference: reference.trim() || undefined,
-        paidAt: paidAt || undefined,
-        notes: notes.trim() || undefined,
-      });
-      await onSaved();
-    } catch (err) {
-      onError(err);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">Record Payment</h2>
-            <p className="text-xs text-gray-500">
-              {invoice.invoiceNumber} · Balance {formatMoney(invoice.balance, invoice.currency)}
-            </p>
-          </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {payableInvoices.length > 1 && (
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Invoice</label>
-              <select
-                value={invoice._id}
-                onChange={(e) => {
-                  const next = payableInvoices.find((i) => i._id === e.target.value);
-                  if (next) onSelectInvoice(next);
-                }}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold"
-              >
-                {payableInvoices.map((inv) => {
-                  const stName =
-                    typeof inv.studentId === 'object'
-                      ? `${inv.studentId.firstName} ${inv.studentId.lastName}`
-                      : inv.studentId;
-                  return (
-                    <option key={inv._id} value={inv._id}>
-                      {inv.invoiceNumber} · {stName} (Bal: {formatMoney(inv.balance, inv.currency)})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          )}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Amount</label>
-            <input
-              required
-              type="number"
-              min={0.01}
-              max={invoice.balance}
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value))}
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm font-semibold"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Method</label>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-              >
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Payment Date</label>
-              <DatePicker value={paidAt} onChange={setPaidAt} placeholder="Select date" />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">
-              Reference (optional)
-            </label>
-            <input
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="MoMo ID, bank slip, or receipt #"
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">
-              Notes (optional)
-            </label>
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Any remarks..."
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl"
-            >
-              {submitting ? 'Saving…' : 'Save Payment'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function DiscountModal({
-  invoice,
-  onClose,
-  onSaved,
-  onError,
-}: {
-  invoice: Invoice;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
-  onError: (err: unknown) => void;
-}) {
-  const [discount, setDiscount] = useState(invoice.discount);
-  const [reason, setReason] = useState(invoice.discountReason ?? '');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const token = getAccessToken();
-    if (!token) return;
-    setSubmitting(true);
-    try {
-      await updateInvoice(token, invoice._id, {
-        discount: Number(discount),
-        discountReason: reason.trim() || undefined,
-      });
-      await onSaved();
-    } catch (err) {
-      onError(err);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">Apply Waiver / Scholarship</h2>
-            <p className="text-xs text-gray-500">
-              {invoice.invoiceNumber} · Total {formatMoney(invoice.totalAmount, invoice.currency)}
-            </p>
-          </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-gray-600">Discount Amount</label>
-              <button
-                type="button"
-                onClick={() => setDiscount(invoice.totalAmount)}
-                className="text-xs font-semibold text-blue-600 hover:underline"
-              >
-                Full Waiver ({formatMoney(invoice.totalAmount, invoice.currency)})
-              </button>
-            </div>
-            <input
-              required
-              type="number"
-              min={0}
-              max={invoice.totalAmount}
-              step="0.01"
-              value={discount}
-              onChange={(e) => setDiscount(Number(e.target.value))}
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm font-semibold"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Reason</label>
-            <input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Academic scholarship, Staff child, Hardship waiver"
-              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl"
-            >
-              {submitting ? 'Applying…' : 'Apply'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function InvoiceDetailModal({
-  invoice,
-  payments,
-  onClose,
-}: {
-  invoice: Invoice;
-  payments: Payment[];
-  onClose: () => void;
-}) {
-  const { name, number } = getStudentName(invoice.studentId);
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-xs font-mono font-semibold text-purple-600">
-              {invoice.invoiceNumber}
-            </span>
-            <h2 className="text-lg font-bold text-gray-900">
-              {name} {number ? `(${number})` : ''}
-            </h2>
-          </div>
-          <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="bg-gray-50 rounded-2xl p-4 space-y-2">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Line Items</p>
-          {invoice.items.map((item, idx) => (
-            <div key={idx} className="flex justify-between text-sm text-gray-700">
-              <span>{item.label}</span>
-              <span className="font-semibold">{formatMoney(item.amount, invoice.currency)}</span>
-            </div>
-          ))}
-          {invoice.discount > 0 && (
-            <div className="flex justify-between text-sm text-blue-600 pt-1 border-t border-gray-200">
-              <span>
-                Waiver / Discount{invoice.discountReason ? ` (${invoice.discountReason})` : ''}
-              </span>
-              <span className="font-semibold">
-                -{formatMoney(invoice.discount, invoice.currency)}
-              </span>
-            </div>
-          )}
-          <div className="flex justify-between text-sm font-bold text-gray-900 pt-2 border-t border-gray-200">
-            <span>Remaining Balance</span>
-            <span>{formatMoney(invoice.balance, invoice.currency)}</span>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
-            Payments ({payments.length})
-          </p>
-          {payments.length === 0 ? (
-            <p className="text-xs text-gray-400 py-2">No payments recorded for this invoice.</p>
-          ) : (
-            <div className="divide-y divide-gray-100 border border-gray-100 rounded-2xl">
-              {payments.map((p) => (
-                <div key={p._id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <div>
-                    <p className="font-semibold text-gray-800">{p.receiptNumber}</p>
-                    <p className="text-xs text-gray-400">
-                      {PAYMENT_METHOD_LABELS[p.method]}
-                      {p.reference ? ` · ${p.reference}` : ''} · {formatDate(p.paidAt)}
-                    </p>
-                  </div>
-                  <span className="font-bold text-emerald-600">
-                    +{formatMoney(p.amount, invoice.currency)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}

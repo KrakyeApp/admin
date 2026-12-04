@@ -2,8 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { getBootstrap, type BootstrapResponse } from '@/lib/api-client';
-import { clearTokens, getAccessToken } from '@/lib/auth-storage';
+import {
+  ApiClientError,
+  getBootstrap,
+  SUBSCRIPTION_REQUIRED_EVENT,
+  type BootstrapResponse,
+} from '@/lib/api-client';
+import { clearTokens, getAccessToken, saveAuthRedirectError } from '@/lib/auth-storage';
+
+function getBootstrapErrorMessage(error: unknown): string {
+  const detail = error instanceof ApiClientError ? error.message : 'Please try again.';
+  return `Your school workspace could not be loaded. ${detail}`;
+}
 
 interface AdminContextValue {
   bootstrap: BootstrapResponse | null;
@@ -28,9 +38,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     try {
       const data = await getBootstrap(token);
       setBootstrap(data);
-    } catch {
+    } catch (error) {
+      saveAuthRedirectError(getBootstrapErrorMessage(error));
       clearTokens();
-      router.replace('/login');
+      router.replace('/login?reason=workspace');
     } finally {
       setLoading(false);
     }
@@ -47,10 +58,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       (data) => {
         if (!cancelled) setBootstrap(data);
       },
-      () => {
+      (error) => {
         if (!cancelled) {
+          saveAuthRedirectError(getBootstrapErrorMessage(error));
           clearTokens();
-          router.replace('/login');
+          router.replace('/login?reason=workspace');
         }
       },
     ).finally(() => {
@@ -58,6 +70,16 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     });
     return () => { cancelled = true; };
   }, [router]);
+
+  // A 402 from any page means the subscription just lapsed: reload status so the
+  // shell's read-only banner appears without a page refresh.
+  useEffect(() => {
+    function handleSubscriptionRequired() {
+      void refreshBootstrap();
+    }
+    window.addEventListener(SUBSCRIPTION_REQUIRED_EVENT, handleSubscriptionRequired);
+    return () => window.removeEventListener(SUBSCRIPTION_REQUIRED_EVENT, handleSubscriptionRequired);
+  }, [refreshBootstrap]);
 
   function signOut() {
     clearTokens();

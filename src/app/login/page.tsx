@@ -1,11 +1,25 @@
 'use client';
 
-import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, Sparkles } from 'lucide-react';
+import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { AuthBrandLogo } from '@/components/auth-brand-logo';
+import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { ApiClientError, login } from '@/lib/api-client';
-import { saveTokens } from '@/lib/auth-storage';
+import {
+  clearAuthRedirectError,
+  getAuthRedirectError,
+  saveTokens,
+  subscribeToAuthRedirectError,
+} from '@/lib/auth-storage';
+
+function getLoginRedirectError(): string | null {
+  if (typeof window === 'undefined') return null;
+  const isWorkspaceRedirect =
+    new URLSearchParams(window.location.search).get('reason') === 'workspace';
+  return isWorkspaceRedirect ? getAuthRedirectError() : null;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,9 +30,21 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const redirectError = useSyncExternalStore(
+    subscribeToAuthRedirectError,
+    getLoginRedirectError,
+    () => null,
+  );
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('reason') !== 'workspace') {
+      clearAuthRedirectError();
+    }
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    clearAuthRedirectError();
     setError(null);
     setIsSubmitting(true);
 
@@ -60,30 +86,24 @@ export default function LoginPage() {
     <main className="min-h-screen flex items-center justify-center p-4 sm:p-8 bg-[var(--krakye-bg)]">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 bg-[var(--krakye-surface)] rounded-3xl shadow-xl shadow-purple-950/5 overflow-hidden border border-purple-100/60">
         {/* Left Brand Panel */}
-        <section className="md:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-white bg-gradient-to-br from-[#7B2FF7] via-[#6E2CF2] to-[#5E17EB] relative overflow-hidden">
-          <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-          <div className="absolute -bottom-16 -left-10 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
+        <section className="md:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-[var(--krakye-text)] bg-white relative overflow-hidden border-b border-[var(--krakye-border)] md:border-b-0 md:border-r">
+          <AuthBackgroundPattern />
 
-          <div className="relative z-10 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" strokeWidth={1.8} />
-            </div>
-            <span className="text-xl font-bold tracking-tight">krakye</span>
-          </div>
+          <AuthBrandLogo />
 
           <div className="relative z-10 my-10 md:my-0 space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-purple-200">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[var(--krakye-purple)]">
               Administration Portal
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
               Run your school with clarity.
             </h1>
-            <p className="text-sm text-purple-100/90 leading-relaxed">
+            <p className="text-sm text-[var(--krakye-muted)] leading-relaxed">
               Manage admissions, attendance, fees, and academics from one modular workspace.
             </p>
           </div>
 
-          <div className="relative z-10 text-xs text-purple-200/90">
+          <div className="relative z-10 text-xs text-[var(--krakye-muted)]">
             Modular SaaS · Built for modern schools
           </div>
         </section>
@@ -97,12 +117,12 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {error && (
+          {(error || redirectError) && (
             <div
               role="alert"
               className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
             >
-              {error}
+              {error || redirectError}
             </div>
           )}
 
@@ -204,7 +224,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
+              className="w-full mt-2 py-2.5 px-4 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
             >
               {isSubmitting ? 'Signing in...' : 'Sign in'}
               {!isSubmitting && <ArrowRight className="w-4 h-4" />}

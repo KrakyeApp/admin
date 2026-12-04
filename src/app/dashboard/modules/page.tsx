@@ -1,5 +1,8 @@
 'use client';
 
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+import { ModuleColorIcon } from '@/components/module-icons';
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,15 +13,18 @@ import {
   Layers,
   LifeBuoy,
   Loader2,
+  Lock,
   Sparkles,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAdmin } from '@/lib/admin-context';
 import {
   ApiClientError,
+  getBillingPlans,
   getModules,
   updateSchoolModules,
   type ModuleDefinition,
@@ -37,7 +43,7 @@ interface ModuleShowcaseMeta {
 const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   directory: {
     icon: Users,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-[#5E17EB] to-[#7C3AED]',
     tagline: 'Centralized school structure, staff, students, and parent profiles.',
     highlights: [
@@ -49,19 +55,19 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   admissions: {
     icon: UserCheck,
-    bannerImage: '/images/students-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-violet-600 to-indigo-600',
     tagline: 'Seamless student placement, class rosters, and transfers per year.',
     highlights: [
       'Enroll students into specific class sections for each academic year',
       'Track pending, enrolled, transferred, and graduated statuses',
-      'Auto-populate class rosters for attendance, fees, and exams',
+      'Auto-populate class rosters for attendance, fees, and assessments',
     ],
-    workflowNote: 'Unlocks class-based workflows across Attendance and Exams.',
+    workflowNote: 'Unlocks class-based workflows across Attendance and Assessments.',
   },
   attendance: {
     icon: CalendarCheck,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-purple-600 to-fuchsia-600',
     tagline: 'Fast daily roll call for students and teaching staff.',
     highlights: [
@@ -73,7 +79,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   fees: {
     icon: CreditCard,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-indigo-600 to-purple-600',
     tagline: 'Flexible fee items, automated invoicing, waivers, and receipts.',
     highlights: [
@@ -85,7 +91,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   academics: {
     icon: BookOpen,
-    bannerImage: '/images/students-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-[#5E17EB] to-blue-600',
     tagline: 'Assessments, bulk grade entry, and termly report cards.',
     highlights: [
@@ -97,7 +103,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   library: {
     icon: BookOpen,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-slate-800',
     tagline: 'Catalog books, track student borrowing, and manage returns.',
     highlights: [
@@ -109,7 +115,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   clubs: {
     icon: Sparkles,
-    bannerImage: '/images/students-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-indigo-800',
     tagline: 'Organize student clubs, societies, patrons, and co-curricular life.',
     highlights: [
@@ -121,7 +127,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   shop: {
     icon: CreditCard,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-purple-800',
     tagline: 'Manage school uniforms, books, stationery, and student purchases.',
     highlights: [
@@ -133,7 +139,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   hostels: {
     icon: Layers,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-violet-900',
     tagline: 'Manage boarding houses, dormitories, beds, and housemasters.',
     highlights: [
@@ -145,7 +151,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   leaves: {
     icon: CalendarCheck,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-teal-800',
     tagline: 'Staff leave requests, approval workflows, and leave balances.',
     highlights: [
@@ -157,7 +163,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   hr: {
     icon: UserCheck,
-    bannerImage: '/images/students-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-purple-900',
     tagline: 'Employment contracts, qualifications, appraisals, and staff records.',
     highlights: [
@@ -169,7 +175,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   documents: {
     icon: BookOpen,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-blue-900',
     tagline: 'Secure document repository for students, teachers, and school files.',
     highlights: [
@@ -181,7 +187,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
   support: {
     icon: LifeBuoy,
-    bannerImage: '/images/academic-year-banner.jpg',
+    bannerImage: '/images/brand/krakye-pattern.png',
     gradient: 'from-slate-600 to-indigo-900',
     tagline: 'School helpdesk, support tickets, and issue resolution.',
     highlights: [
@@ -193,11 +199,29 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
   },
 };
 
+const MODULE_ICON_BG: Record<string, string> = {
+  directory: 'bg-purple-50',
+  admissions: 'bg-emerald-50',
+  attendance: 'bg-indigo-50',
+  fees: 'bg-amber-50',
+  academics: 'bg-violet-50',
+  library: 'bg-red-50',
+  clubs: 'bg-amber-50',
+  shop: 'bg-pink-50',
+  hostels: 'bg-indigo-50',
+  leaves: 'bg-teal-50',
+  hr: 'bg-sky-50',
+  documents: 'bg-orange-50',
+  support: 'bg-rose-50',
+  timetable: 'bg-blue-50',
+  messaging: 'bg-purple-50',
+};
+
 function getModuleMeta(key: string): ModuleShowcaseMeta {
   return (
     MODULE_META[key] ?? {
       icon: Layers,
-      bannerImage: '/images/academic-year-banner.jpg',
+      bannerImage: '/images/brand/krakye-pattern.png',
       gradient: 'from-[#5E17EB] to-[#7C3AED]',
       tagline: 'Extend your school workspace with specialized tools.',
       highlights: [
@@ -214,6 +238,8 @@ export default function ModulesPage() {
   const [allModules, setAllModules] = useState<ModuleDefinition[]>([]);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [moduleError, setModuleError] = useState<string | null>(null);
+  // Modules included in the cheapest plan; anything else is tagged "Pro".
+  const [basePlanModules, setBasePlanModules] = useState<string[] | null>(null);
 
   // Showcase modal state
   const [selectedModule, setSelectedModule] = useState<ModuleDefinition | null>(null);
@@ -225,9 +251,23 @@ export default function ModulesPage() {
       .catch(() => {
         setModuleError('Unable to load available modules.');
       });
+    getBillingPlans()
+      .then((res) => {
+        const cheapest = [...res.plans].sort((a, b) => a.priceGhs - b.priceGhs)[0];
+        if (cheapest) setBasePlanModules(cheapest.modules);
+      })
+      .catch(() => {
+        // Plan tags are a hint only; the API still enforces plan limits.
+      });
   }, []);
 
   if (!bootstrap) return null;
+
+  const subscription = bootstrap.subscription;
+  const lockedModules = bootstrap.school.lockedModules ?? [];
+  const isLocked = (key: string) =>
+    Boolean(subscription && !subscription.entitledModules.includes(key));
+  const isProOnly = (key: string) => Boolean(basePlanModules && !basePlanModules.includes(key));
 
   const enabledCount = allModules.filter((m) =>
     bootstrap.school.enabledModules.includes(m.key),
@@ -247,7 +287,8 @@ export default function ModulesPage() {
     setModuleError(null);
     setSavingKey(mod.key);
 
-    const current = new Set(bootstrap.school.enabledModules);
+    // Keep modules that are on but locked by the plan, so they return after an upgrade.
+    const current = new Set([...bootstrap.school.enabledModules, ...lockedModules]);
     if (current.has(mod.key)) {
       current.delete(mod.key);
       for (const other of allModules) {
@@ -281,14 +322,14 @@ export default function ModulesPage() {
   const selectedEnabled = selectedModule
     ? bootstrap.school.enabledModules.includes(selectedModule.key)
     : false;
-  const SelectedIcon = selectedMeta?.icon ?? Layers;
+  const selectedLocked = selectedModule
+    ? !selectedModule.comingSoon && isLocked(selectedModule.key)
+    : false;
 
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
 <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -310,7 +351,9 @@ export default function ModulesPage() {
             </p>
           </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {moduleError && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -322,8 +365,8 @@ export default function ModulesPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
         {allModules.map((mod) => {
           const enabled = bootstrap.school.enabledModules.includes(mod.key);
-          const meta = getModuleMeta(mod.key);
-          const Icon = meta.icon;
+          const locked = !mod.comingSoon && isLocked(mod.key);
+          const iconBg = MODULE_ICON_BG[mod.key] ?? 'bg-purple-50';
 
           return (
             <button
@@ -331,23 +374,26 @@ export default function ModulesPage() {
               type="button"
               onClick={() => openShowcase(mod)}
               className={`group relative rounded-3xl bg-white border p-5 flex flex-col items-center text-center gap-3 transition-all duration-200 cursor-pointer ${
-                mod.comingSoon
-                  ? 'border-gray-200/60 opacity-80 hover:opacity-100 hover:border-gray-300 hover:shadow-sm'
+                locked
+                  ? 'border-gray-200/60 hover:border-[var(--krakye-purple)] hover:shadow-sm'
+                  : mod.comingSoon
+                  ? 'border-gray-200/60 opacity-85 hover:opacity-100 hover:border-gray-300 hover:shadow-sm'
                   : enabled
                     ? 'border-[var(--krakye-purple)]/30 hover:border-[var(--krakye-purple)] hover:shadow-md'
                     : 'border-gray-200/75 hover:border-[var(--krakye-purple)] hover:shadow-md'
               }`}
             >
+              {isProOnly(mod.key) && !mod.comingSoon && (
+                <span className="absolute right-3 top-3 rounded-full bg-[var(--krakye-tint)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--krakye-purple)]">
+                  Pro
+                </span>
+              )}
               <div
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
-                  mod.comingSoon
-                    ? 'bg-gray-100 text-gray-500'
-                    : enabled
-                      ? 'bg-gradient-to-br from-[var(--krakye-purple)] to-violet-500 text-white shadow-sm'
-                      : 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)]'
+                className={`w-14 h-14 rounded-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105 shadow-xs ${
+                  mod.comingSoon || locked ? 'bg-gray-100 grayscale opacity-70' : iconBg
                 }`}
               >
-                <Icon className="w-7 h-7" />
+                <ModuleColorIcon moduleKey={mod.key} className="w-8 h-8" />
               </div>
 
               <div className="space-y-1.5 min-w-0 w-full">
@@ -363,9 +409,13 @@ export default function ModulesPage() {
                   <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
                     Coming Soon
                   </span>
+                ) : locked ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                    <Lock className="w-2.5 h-2.5" />
+                    Upgrade to use
+                  </span>
                 ) : enabled ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                    <Check className="w-2.5 h-2.5" />
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
                     Enabled
                   </span>
                 ) : (
@@ -388,7 +438,7 @@ export default function ModulesPage() {
               <img
                 src={selectedMeta.bannerImage}
                 alt=""
-                className="absolute inset-0 w-full h-full object-cover opacity-25 mix-blend-luminosity"
+                className="absolute inset-0 w-full h-full object-cover object-right opacity-[0.16]"
               />
               <div className="relative z-10 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
@@ -396,7 +446,9 @@ export default function ModulesPage() {
                     ? 'Core Module'
                     : selectedModule.comingSoon
                       ? 'Unavailable · Coming Soon'
-                      : selectedEnabled
+                      : selectedLocked
+                        ? 'Included in Pro'
+                        : selectedEnabled
                         ? 'Active in School'
                         : 'Optional Module'}
                 </span>
@@ -404,15 +456,15 @@ export default function ModulesPage() {
                   type="button"
                   onClick={() => setSelectedModule(null)}
                   aria-label="Close modal"
-                  className="p-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white transition cursor-pointer"
+                  className="p-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="relative z-10 flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-white/95 text-[var(--krakye-purple)] flex items-center justify-center shadow-md shrink-0">
-                  <SelectedIcon className="w-6 h-6" />
+                <div className="w-12 h-12 rounded-full bg-white/95 flex items-center justify-center shadow-md shrink-0">
+                  <ModuleColorIcon moduleKey={selectedModule.key} className="w-7 h-7" />
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-white tracking-tight">
@@ -433,7 +485,7 @@ export default function ModulesPage() {
                       key={label}
                       type="button"
                       onClick={() => setModalStep(idx)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                         modalStep === idx
                           ? 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)]'
                           : 'text-gray-400 hover:text-gray-600'
@@ -512,7 +564,7 @@ export default function ModulesPage() {
                     <button
                       type="button"
                       onClick={() => setModalStep((s) => s - 1)}
-                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold text-gray-600 hover:bg-gray-100 transition cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       Back
@@ -525,7 +577,7 @@ export default function ModulesPage() {
                     <button
                       type="button"
                       onClick={() => setModalStep((s) => s + 1)}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
                     >
                       Next
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -538,12 +590,20 @@ export default function ModulesPage() {
                     <span className="px-4 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-semibold">
                       Unavailable · Coming Soon
                     </span>
+                  ) : selectedLocked ? (
+                    <Link
+                      href="/dashboard/billing"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition shadow-sm"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      Upgrade to Pro
+                    </Link>
                   ) : (
                     <button
                       type="button"
                       disabled={savingKey === selectedModule.key}
                       onClick={() => void handleToggleModule(selectedModule)}
-                      className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer shadow-sm disabled:opacity-60 ${
+                      className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-semibold transition cursor-pointer shadow-sm disabled:opacity-60 ${
                         selectedEnabled
                           ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
                           : 'bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white'

@@ -1,6 +1,8 @@
 'use client';
 
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { StyledSelect } from '@/components/styled-select';
+
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface DatePickerProps {
@@ -10,6 +12,8 @@ interface DatePickerProps {
   placeholder?: string;
   required?: boolean;
   className?: string;
+  maxDate?: string;
+  allowClear?: boolean;
 }
 
 const MONTHS = [
@@ -45,6 +49,11 @@ function toYmd(year: number, month: number, day: number): string {
   return `${year}-${m}-${d}`;
 }
 
+export function getTodayYmd(): string {
+  const now = new Date();
+  return toYmd(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
 function formatDisplay(ymd: string): string {
   const parsed = parseYmd(ymd);
   if (!parsed) return '';
@@ -63,9 +72,13 @@ export function DatePicker({
   placeholder = 'Select date',
   required = false,
   className = '',
+  maxDate,
+  allowClear = false,
 }: DatePickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const selectedYearRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [yearPickerOpen, setYearPickerOpen] = useState(false);
 
   const today = useMemo(() => {
     const now = new Date();
@@ -73,23 +86,36 @@ export function DatePicker({
       year: now.getFullYear(),
       month: now.getMonth(),
       day: now.getDate(),
-      ymd: toYmd(now.getFullYear(), now.getMonth(), now.getDate()),
+      ymd: getTodayYmd(),
     };
   }, []);
 
   const parsedValue = parseYmd(value);
-  const [viewYear, setViewYear] = useState(parsedValue?.year ?? today.year);
-  const [viewMonth, setViewMonth] = useState(parsedValue?.month ?? today.month);
+  const parsedMaxDate = useMemo(() => parseYmd(maxDate ?? ''), [maxDate]);
+  const maxDateYmd = parsedMaxDate ? toYmd(parsedMaxDate.year, parsedMaxDate.month, parsedMaxDate.day) : null;
+  const effectiveValue = parsedValue && (!maxDateYmd || value <= maxDateYmd) ? parsedValue : null;
+  const initialViewDate = effectiveValue ?? parsedMaxDate ?? today;
+  const [viewYear, setViewYear] = useState(initialViewDate.year);
+  const [viewMonth, setViewMonth] = useState(initialViewDate.month);
 
   useEffect(() => {
     if (open) {
       const p = parseYmd(value);
+      const viewDate = p && (!maxDateYmd || value <= maxDateYmd)
+        ? p
+        : parsedMaxDate ?? today;
       requestAnimationFrame(() => {
-        setViewYear(p?.year ?? today.year);
-        setViewMonth(p?.month ?? today.month);
+        setViewYear(viewDate.year);
+        setViewMonth(viewDate.month);
       });
     }
-  }, [open, value, today.year, today.month]);
+  }, [open, value, maxDateYmd, parsedMaxDate, today]);
+
+  useEffect(() => {
+    if (yearPickerOpen) {
+      selectedYearRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [yearPickerOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -123,11 +149,20 @@ export function DatePicker({
   }, [viewYear, viewMonth]);
 
   const yearOptions = useMemo(() => {
-    const base = today.year;
+    const minYear = maxDateYmd
+      ? Math.min(1900, viewYear)
+      : Math.min(today.year - 10, viewYear);
+    const maxYear = parsedMaxDate
+      ? parsedMaxDate.year
+      : Math.max(today.year + 10, viewYear);
     const list: number[] = [];
-    for (let y = base - 10; y <= base + 10; y++) list.push(y);
+    for (let y = minYear; y <= maxYear; y++) list.push(y);
     return list;
-  }, [today.year]);
+  }, [maxDateYmd, parsedMaxDate, today.year, viewYear]);
+
+  const canGoNext = !parsedMaxDate
+    || viewYear < parsedMaxDate.year
+    || (viewYear === parsedMaxDate.year && viewMonth < parsedMaxDate.month);
 
   function prevMonth() {
     if (viewMonth === 0) {
@@ -139,6 +174,7 @@ export function DatePicker({
   }
 
   function nextMonth() {
+    if (!canGoNext) return;
     if (viewMonth === 11) {
       setViewMonth(0);
       setViewYear((y) => y + 1);
@@ -165,17 +201,45 @@ export function DatePicker({
       <button
         id={id}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open) setYearPickerOpen(false);
+          setOpen((prev) => !prev);
+        }}
         className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition cursor-pointer ${
           open
             ? 'border-[var(--krakye-purple)] bg-white ring-2 ring-[var(--krakye-purple)]/20'
             : 'border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 hover:bg-white'
         }`}
       >
-        <span className={value ? 'text-[var(--krakye-text)] font-medium' : 'text-[var(--krakye-muted)]'}>
+        <span className={value ? 'text-[var(--krakye-text)] font-medium truncate' : 'text-[var(--krakye-muted)] truncate'}>
           {value ? formatDisplay(value) : placeholder}
         </span>
-        <Calendar className="w-3.5 h-3.5 text-[var(--krakye-purple)] shrink-0" />
+        <span className="flex items-center gap-1 shrink-0">
+          {allowClear && value && (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label="Clear date"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+                setOpen(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onChange('');
+                  setOpen(false);
+                }
+              }}
+              className="p-0.5 rounded-full text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] hover:bg-gray-200/70 transition cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </span>
+          )}
+          <Calendar className="w-3.5 h-3.5 text-[var(--krakye-purple)]" />
+        </span>
       </button>
 
       {open && (
@@ -192,39 +256,80 @@ export function DatePicker({
             </button>
 
             <div className="flex items-center gap-1">
-              <select
+              <StyledSelect
                 value={viewMonth}
-                onChange={(e) => setViewMonth(Number(e.target.value))}
+                onChange={(e) => {
+                  setViewMonth(Number(e.target.value));
+                  setYearPickerOpen(false);
+                }}
                 className="text-xs font-bold text-[var(--krakye-text)] bg-transparent hover:bg-[var(--krakye-tint)]/60 rounded-lg px-1.5 py-1 focus:outline-none cursor-pointer"
               >
                 {MONTHS.map((m, idx) => (
-                  <option key={m} value={idx}>
+                  <option
+                    key={m}
+                    value={idx}
+                    disabled={Boolean(
+                      parsedMaxDate && viewYear === parsedMaxDate.year && idx > parsedMaxDate.month,
+                    )}
+                  >
                     {m}
                   </option>
                 ))}
-              </select>
-              <select
-                value={viewYear}
-                onChange={(e) => setViewYear(Number(e.target.value))}
-                className="text-xs font-bold text-[var(--krakye-text)] bg-transparent hover:bg-[var(--krakye-tint)]/60 rounded-lg px-1.5 py-1 focus:outline-none cursor-pointer"
+              </StyledSelect>
+              <button
+                type="button"
+                aria-label={`Choose year, ${viewYear}`}
+                aria-expanded={yearPickerOpen}
+                onClick={() => setYearPickerOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--krakye-text)] hover:bg-[var(--krakye-tint)]/60 rounded-lg px-1.5 py-1 focus:outline-none cursor-pointer"
               >
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+                {viewYear}
+                <ChevronDown className={`w-3 h-3 transition-transform ${yearPickerOpen ? 'rotate-180' : ''}`} />
+              </button>
             </div>
 
             <button
               type="button"
               onClick={nextMonth}
               aria-label="Next month"
-              className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+              disabled={!canGoNext}
+              className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+
+          {yearPickerOpen && (
+            <div
+              aria-label="Choose a year"
+              className="absolute left-1/2 top-12 z-20 max-h-56 w-56 -translate-x-1/2 overflow-y-auto rounded-xl border border-[var(--krakye-border)] bg-white p-2 shadow-xl"
+            >
+              <div className="grid grid-cols-4 gap-1">
+                {yearOptions.map((year) => (
+                  <button
+                    key={year}
+                    ref={year === viewYear ? selectedYearRef : undefined}
+                    type="button"
+                    aria-pressed={year === viewYear}
+                    onClick={() => {
+                      setViewYear(year);
+                      if (parsedMaxDate && year === parsedMaxDate.year && viewMonth > parsedMaxDate.month) {
+                        setViewMonth(parsedMaxDate.month);
+                      }
+                      setYearPickerOpen(false);
+                    }}
+                    className={`rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
+                      year === viewYear
+                        ? 'bg-[var(--krakye-purple)] text-white'
+                        : 'text-[var(--krakye-text)] hover:bg-[var(--krakye-tint)]'
+                    }`}
+                  >
+                    {year}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 mb-1">
@@ -246,17 +351,21 @@ export function DatePicker({
               }
               const isSelected = cell.ymd === value;
               const isToday = cell.ymd === today.ymd;
+              const isAfterMax = Boolean(maxDateYmd && cell.ymd > maxDateYmd);
 
               return (
                 <button
                   key={cell.ymd}
                   type="button"
+                  disabled={isAfterMax}
                   onClick={() => {
                     onChange(cell.ymd!);
                     setOpen(false);
                   }}
                   className={`h-8 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-center ${
-                    isSelected
+                    isAfterMax
+                      ? 'text-gray-300 cursor-not-allowed'
+                      : isSelected
                       ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                       : isToday
                         ? 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)] ring-1 ring-[var(--krakye-purple)]/30'
@@ -277,7 +386,8 @@ export function DatePicker({
                 onChange(today.ymd);
                 setOpen(false);
               }}
-              className="text-[11px] font-semibold text-[var(--krakye-purple)] hover:underline cursor-pointer"
+              disabled={Boolean(maxDateYmd && today.ymd > maxDateYmd)}
+              className="text-[11px] font-semibold text-[var(--krakye-purple)] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Today
             </button>

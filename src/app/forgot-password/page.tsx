@@ -1,8 +1,10 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, CheckCircle2, Mail, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { AuthBrandLogo } from '@/components/auth-brand-logo';
+import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { ApiClientError, forgotPassword } from '@/lib/api-client';
 
 export default function ForgotPasswordPage() {
@@ -33,30 +35,24 @@ export default function ForgotPasswordPage() {
   return (
     <main className="min-h-screen flex items-center justify-center p-4 sm:p-8 bg-[var(--krakye-bg)]">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 bg-[var(--krakye-surface)] rounded-3xl shadow-xl shadow-purple-950/5 overflow-hidden border border-purple-100/60">
-        <section className="md:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-white bg-gradient-to-br from-[#7B2FF7] via-[#6E2CF2] to-[#5E17EB] relative overflow-hidden">
-          <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-          <div className="absolute -bottom-16 -left-10 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
+        <section className="md:col-span-5 p-8 sm:p-10 flex flex-col justify-between text-[var(--krakye-text)] bg-white relative overflow-hidden border-b border-[var(--krakye-border)] md:border-b-0 md:border-r">
+          <AuthBackgroundPattern />
 
-          <div className="relative z-10 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" strokeWidth={1.8} />
-            </div>
-            <span className="text-xl font-bold tracking-tight">krakye</span>
-          </div>
+          <AuthBrandLogo />
 
           <div className="relative z-10 my-10 md:my-0 space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-purple-200">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[var(--krakye-purple)]">
               Account Recovery
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
               Reset your password securely.
             </h1>
-            <p className="text-sm text-purple-100/90 leading-relaxed">
+            <p className="text-sm text-[var(--krakye-muted)] leading-relaxed">
               Enter the email linked to your administrator account and we will send a one-hour reset link.
             </p>
           </div>
 
-          <div className="relative z-10 text-xs text-purple-200/90">
+          <div className="relative z-10 text-xs text-[var(--krakye-muted)]">
             Modular SaaS · Built for modern schools
           </div>
         </section>
@@ -128,7 +124,7 @@ export default function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full mt-2 py-2.5 px-4 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
+                className="w-full mt-2 py-2.5 px-4 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
               >
                 {isSubmitting ? 'Sending link...' : 'Send reset link'}
                 {!isSubmitting && <ArrowRight className="w-4 h-4" />}

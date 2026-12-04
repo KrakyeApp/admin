@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   Camera,
   ChevronRight,
@@ -27,6 +31,7 @@ import {
   type FormEvent,
 } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { getTodayYmd } from '@/components/date-picker';
 import {
   ApiClientError,
   createStudent,
@@ -293,14 +298,7 @@ export default function StudentsPage() {
       />
 
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-        <img
-          src="/images/students-banner.jpg"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover opacity-25 mix-blend-luminosity"
-        />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -323,13 +321,15 @@ export default function StudentsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
           >
             <Plus className="w-4 h-4" />
             Add Student
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -351,7 +351,7 @@ export default function StudentsPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <select
+            <StyledSelect
               id="statusFilter"
               aria-label="Filter by status"
               value={statusFilter}
@@ -364,14 +364,14 @@ export default function StudentsPage() {
               <option value="graduated">Graduated</option>
               <option value="transferred">Transferred</option>
               <option value="inactive">Inactive</option>
-            </select>
+            </StyledSelect>
 
             <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-label="Grid view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -384,7 +384,7 @@ export default function StudentsPage() {
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-label="List view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -540,7 +540,7 @@ export default function StudentsPage() {
                       <button
                         type="button"
                         onClick={() => openLinkGuardian(student)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                       >
                         <Link2 className="w-3 h-3" />
                         Link Guardian
@@ -565,7 +565,7 @@ export default function StudentsPage() {
                       type="button"
                       onClick={() => openEdit(student)}
                       aria-label={`Edit ${student.firstName} ${student.lastName}`}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                      className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -573,7 +573,7 @@ export default function StudentsPage() {
                       type="button"
                       onClick={() => setConfirmDeleteStudent(student)}
                       aria-label={`Delete ${student.firstName} ${student.lastName}`}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                      className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -600,7 +600,7 @@ export default function StudentsPage() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -680,7 +680,7 @@ export default function StudentsPage() {
                   <label htmlFor="studentGender" className="block text-xs font-semibold mb-1.5">
                     Gender (Optional)
                   </label>
-                  <select
+                  <StyledSelect
                     id="studentGender"
                     value={gender}
                     onChange={(e) => setGender(e.target.value as 'male' | 'female' | 'other' | '')}
@@ -690,7 +690,7 @@ export default function StudentsPage() {
                     <option value="female">Female</option>
                     <option value="male">Male</option>
                     <option value="other">Other</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div>
                   <label htmlFor="studentDob" className="block text-xs font-semibold mb-1.5">
@@ -699,6 +699,7 @@ export default function StudentsPage() {
                   <input
                     id="studentDob"
                     type="date"
+                    max={getTodayYmd()}
                     value={dateOfBirth}
                     onChange={(e) => setDateOfBirth(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
@@ -711,7 +712,7 @@ export default function StudentsPage() {
                   <label htmlFor="editStudentStatus" className="block text-xs font-semibold mb-1.5">
                     Status
                   </label>
-                  <select
+                  <StyledSelect
                     id="editStudentStatus"
                     value={studentStatus}
                     onChange={(e) => setStudentStatus(e.target.value as StudentStatus)}
@@ -722,7 +723,7 @@ export default function StudentsPage() {
                     <option value="graduated">Graduated</option>
                     <option value="transferred">Transferred</option>
                     <option value="inactive">Inactive</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               )}
 
@@ -730,14 +731,14 @@ export default function StudentsPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {saving ? 'Saving...' : editingStudent ? 'Save Changes' : 'Add Student'}
                 </button>
@@ -760,7 +761,7 @@ export default function StudentsPage() {
                 type="button"
                 onClick={() => setGuardianStudent(null)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -784,7 +785,7 @@ export default function StudentsPage() {
                   <label htmlFor="guardianParent" className="block text-xs font-semibold mb-1.5">
                     Parent Account
                   </label>
-                  <select
+                  <StyledSelect
                     id="guardianParent"
                     required
                     value={selectedParentUserId}
@@ -797,14 +798,14 @@ export default function StudentsPage() {
                         {p.firstName} {p.lastName} ({p.phone || p.email})
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div>
                   <label htmlFor="guardianRelationship" className="block text-xs font-semibold mb-1.5">
                     Relationship
                   </label>
-                  <select
+                  <StyledSelect
                     id="guardianRelationship"
                     value={relationship}
                     onChange={(e) => setRelationship(e.target.value as GuardianRelationship)}
@@ -814,7 +815,7 @@ export default function StudentsPage() {
                     <option value="father">Father</option>
                     <option value="guardian">Guardian</option>
                     <option value="other">Other</option>
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <label className="flex items-center gap-2 text-xs font-medium text-[var(--krakye-text)] cursor-pointer select-none">
@@ -831,14 +832,14 @@ export default function StudentsPage() {
                   <button
                     type="button"
                     onClick={() => setGuardianStudent(null)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                    className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={linkingGuardian || !selectedParentUserId}
-                    className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                   >
                     {linkingGuardian ? 'Linking...' : 'Link Guardian'}
                   </button>

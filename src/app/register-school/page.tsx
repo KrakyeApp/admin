@@ -11,12 +11,13 @@ import {
   Mail,
   Phone,
   ShieldCheck,
-  Sparkles,
   User,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { AuthBrandLogo } from '@/components/auth-brand-logo';
+import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { CountryPicker, getCountryLabel } from '@/components/country-picker';
 import { ApiClientError, registerSchool } from '@/lib/api-client';
 import { saveTokens } from '@/lib/auth-storage';
@@ -112,20 +113,14 @@ export default function RegisterSchoolPage() {
     <main className="min-h-screen flex items-center justify-center p-4 sm:p-8 bg-[var(--krakye-bg)]">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 bg-[var(--krakye-surface)] rounded-3xl shadow-xl shadow-purple-950/5 overflow-hidden border border-purple-100/60">
         {/* Left Progress & Brand Panel */}
-        <section className="md:col-span-4 p-8 flex flex-col justify-between text-white bg-gradient-to-br from-[#7B2FF7] via-[#6E2CF2] to-[#5E17EB] relative overflow-hidden">
-          <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-          <div className="absolute -bottom-16 -left-10 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
+        <section className="md:col-span-4 p-8 flex flex-col justify-between text-[var(--krakye-text)] bg-white relative overflow-hidden border-b border-[var(--krakye-border)] md:border-b-0 md:border-r">
+          <AuthBackgroundPattern />
 
-          <div className="relative z-10 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-              <Sparkles className="w-5 h-5 text-white" strokeWidth={1.8} />
-            </div>
-            <span className="text-xl font-bold tracking-tight">krakye</span>
-          </div>
+          <AuthBrandLogo />
 
           <div className="relative z-10 my-8 space-y-5">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-purple-200">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[var(--krakye-purple)]">
                 School Onboarding
               </p>
               <h1 className="text-2xl font-bold leading-snug mt-1">
@@ -146,15 +141,15 @@ export default function RegisterSchoolPage() {
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center font-semibold transition ${
                         done
-                          ? 'bg-white text-[var(--krakye-purple-deep)]'
+                          ? 'bg-[var(--krakye-purple)] text-white'
                           : active
-                            ? 'bg-white/25 text-white ring-2 ring-white'
-                            : 'bg-white/10 text-purple-200'
+                            ? 'bg-purple-50 text-[var(--krakye-purple)] ring-2 ring-[var(--krakye-purple)]'
+                            : 'bg-[var(--krakye-tint)] text-[var(--krakye-muted)]'
                       }`}
                     >
                       {done ? <Check className="w-3.5 h-3.5" /> : item.num}
                     </span>
-                    <span className={active || done ? 'font-semibold text-white' : 'text-purple-200'}>
+                    <span className={active || done ? 'font-semibold text-[var(--krakye-text)]' : 'text-[var(--krakye-muted)]'}>
                       {item.label}
                     </span>
                   </li>
@@ -163,7 +158,7 @@ export default function RegisterSchoolPage() {
             </ol>
           </div>
 
-          <div className="relative z-10 text-xs text-purple-200/90">
+          <div className="relative z-10 text-xs text-[var(--krakye-muted)]">
             Choose and customize modules once you&apos;re inside.
           </div>
         </section>
@@ -218,7 +213,7 @@ export default function RegisterSchoolPage() {
                   <button
                     type="button"
                     onClick={goToStep2}
-                    className="py-2.5 px-5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
+                    className="py-2.5 px-5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
                   >
                     Continue
                     <ArrowRight className="w-4 h-4" />
@@ -341,14 +336,14 @@ export default function RegisterSchoolPage() {
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="py-2.5 px-4 rounded-xl text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-4 rounded-full text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     Back
                   </button>
                   <button
                     type="submit"
-                    className="py-2.5 px-5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
+                    className="py-2.5 px-5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
                   >
                     Continue
                     <ArrowRight className="w-4 h-4" />
@@ -419,7 +414,7 @@ export default function RegisterSchoolPage() {
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="py-2.5 px-4 rounded-xl text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-4 rounded-full text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-4 h-4" />
                     Back
@@ -427,7 +422,7 @@ export default function RegisterSchoolPage() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="py-2.5 px-5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
+                    className="py-2.5 px-5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer shadow-sm shadow-purple-600/20"
                   >
                     {isSubmitting ? 'Registering school...' : 'Register School'}
                     {!isSubmitting && <ArrowRight className="w-4 h-4" />}

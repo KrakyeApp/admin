@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   AlertCircle,
   CheckCircle2,
@@ -33,6 +37,7 @@ import {
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { useClassRosterOptions } from '@/hooks/use-class-roster';
 
 const CATEGORIES = [
   'Birth Certificate',
@@ -72,6 +77,15 @@ export default function DocumentsPage() {
   // Form fields
   const [ownerType, setOwnerType] = useState<DocumentOwnerType>('student');
   const [ownerId, setOwnerId] = useState('');
+  const {
+    classes: studentClasses,
+    classSectionId,
+    setClassSectionId,
+    students: classStudents,
+    loadingClasses,
+    loadingStudents: loadingClassStudents,
+    error: classRosterError,
+  } = useClassRosterOptions();
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Birth Certificate');
 
@@ -160,7 +174,7 @@ export default function DocumentsPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!uploadResult) return;
+    if (!uploadResult || (ownerType === 'student' && (!classSectionId || !ownerId))) return;
 
     const token = getAccessToken();
     if (!token) return;
@@ -191,9 +205,7 @@ export default function DocumentsPage() {
   return (
     <div className="space-y-6">
       {/* Header banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-semibold">
@@ -208,13 +220,15 @@ export default function DocumentsPage() {
           <button
             type="button"
             onClick={() => (showForm ? resetForm() : setShowForm(true))}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[var(--krakye-purple)] text-xs font-bold cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold cursor-pointer self-start sm:self-auto transition shadow-sm"
           >
             {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             {showForm ? 'Close' : 'Upload Document'}
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 flex items-start gap-2">
@@ -326,30 +340,65 @@ export default function DocumentsPage() {
               <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                 Owner Type
               </label>
-              <select
+              <StyledSelect
                 value={ownerType}
-                onChange={(e) => { setOwnerType(e.target.value as DocumentOwnerType); setOwnerId(''); }}
+                onChange={(e) => {
+                  setOwnerType(e.target.value as DocumentOwnerType);
+                  setOwnerId('');
+                  setClassSectionId('');
+                }}
                 className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2.5 text-sm bg-[var(--krakye-tint)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
               >
                 <option value="student">Student</option>
                 <option value="teacher">Teacher</option>
                 <option value="school">School</option>
-              </select>
+              </StyledSelect>
             </div>
+
+            {ownerType === 'student' && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
+                  Class <span className="text-red-500">*</span>
+                </label>
+                <StyledSelect
+                  required
+                  value={classSectionId}
+                  onChange={(e) => {
+                    setClassSectionId(e.target.value);
+                    setOwnerId('');
+                  }}
+                  disabled={loadingClasses || studentClasses.length === 0}
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2.5 text-sm bg-[var(--krakye-tint)]/40 disabled:opacity-60"
+                >
+                  <option value="">
+                    {loadingClasses ? 'Loading classes...' : studentClasses.length ? 'Choose class...' : 'No classes available'}
+                  </option>
+                  {studentClasses.map((classSection) => (
+                    <option key={classSection._id} value={classSection._id}>{classSection.name}</option>
+                  ))}
+                </StyledSelect>
+              </div>
+            )}
 
             {ownerType !== 'school' && (
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
-                  Person <span className="font-normal text-[var(--krakye-muted)]">(optional)</span>
+                  Person {ownerType === 'student' ? <span className="text-red-500">*</span> : <span className="font-normal text-[var(--krakye-muted)]">(optional)</span>}
                 </label>
-                <select
+                <StyledSelect
+                  required={ownerType === 'student'}
+                  disabled={ownerType === 'student' && (!classSectionId || loadingClassStudents)}
                   value={ownerId}
                   onChange={(e) => setOwnerId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2.5 text-sm bg-[var(--krakye-tint)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2.5 text-sm bg-[var(--krakye-tint)]/40 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                 >
-                  <option value="">Select person...</option>
+                  <option value="">
+                    {ownerType === 'student'
+                      ? !classSectionId ? 'Choose a class first...' : loadingClassStudents ? 'Loading students...' : classStudents.length ? 'Select student...' : 'No enrolled students'
+                      : 'Select person...'}
+                  </option>
                   {ownerType === 'student'
-                    ? students.map((s) => (
+                    ? classStudents.map((s) => (
                         <option key={s._id} value={s._id}>
                           {s.firstName} {s.lastName}
                         </option>
@@ -359,9 +408,12 @@ export default function DocumentsPage() {
                           {t.firstName} {t.lastName}
                         </option>
                       ))}
-                </select>
+                </StyledSelect>
               </div>
             )}
+            {ownerType === 'student' && classRosterError ? (
+              <p className="sm:col-span-2 text-xs text-red-600">{classRosterError}</p>
+            ) : null}
 
             <div>
               <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
@@ -380,7 +432,7 @@ export default function DocumentsPage() {
               <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                 Category <span className="text-red-500">*</span>
               </label>
-              <select
+              <StyledSelect
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2.5 text-sm bg-[var(--krakye-tint)]/40 focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
@@ -388,7 +440,7 @@ export default function DocumentsPage() {
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
-              </select>
+              </StyledSelect>
             </div>
           </div>
 
@@ -396,14 +448,14 @@ export default function DocumentsPage() {
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+              className="px-4 py-2.5 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!uploadResult || submitting}
-              className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
             >
               {submitting ? 'Saving...' : 'Save Document'}
             </button>
@@ -475,7 +527,7 @@ export default function DocumentsPage() {
                   onClick={() =>
                     void deleteDocumentRecord(getAccessToken()!, doc._id).then(loadData)
                   }
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                  className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

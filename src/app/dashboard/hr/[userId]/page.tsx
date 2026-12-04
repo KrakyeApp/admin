@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
   Briefcase,
@@ -13,7 +17,7 @@ import {
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { DatePicker } from '@/components/date-picker';
+import { DatePicker, getTodayYmd } from '@/components/date-picker';
 import {
   ApiClientError,
   deleteMember,
@@ -41,12 +45,12 @@ export default function StaffHrDetailPage() {
   // Profile fields
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [phone, setPhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [togglingStatus, setTogglingStatus] = useState(false);
 
   // HR fields
-  const [employeeCode, setEmployeeCode] = useState('');
   const [department, setDepartment] = useState('');
   const [designation, setDesignation] = useState('');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('permanent');
@@ -70,11 +74,11 @@ export default function StaffHrDetailPage() {
       if (found) {
         setFirstName(found.firstName ?? '');
         setLastName(found.lastName ?? '');
+        setDateOfBirth(found.dateOfBirth ? found.dateOfBirth.slice(0, 10) : '');
         setPhone(found.phone ?? '');
       }
       const rec: StaffRecord | undefined = rRes.records[0];
       if (rec) {
-        setEmployeeCode(rec.employeeCode ?? '');
         setDepartment(rec.department ?? '');
         setDesignation(rec.designation ?? '');
         setEmploymentType(rec.employmentType ?? 'permanent');
@@ -104,6 +108,7 @@ export default function StaffHrDetailPage() {
       const { member: updated } = await updateMember(token, member.membershipId, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        dateOfBirth: dateOfBirth || null,
         phone: phone.trim() || null,
       });
       setMember(updated);
@@ -124,7 +129,6 @@ export default function StaffHrDetailPage() {
     setNotice(null);
     try {
       await upsertStaffRecord(token, member.userId, {
-        employeeCode: employeeCode.trim() || undefined,
         department: department.trim() || undefined,
         designation: designation.trim() || undefined,
         employmentType,
@@ -204,19 +208,17 @@ export default function StaffHrDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-        <div className="relative z-10 p-6 sm:p-7 space-y-4">
-          <Link
-            href="/dashboard/hr"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/80 hover:text-white transition"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to HR &amp; Staff
-          </Link>
+      <Link
+        href="/dashboard/hr"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to HR &amp; Staff
+      </Link>
 
+      {/* Banner */}
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
+        <div className="relative z-10 p-6 sm:p-7 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-full border-2 border-white/60 bg-white/20 flex items-center justify-center shrink-0 overflow-hidden">
@@ -260,12 +262,12 @@ export default function StaffHrDetailPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="krakye-banner-action flex items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
                 disabled={togglingStatus}
                 onClick={handleToggleAccountStatus}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
                 {isSuspended ? 'Activate Account' : 'Deactivate Account'}
@@ -273,14 +275,16 @@ export default function StaffHrDetailPage() {
               <button
                 type="button"
                 onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/80 hover:bg-red-500 text-white text-xs font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-red-500/80 hover:bg-red-500 text-white text-xs font-semibold transition cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Remove
               </button>
             </div>
           </div>
-        </div>
+
+</div>
+        <BrandBannerIllustration />
       </div>
 
       {error && (
@@ -322,6 +326,10 @@ export default function StaffHrDetailPage() {
             />
           </div>
           <div>
+            <label className="block text-xs font-semibold mb-1">Date of Birth</label>
+            <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
+          </div>
+          <div>
             <label className="block text-xs font-semibold mb-1">Email</label>
             <input
               disabled
@@ -341,7 +349,7 @@ export default function StaffHrDetailPage() {
           <button
             type="submit"
             disabled={savingProfile}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
             {savingProfile ? 'Saving…' : 'Save Profile'}
@@ -366,12 +374,11 @@ export default function StaffHrDetailPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold mb-1">Employee Code</label>
+              <label className="block text-xs font-semibold mb-1">Staff ID</label>
               <input
-                value={employeeCode}
-                onChange={(e) => setEmployeeCode(e.target.value)}
-                placeholder="e.g. EMP-001"
-                className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                value={member.userId}
+                readOnly
+                className="w-full rounded-xl border border-[var(--krakye-border)] bg-gray-50 px-3 py-2 text-sm text-[var(--krakye-muted)]"
               />
             </div>
             <div>
@@ -394,7 +401,7 @@ export default function StaffHrDetailPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">Employment Type</label>
-              <select
+              <StyledSelect
                 value={employmentType}
                 onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
                 className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -402,11 +409,11 @@ export default function StaffHrDetailPage() {
                 <option value="permanent">Permanent</option>
                 <option value="contract">Contract</option>
                 <option value="part_time">Part-time</option>
-              </select>
+              </StyledSelect>
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">Employment Status</label>
-              <select
+              <StyledSelect
                 value={employmentStatus}
                 onChange={(e) => setEmploymentStatus(e.target.value as EmploymentStatus)}
                 className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -416,7 +423,7 @@ export default function StaffHrDetailPage() {
                 <option value="suspended">Suspended</option>
                 <option value="resigned">Resigned</option>
                 <option value="retired">Retired</option>
-              </select>
+              </StyledSelect>
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">Hire Date</label>
@@ -437,7 +444,7 @@ export default function StaffHrDetailPage() {
             <button
               type="submit"
               disabled={savingHr}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               {savingHr ? 'Saving…' : 'Save HR Record'}

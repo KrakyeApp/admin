@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   Archive,
   BarChart3,
@@ -46,6 +50,7 @@ const EVENT_CATEGORY_LABELS: Record<AcademicEventCategory, string> = {
   admission: 'Admission',
   assessment: 'Assessment',
   examination: 'Examination',
+  holiday: 'Holiday',
   vacation: 'Vacation / Break',
   resumption: 'Resumption',
   report_card: 'Report Card',
@@ -82,7 +87,7 @@ function getYearProgress(startIso: string, endIso: string): {
     return { percent: 0, label: 'Scheduled' };
   }
   if (now < start) return { percent: 0, label: 'Upcoming' };
-  if (now > end) return { percent: 100, label: 'Completed' };
+  if (now > end) return { percent: 100, label: 'Date range passed' };
   const pct = Math.round(((now - start) / (end - start)) * 100);
   return { percent: pct, label: `${pct}% elapsed` };
 }
@@ -101,6 +106,12 @@ export default function AcademicYearsPage() {
   const [expandedYearIds, setExpandedYearIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showArchivedYears, setShowArchivedYears] = useState(false);
+
+  const archivedYearCount = years.filter((year) => year.status === 'archived').length;
+  const visibleYears = showArchivedYears
+    ? years
+    : years.filter((year) => year.status !== 'archived');
 
   // Academic Year Modal
   const [yearModalOpen, setYearModalOpen] = useState(false);
@@ -444,9 +455,7 @@ export default function AcademicYearsPage() {
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
 <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
@@ -488,17 +497,33 @@ export default function AcademicYearsPage() {
           <button
             type="button"
             onClick={openCreateYear}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
           >
             <Plus className="w-4 h-4" />
             New Academic Year
           </button>
         </div>
+
+        <BrandBannerIllustration />
       </div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           {error}
+        </div>
+      )}
+
+      {!loading && archivedYearCount > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            aria-pressed={showArchivedYears}
+            onClick={() => setShowArchivedYears((show) => !show)}
+            className="inline-flex items-center gap-2 rounded-full border border-[var(--krakye-border)] bg-[var(--krakye-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--krakye-muted)] hover:border-[var(--krakye-purple)]/40 hover:text-[var(--krakye-purple)] transition cursor-pointer"
+          >
+            <Archive className="w-4 h-4" />
+            {showArchivedYears ? 'Hide archived' : `Show archived (${archivedYearCount})`}
+          </button>
         </div>
       )}
 
@@ -518,9 +543,21 @@ export default function AcademicYearsPage() {
             </p>
           </div>
         </div>
+      ) : visibleYears.length === 0 ? (
+        <div className="bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-sm">
+          <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
+            <Archive className="w-8 h-8 text-[var(--krakye-muted)]/60 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-[var(--krakye-text)]">
+              All academic years are archived
+            </p>
+            <p className="text-xs text-[var(--krakye-muted)] mt-1">
+              Use &ldquo;Show archived&rdquo; above to view them.
+            </p>
+          </div>
+        </div>
       ) : (
         <div className="space-y-5">
-          {years.map((year) => {
+          {visibleYears.map((year) => {
             const expanded = Boolean(expandedYearIds[year._id]);
             const terms = termsByYear[year._id] ?? [];
             const progress = getYearProgress(year.startDate, year.endDate);
@@ -596,14 +633,13 @@ export default function AcademicYearsPage() {
                       </div>
                     )}
 
-                    {/* Hover-reveal Overview, Edit & Delete */}
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover/year:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
+                    <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => void openOverviewModal(year)}
                         aria-label={`Overview & close ${year.name}`}
                         title="Year overview & lifecycle"
-                        className="p-1.5 rounded-xl text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                        className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                       >
                         <BarChart3 className="w-4 h-4" />
                       </button>
@@ -611,7 +647,7 @@ export default function AcademicYearsPage() {
                         type="button"
                         onClick={() => openEditYear(year)}
                         aria-label={`Edit ${year.name}`}
-                        className="p-1.5 rounded-xl text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                        className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -619,7 +655,7 @@ export default function AcademicYearsPage() {
                         type="button"
                         onClick={() => setDeleteTarget({ kind: 'year', year })}
                         aria-label={`Delete ${year.name}`}
-                        className="p-1.5 rounded-xl text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                        className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -702,13 +738,12 @@ export default function AcademicYearsPage() {
                                       )}
                                     </Link>
 
-                                    {/* Hover-reveal actions */}
-                                    <div className="flex items-center gap-0.5 opacity-0 group-hover/term:opacity-100 focus-within:opacity-100 transition-opacity duration-150 shrink-0">
+                                    <div className="flex items-center gap-0.5 shrink-0">
                                       <button
                                         type="button"
                                         onClick={() => openEditTerm(year._id, term)}
                                         aria-label={`Edit ${term.name}`}
-                                        className="p-1 rounded-lg text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                                        className="p-1 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                                       >
                                         <Pencil className="w-3 h-3" />
                                       </button>
@@ -718,7 +753,7 @@ export default function AcademicYearsPage() {
                                           setDeleteTarget({ kind: 'term', yearId: year._id, term })
                                         }
                                         aria-label={`Delete ${term.name}`}
-                                        className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                                        className="p-1 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                                       >
                                         <Trash2 className="w-3 h-3" />
                                       </button>
@@ -792,7 +827,7 @@ export default function AcademicYearsPage() {
                             setEventEnd('');
                             setEventDesc('');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-gray-700 hover:text-[var(--krakye-purple)] transition cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-gray-700 hover:text-[var(--krakye-purple)] transition cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                           Add Key Date
@@ -801,14 +836,14 @@ export default function AcademicYearsPage() {
 
                       {(eventsByYear[year._id] ?? []).length === 0 ? (
                         <p className="text-[11px] text-[var(--krakye-muted)]">
-                          No key dates recorded yet (e.g. registration, exams, vacation, report card day).
+                          No key dates recorded yet (e.g. registration, holidays, exams, or report card day).
                         </p>
                       ) : (
                         <div className="flex flex-wrap gap-2">
                           {(eventsByYear[year._id] ?? []).map((ev) => (
                             <div
                               key={ev._id}
-                              className="group/ev inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-gray-200/80 text-xs shadow-2xs"
+                              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-gray-200/80 text-xs shadow-2xs"
                             >
                               <span className="px-1.5 py-0.5 rounded-md bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-semibold">
                                 {EVENT_CATEGORY_LABELS[ev.category]}
@@ -822,7 +857,7 @@ export default function AcademicYearsPage() {
                                 type="button"
                                 onClick={() => void handleDeleteEvent(year._id, ev._id)}
                                 aria-label={`Delete ${ev.title}`}
-                                className="p-0.5 text-gray-400 hover:text-red-500 opacity-0 group-hover/ev:opacity-100 transition cursor-pointer"
+                                className="w-8 h-8 inline-flex items-center justify-center shrink-0 text-gray-400 hover:text-red-500 transition cursor-pointer"
                               >
                                 <X className="w-3 h-3" />
                               </button>
@@ -854,7 +889,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 onClick={() => setYearModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -880,7 +915,7 @@ export default function AcademicYearsPage() {
                   <label htmlFor="yearStatus" className="block text-xs font-semibold mb-1.5">
                     Status
                   </label>
-                  <select
+                  <StyledSelect
                     id="yearStatus"
                     value={yearStatus}
                     onChange={(e) => setYearStatus(e.target.value as AcademicYearStatus)}
@@ -890,7 +925,7 @@ export default function AcademicYearsPage() {
                     <option value="active">Active</option>
                     <option value="completed">Completed</option>
                     <option value="archived">Archived</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
@@ -949,14 +984,14 @@ export default function AcademicYearsPage() {
                 <button
                   type="button"
                   onClick={() => setYearModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingYear}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {savingYear ? 'Saving...' : editingYearId ? 'Save Changes' : 'Add Academic Year'}
                 </button>
@@ -981,7 +1016,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 onClick={() => setTermModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1060,14 +1095,14 @@ export default function AcademicYearsPage() {
                 <button
                   type="button"
                   onClick={() => setTermModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingTerm}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {savingTerm ? 'Saving...' : editingTermId ? 'Save Changes' : 'Add Term'}
                 </button>
@@ -1107,7 +1142,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 onClick={() => setEventModalYearId(null)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1120,14 +1155,14 @@ export default function AcademicYearsPage() {
                   required
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
-                  placeholder="e.g. Midterm Exams, Vacation, Report Card Day"
+                  placeholder="e.g. Midterm Exams, School Holiday, Report Card Day"
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold mb-1.5">Category</label>
-                <select
+                <StyledSelect
                   value={eventCategory}
                   onChange={(e) => setEventCategory(e.target.value as AcademicEventCategory)}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
@@ -1137,7 +1172,7 @@ export default function AcademicYearsPage() {
                       {v}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1170,14 +1205,14 @@ export default function AcademicYearsPage() {
                 <button
                   type="button"
                   onClick={() => setEventModalYearId(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingEvent}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {savingEvent ? 'Saving...' : 'Save Key Date'}
                 </button>
@@ -1202,7 +1237,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 onClick={() => setOverviewTarget(null)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1238,7 +1273,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 disabled={closingYear}
                 onClick={() => void handleUpdateYearLifecycle('archived')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition cursor-pointer"
               >
                 <Archive className="w-3.5 h-3.5" />
                 Archive Year
@@ -1247,7 +1282,7 @@ export default function AcademicYearsPage() {
                 type="button"
                 disabled={closingYear}
                 onClick={() => void handleUpdateYearLifecycle('completed')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Mark Completed

@@ -1,14 +1,19 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
-  Award,
   BookMarked,
   Building2,
+  Camera,
   CalendarCheck,
   CheckCircle2,
   CreditCard,
   GraduationCap,
+  Loader2,
   Pencil,
   Plus,
   Save,
@@ -20,9 +25,20 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
-import { DatePicker } from '@/components/date-picker';
+import { DatePicker, getTodayYmd } from '@/components/date-picker';
+import { KpiCard } from '@/components/kpi-card';
+import { StudentFeeAccount } from '@/components/fees/student-fee-account';
+import { StudentAcademicsPanel } from '@/components/student-academics/student-academics-panel';
 import {
   ApiClientError,
   deleteStudent,
@@ -32,18 +48,19 @@ import {
   getDocuments,
   getEnrollments,
   getHostelAllocations,
-  getInvoices,
   getLibraryLoans,
   getMembers,
   getPerformanceAnalytics,
   getShopOrders,
   getStudentAttendance,
-  getStudentReportCard,
+  getStudentFeeSummary,
   getStudents,
   getTerms,
   linkStudentGuardian,
   updateStudent,
+  uploadImage,
   type AcademicYear,
+  type AttendanceStatus,
   type AttendanceSummary,
   type ClassSection,
   type ClubMembership,
@@ -51,14 +68,14 @@ import {
   type Enrollment,
   type GuardianRelationship,
   type HostelAllocation,
-  type Invoice,
   type LibraryLoan,
+  type PaymentMethod,
   type PerformanceAnalyticsResponse,
-  type ReportCardSubjectGroup,
   type SchoolMember,
   type ShopOrder,
   type Student,
   type StudentAttendanceRecord,
+  type StudentFeeSummary,
   type StudentStatus,
   type Term,
 } from '@/lib/api-client';
@@ -80,6 +97,14 @@ const STATUS_BADGE: Record<StudentStatus, string> = {
   inactive: 'bg-gray-100 text-gray-600',
   graduated: 'bg-purple-50 text-[var(--krakye-purple)]',
   transferred: 'bg-amber-50 text-amber-700',
+};
+
+const STATUS_IMPLICATION: Record<StudentStatus, string> = {
+  applicant: 'Marks this student as an applicant who is not yet actively enrolled in classes.',
+  active: 'Marks this student as actively enrolled and eligible for attendance, assessments, and billing.',
+  inactive: 'Temporarily pauses this student’s active status. They remain on record but may be excluded from active rosters.',
+  transferred: 'Marks this student as transferred out of the school. Historical records are preserved, while active enrollment stops.',
+  graduated: 'Marks this student as graduated. Academic and financial history will be preserved as an alumnus.',
 };
 
 const ENROLLMENT_STATUS_BADGE: Record<string, string> = {
@@ -108,6 +133,13 @@ function formatDate(iso?: string): string {
   });
 }
 
+function formatMoney(amount: number, currency = 'GHS'): string {
+  return `${currency} ${amount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export default function StudentProfilePage() {
   const params = useParams<{ studentId: string }>();
   const router = useRouter();
@@ -125,7 +157,7 @@ export default function StudentProfilePage() {
     (AttendanceSummary & { attendanceRate: number }) | null
   >(null);
   const [attendanceRecords, setAttendanceRecords] = useState<StudentAttendanceRecord[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [feeSummary, setFeeSummary] = useState<StudentFeeSummary | null>(null);
   const [libraryLoans, setLibraryLoans] = useState<LibraryLoan[]>([]);
   const [clubMemberships, setClubMemberships] = useState<ClubMembership[]>([]);
   const [hostelAllocations, setHostelAllocations] = useState<HostelAllocation[]>([]);
@@ -133,10 +165,14 @@ export default function StudentProfilePage() {
   const [studentDocs, setStudentDocs] = useState<DocumentRecord[]>([]);
   const [shopOrders, setShopOrders] = useState<ShopOrder[]>([]);
 
-  // Academics / Report Card state
-  const [rcTermId, setRcTermId] = useState('');
-  const [rcSubjects, setRcSubjects] = useState<ReportCardSubjectGroup[]>([]);
-  const [loadingRc, setLoadingRc] = useState(false);
+  // Attendance tab filters & interactive donut state
+  const [attYearId, setAttYearId] = useState('all');
+  const [attTermId, setAttTermId] = useState('all');
+  const [attDate, setAttDate] = useState('');
+  const [attStatusFilter, setAttStatusFilter] = useState<AttendanceStatus | 'all'>('all');
+  const [hoveredAttStatus, setHoveredAttStatus] = useState<AttendanceStatus | null>(null);
+
+  const [hoveredRateIndex, setHoveredRateIndex] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +186,8 @@ export default function StudentProfilePage() {
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [gender, setGender] = useState<'male' | 'female' | 'other' | ''>('');
   const [savingInfo, setSavingInfo] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Link Guardian state
   const [showLinkGuardian, setShowLinkGuardian] = useState(false);
@@ -159,6 +197,8 @@ export default function StudentProfilePage() {
   const [linkingGuardian, setLinkingGuardian] = useState(false);
 
   // Settings / Delete state
+  const [selectedStatus, setSelectedStatus] = useState<StudentStatus>('active');
+  const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -206,18 +246,14 @@ export default function StudentProfilePage() {
         setLastName(found.lastName);
         setDateOfBirth(found.dateOfBirth ? found.dateOfBirth.slice(0, 10) : '');
         setGender(found.gender ?? '');
-      }
-
-      const defaultTerm = termsRes.terms.find((t) => t.isCurrent) ?? termsRes.terms[0];
-      if (defaultTerm && !rcTermId) {
-        setRcTermId(defaultTerm._id);
+        setSelectedStatus(found.status);
       }
 
       // Optional module data (attendance, fees, library, clubs, hostels, performance, documents, shop)
-      const [attRes, invRes, libRes, clubRes, hostelRes, perfRes, docRes, shopRes] =
+      const [attRes, feeRes, libRes, clubRes, hostelRes, perfRes, docRes, shopRes] =
         await Promise.allSettled([
           getStudentAttendance(token, studentId),
-          getInvoices(token, { studentId }),
+          getStudentFeeSummary(token, studentId),
           getLibraryLoans(token, { studentId }),
           getClubMemberships(token, { studentId }),
           getHostelAllocations(token, { studentId }),
@@ -229,8 +265,8 @@ export default function StudentProfilePage() {
         setAttendanceSummary(attRes.value.summary);
         setAttendanceRecords(attRes.value.records);
       }
-      if (invRes.status === 'fulfilled') {
-        setInvoices(invRes.value.invoices);
+      if (feeRes.status === 'fulfilled') {
+        setFeeSummary(feeRes.value);
       }
       if (libRes.status === 'fulfilled') {
         setLibraryLoans(libRes.value.loans);
@@ -255,23 +291,11 @@ export default function StudentProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, [studentId, rcTermId]);
+  }, [studentId]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadProfile());
   }, [loadProfile]);
-
-  useEffect(() => {
-    const token = getAccessToken();
-    if (!token || !studentId || !rcTermId) return;
-    Promise.resolve().then(() => {
-      setLoadingRc(true);
-      getStudentReportCard(token, studentId, rcTermId)
-        .then((res) => setRcSubjects(res.subjects))
-        .catch(() => setRcSubjects([]))
-        .finally(() => setLoadingRc(false));
-    });
-  }, [studentId, rcTermId]);
 
   const yearById = useMemo(() => new Map(years.map((y) => [y._id, y])), [years]);
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
@@ -310,19 +334,165 @@ export default function StudentProfilePage() {
     });
   }, [enrollments, yearById]);
 
+  const termById = useMemo(() => new Map(terms.map((t) => [t._id, t])), [terms]);
+
   const financialTotals = useMemo(() => {
-    let billed = 0;
-    let paid = 0;
-    let balance = 0;
-    let currency = 'GHS';
-    for (const inv of invoices) {
-      billed += inv.totalAmount;
-      paid += inv.paidAmount;
-      balance += inv.balance;
-      if (inv.currency) currency = inv.currency;
+    const currency =
+      feeSummary?.invoices?.[0]?.currency ??
+      feeSummary?.balancesByYear?.[0]?.currency ??
+      feeSummary?.payments?.[0]?.currency ??
+      'GHS';
+    return {
+      billed: feeSummary?.totals.totalBilled ?? 0,
+      discount: feeSummary?.totals.totalDiscount ?? 0,
+      paid: feeSummary?.totals.totalPaid ?? 0,
+      balance: feeSummary?.totals.totalBalance ?? 0,
+      currency,
+    };
+  }, [feeSummary]);
+
+  const studentPaymentHistory = useMemo(() => {
+    const paymentsByReceipt = new Map<
+      string,
+      {
+        receiptNumber: string;
+        amount: number;
+        currency: string;
+        method: PaymentMethod;
+        reference?: string;
+        notes?: string;
+        paidAt: string;
+      }
+    >();
+    for (const payment of feeSummary?.payments ?? []) {
+      const current = paymentsByReceipt.get(payment.receiptNumber) ?? {
+        receiptNumber: payment.receiptNumber,
+        amount: 0,
+        currency: payment.currency || 'GHS',
+        method: payment.method,
+        reference: payment.reference,
+        notes: payment.notes,
+        paidAt: payment.paidAt,
+      };
+      current.amount += payment.amount;
+      paymentsByReceipt.set(payment.receiptNumber, current);
     }
-    return { billed, paid, balance, currency };
-  }, [invoices]);
+    return Array.from(paymentsByReceipt.values());
+  }, [feeSummary]);
+
+  const financialHistory = useMemo(() => {
+    return [
+      ...(feeSummary?.invoices ?? []).map((invoice) => ({
+        type: 'bill' as const,
+        date: invoice.issuedAt,
+        invoice,
+      })),
+      ...studentPaymentHistory.map((payment) => ({
+        type: 'payment' as const,
+        date: payment.paidAt,
+        payment,
+      })),
+    ].sort((a, b) => b.date.localeCompare(a.date));
+  }, [feeSummary, studentPaymentHistory]);
+
+  const attYearTerms = useMemo(
+    () => (attYearId === 'all' ? terms : terms.filter((t) => t.academicYearId === attYearId)),
+    [terms, attYearId],
+  );
+
+  const filteredAttendanceRecords = useMemo(() => {
+    const selectedYear = attYearId !== 'all' ? yearById.get(attYearId) : undefined;
+    const selectedTerm = attTermId !== 'all' ? termById.get(attTermId) : undefined;
+    const yearStart = selectedYear?.startDate.slice(0, 10);
+    const yearEnd = selectedYear?.endDate.slice(0, 10);
+    const termStart = selectedTerm?.startDate.slice(0, 10);
+    const termEnd = selectedTerm?.endDate.slice(0, 10);
+
+    return attendanceRecords.filter((rec) => {
+      const recYmd = rec.date.slice(0, 10);
+      if (attDate && recYmd !== attDate) return false;
+      if (yearStart && yearEnd && (recYmd < yearStart || recYmd > yearEnd)) return false;
+      if (termStart && termEnd && (recYmd < termStart || recYmd > termEnd)) return false;
+      return true;
+    });
+  }, [attendanceRecords, attYearId, attTermId, attDate, yearById, termById]);
+
+  const filteredAttendanceStats = useMemo(() => {
+    let present = 0;
+    let late = 0;
+    let absent = 0;
+    let excused = 0;
+    for (const rec of filteredAttendanceRecords) {
+      if (rec.status === 'present') present += 1;
+      else if (rec.status === 'late') late += 1;
+      else if (rec.status === 'absent') absent += 1;
+      else if (rec.status === 'excused') excused += 1;
+    }
+    const total = filteredAttendanceRecords.length;
+    const attendanceRate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+    return { total, present, late, absent, excused, attendanceRate };
+  }, [filteredAttendanceRecords]);
+
+  const displayedAttendanceRecords = useMemo(() => {
+    if (attStatusFilter === 'all') return filteredAttendanceRecords;
+    return filteredAttendanceRecords.filter((rec) => rec.status === attStatusFilter);
+  }, [filteredAttendanceRecords, attStatusFilter]);
+
+  const attendanceRateSeries = useMemo(() => {
+    if (filteredAttendanceRecords.length === 0) return [];
+
+    const sorted = [...filteredAttendanceRecords].sort((a, b) =>
+      a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)),
+    );
+    const uniqueDays = new Set(sorted.map((r) => r.date.slice(0, 10))).size;
+    const mode: 'day' | 'week' | 'month' =
+      uniqueDays > 20 ? 'month' : uniqueDays > 10 ? 'week' : 'day';
+
+    const buckets = new Map<
+      string,
+      { key: string; label: string; attended: number; total: number }
+    >();
+
+    for (const rec of sorted) {
+      const ymd = rec.date.slice(0, 10);
+      let key = ymd;
+      let label = new Date(`${ymd}T00:00:00`).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+      });
+
+      if (mode === 'month') {
+        key = ymd.slice(0, 7);
+        label = new Date(`${key}-01T00:00:00`).toLocaleDateString(undefined, {
+          month: 'short',
+          year: '2-digit',
+        });
+      } else if (mode === 'week') {
+        const d = new Date(`${ymd}T00:00:00`);
+        const dayOfWeek = d.getDay();
+        const diff = d.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
+        const monday = new Date(d);
+        monday.setDate(diff);
+        key = monday.toISOString().slice(0, 10);
+        label = monday.toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+        });
+      }
+
+      const current = buckets.get(key) ?? { key, label, attended: 0, total: 0 };
+      current.total += 1;
+      if (rec.status === 'present' || rec.status === 'late') {
+        current.attended += 1;
+      }
+      buckets.set(key, current);
+    }
+
+    return Array.from(buckets.values()).map((b) => ({
+      ...b,
+      rate: b.total > 0 ? Math.round((b.attended / b.total) * 100) : 0,
+    }));
+  }, [filteredAttendanceRecords]);
 
   const availableParents = useMemo(() => {
     const linked = new Set(student?.guardians.map((g) => g.userId) ?? []);
@@ -351,6 +521,34 @@ export default function StudentProfilePage() {
       setError(err instanceof ApiClientError ? err.message : 'Failed to update student');
     } finally {
       setSavingInfo(false);
+    }
+  }
+
+  async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !student) return;
+
+    const token = getAccessToken();
+    if (!token) {
+      setError('Your session has expired. Please sign in again.');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const uploaded = await uploadImage(token, file);
+      const { student: updated } = await updateStudent(token, student._id, {
+        photoUrl: uploaded.url,
+      });
+      setStudent(updated);
+      setNotice('Student photo updated.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
+    } finally {
+      setUploadingPhoto(false);
     }
   }
 
@@ -387,9 +585,12 @@ export default function StudentProfilePage() {
     try {
       const { student: updated } = await updateStudent(token, student._id, { status: nextStatus });
       setStudent(updated);
+      setSelectedStatus(updated.status);
+      setConfirmStatusOpen(false);
       setNotice(`Student status updated to ${nextStatus}.`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to update status');
+      setConfirmStatusOpen(false);
     } finally {
       setSavingStatus(false);
     }
@@ -433,7 +634,7 @@ export default function StudentProfilePage() {
         <p className="text-sm text-red-600">{error ?? 'Student not found.'}</p>
         <Link
           href="/dashboard/people/students"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Students
         </Link>
@@ -446,6 +647,14 @@ export default function StudentProfilePage() {
 
   return (
     <div className="space-y-6">
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => void handlePhotoChange(e)}
+      />
+
       {/* Breadcrumb */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 text-xs text-[var(--krakye-muted)]">
@@ -463,7 +672,7 @@ export default function StudentProfilePage() {
         <button
           type="button"
           onClick={() => setTab('settings')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5 text-[var(--krakye-purple)]" />
           Administration
@@ -471,22 +680,36 @@ export default function StudentProfilePage() {
       </div>
 
       {/* Permanent Identity Hero Header */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white p-6 sm:p-8 shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            {student.photoUrl ? (
-              <img
-                src={student.photoUrl}
-                alt={fullName}
-                className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20 shrink-0"
-              />
-            ) : (
-              <div className="w-20 h-20 rounded-full bg-white/15 backdrop-blur-xs text-white text-2xl font-bold flex items-center justify-center ring-4 ring-white/20 shrink-0">
-                {initials}
-              </div>
-            )}
+            <div className="relative w-20 h-20 shrink-0">
+              {student.photoUrl ? (
+                <img
+                  src={student.photoUrl}
+                  alt={fullName}
+                  className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-white/15 backdrop-blur-xs text-white text-2xl font-bold flex items-center justify-center ring-4 ring-white/20">
+                  {initials}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label="Change student photo"
+                title="Change student photo"
+                disabled={uploadingPhoto}
+                onClick={() => photoInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
+              >
+                {uploadingPhoto ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
 
             <div className="space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
@@ -537,7 +760,9 @@ export default function StudentProfilePage() {
               </p>
             </div>
           </div>
-        </div>
+
+</div>
+        <BrandBannerIllustration />
       </div>
 
       {/* Alerts */}
@@ -554,45 +779,47 @@ export default function StudentProfilePage() {
       )}
 
       {/* 4 Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Current Class</p>
-          <p className="text-xl font-bold text-[var(--krakye-text)] mt-1 truncate">
-            {currentClass?.name ?? 'Unassigned'}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {enrollments.length} enrollment record{enrollments.length === 1 ? '' : 's'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Attendance</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {attendanceSummary && attendanceSummary.total > 0
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Current class"
+          value={currentClass?.name ?? 'Unassigned'}
+          icon={<GraduationCap />}
+          description={`${enrollments.length} enrollment record${enrollments.length === 1 ? '' : 's'}`}
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Attendance"
+          value={
+            attendanceSummary && attendanceSummary.total > 0
               ? `${attendanceSummary.attendanceRate}%`
-              : '—'}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {attendanceSummary
+              : '—'
+          }
+          icon={<CalendarCheck />}
+          accent="blue"
+          description={
+            attendanceSummary
               ? `${attendanceSummary.present + attendanceSummary.late} / ${attendanceSummary.total} days`
-              : 'No attendance data'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Guardians</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {student.guardians.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Linked family contacts</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Fee Balance</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {financialTotals.currency} {financialTotals.balance.toLocaleString()}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {invoices.length} invoice{invoices.length === 1 ? '' : 's'}
-          </p>
-        </div>
+              : 'No attendance data'
+          }
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Guardians"
+          value={student.guardians.length}
+          icon={<Users />}
+          accent="green"
+          description="Linked family contacts"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Fee balance"
+          value={formatMoney(financialTotals.balance, financialTotals.currency)}
+          icon={<CreditCard />}
+          accent="amber"
+          description={`${financialHistory.length} transaction${financialHistory.length === 1 ? '' : 's'}`}
+          className="min-w-0"
+        />
       </div>
 
       {/* Navigation Tabs */}
@@ -604,7 +831,7 @@ export default function StudentProfilePage() {
             { id: 'history', label: `Academic Journey (${enrollments.length})` },
             { id: 'attendance', label: 'Attendance' },
             { id: 'academics', label: 'Academics' },
-            { id: 'financials', label: `Financials (${invoices.length})` },
+            { id: 'financials', label: `Financials (${financialHistory.length})` },
             { id: 'campus', label: 'Campus Life' },
             { id: 'settings', label: 'Settings' },
           ] as const
@@ -616,7 +843,7 @@ export default function StudentProfilePage() {
               setTab(item.id);
               setNotice(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
                 ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                 : 'bg-white text-[var(--krakye-muted)] border border-[var(--krakye-border)] hover:text-[var(--krakye-text)]'
@@ -642,7 +869,7 @@ export default function StudentProfilePage() {
             <button
               type="button"
               onClick={() => setEditingInfo((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
               {editingInfo ? 'Cancel' : 'Edit Details'}
@@ -690,13 +917,13 @@ export default function StudentProfilePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Date of Birth
                 </label>
-                <DatePicker value={dateOfBirth} onChange={setDateOfBirth} />
+                <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Gender
                 </label>
-                <select
+                <StyledSelect
                   value={gender}
                   onChange={(e) =>
                     setGender(e.target.value as 'male' | 'female' | 'other' | '')
@@ -707,13 +934,13 @@ export default function StudentProfilePage() {
                   <option value="male">Male</option>
                   <option value="female">Female</option>
                   <option value="other">Other</option>
-                </select>
+                </StyledSelect>
               </div>
               <div className="sm:col-span-2 flex justify-end pt-2">
                 <button
                   type="submit"
                   disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   {savingInfo ? 'Saving...' : 'Save Changes'}
@@ -770,7 +997,7 @@ export default function StudentProfilePage() {
             <button
               type="button"
               onClick={() => setShowLinkGuardian((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {showLinkGuardian ? 'Close' : 'Link Guardian'}
@@ -786,7 +1013,7 @@ export default function StudentProfilePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Parent Account
                 </label>
-                <select
+                <StyledSelect
                   required
                   value={guardianUserId}
                   onChange={(e) => setGuardianUserId(e.target.value)}
@@ -798,13 +1025,13 @@ export default function StudentProfilePage() {
                       {p.firstName} {p.lastName} ({p.email})
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Relationship
                 </label>
-                <select
+                <StyledSelect
                   value={guardianRel}
                   onChange={(e) => setGuardianRel(e.target.value as GuardianRelationship)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -813,7 +1040,7 @@ export default function StudentProfilePage() {
                   <option value="father">Father</option>
                   <option value="guardian">Guardian</option>
                   <option value="other">Other</option>
-                </select>
+                </StyledSelect>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-1.5 text-xs text-[var(--krakye-text)] cursor-pointer">
@@ -827,7 +1054,7 @@ export default function StudentProfilePage() {
                 <button
                   type="submit"
                   disabled={linkingGuardian || !guardianUserId}
-                  className="px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {linkingGuardian ? 'Linking...' : 'Link'}
                 </button>
@@ -840,44 +1067,67 @@ export default function StudentProfilePage() {
               No guardians linked yet.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {student.guardians.map((g) => {
-                const p = parentById.get(g.userId);
-                return (
-                  <div
-                    key={g.userId}
-                    className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex items-start justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-10 h-10 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold flex items-center justify-center shrink-0">
-                        {p ? `${p.firstName[0]}${p.lastName[0]}` : <User className="w-4 h-4" />}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            href={`/dashboard/people/parents/${g.userId}`}
-                            className="text-sm font-bold text-[var(--krakye-text)] hover:text-[var(--krakye-purple)] truncate transition"
-                          >
-                            {p ? `${p.firstName} ${p.lastName}` : g.userId}
-                          </Link>
-                          {g.isPrimary && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-[var(--krakye-purple)] text-[10px] font-semibold">
-                              <ShieldCheck className="w-3 h-3" /> Primary
+            <div className="overflow-x-auto rounded-2xl border border-[var(--krakye-border)] bg-white">
+              <table aria-label="Student guardians" className="min-w-[700px] w-full text-left text-xs">
+                <thead className="bg-gray-50/90 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Guardian</th>
+                    <th scope="col" className="px-4 py-3">Relationship</th>
+                    <th scope="col" className="px-4 py-3">Phone</th>
+                    <th scope="col" className="px-4 py-3">Email</th>
+                    <th scope="col" className="px-4 py-3">Primary</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {student.guardians.map((guardian) => {
+                    const parent = parentById.get(guardian.userId);
+                    return (
+                      <tr
+                        key={guardian.userId}
+                        className="transition-colors hover:bg-[var(--krakye-tint)]/35"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
+                              {parent ? (
+                                `${parent.firstName[0]}${parent.lastName[0]}`
+                              ) : (
+                                <User className="h-4 w-4" />
+                              )}
                             </span>
+                            <Link
+                              href={`/dashboard/people/parents/${guardian.userId}`}
+                              className="truncate font-semibold text-[var(--krakye-text)] transition hover:text-[var(--krakye-purple)]"
+                            >
+                              {parent
+                                ? `${parent.firstName} ${parent.lastName}`
+                                : guardian.userId}
+                            </Link>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 capitalize text-[var(--krakye-text)]">
+                          {guardian.relationship}
+                        </td>
+                        <td className="px-4 py-3 text-[var(--krakye-text)]">
+                          {parent?.phone ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 text-[var(--krakye-text)]">
+                          {parent?.email ?? '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          {guardian.isPrimary ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-[var(--krakye-purple)]">
+                              <ShieldCheck className="h-3 w-3" /> Primary
+                            </span>
+                          ) : (
+                            <span className="text-[var(--krakye-muted)]">—</span>
                           )}
-                        </div>
-                        <p className="text-xs text-[var(--krakye-muted)] capitalize mt-0.5">
-                          {g.relationship}
-                          {p?.phone ? ` · ${p.phone}` : ''}
-                        </p>
-                        {p?.email && (
-                          <p className="text-xs text-[var(--krakye-muted)] truncate">{p.email}</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
@@ -898,306 +1148,577 @@ export default function StudentProfilePage() {
               No enrollment history recorded yet.
             </div>
           ) : (
-            <div className="space-y-3">
-              {sortedEnrollments.map((enr) => {
-                const yr = yearById.get(enr.academicYearId);
-                const cls = classById.get(enr.classSectionId);
-                return (
-                  <div
-                    key={enr._id}
-                    className="rounded-2xl border border-[var(--krakye-border)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[var(--krakye-purple)]/35 transition"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-[var(--krakye-purple)]">
-                          {yr?.name ?? enr.academicYearId}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
-                            ENROLLMENT_STATUS_BADGE[enr.status] ?? 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          {enr.status}
-                        </span>
-                      </div>
-                      <p className="text-sm font-bold text-[var(--krakye-text)]">
-                        {cls?.name ?? enr.classSectionId}
-                      </p>
-                      <p className="text-xs text-[var(--krakye-muted)]">
-                        Enrolled {formatDate(enr.enrolledAt)}
-                        {enr.notes ? ` · ${enr.notes}` : ''}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {cls && (
-                        <Link
-                          href={`/dashboard/academics-setup/classes/${cls._id}`}
-                          className="px-3 py-1.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40"
-                        >
-                          Open Class
-                        </Link>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setTab('academics')}
-                        className="px-3 py-1.5 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-semibold cursor-pointer"
+            <div className="overflow-x-auto rounded-2xl border border-[var(--krakye-border)] bg-white">
+              <table aria-label="Academic journey" className="min-w-[900px] w-full text-left text-xs">
+                <thead className="bg-gray-50/90 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">#</th>
+                    <th scope="col" className="px-4 py-3">Academic year</th>
+                    <th scope="col" className="px-4 py-3">Class</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3">Enrolled</th>
+                    <th scope="col" className="px-4 py-3">Notes</th>
+                    <th scope="col" className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {sortedEnrollments.map((enrollment, index) => {
+                    const year = yearById.get(enrollment.academicYearId);
+                    const classSection = classById.get(enrollment.classSectionId);
+                    return (
+                      <tr
+                        key={enrollment._id}
+                        className="transition-colors hover:bg-[var(--krakye-tint)]/35"
                       >
-                        View Report Card
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--krakye-muted)]">
+                          {index + 1}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-[var(--krakye-purple)]">
+                          {year?.name ?? enrollment.academicYearId}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-[var(--krakye-text)]">
+                          {classSection?.name ?? enrollment.classSectionId}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                              ENROLLMENT_STATUS_BADGE[enrollment.status] ??
+                              'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {enrollment.status}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--krakye-text)]">
+                          {formatDate(enrollment.enrolledAt)}
+                        </td>
+                        <td className="px-4 py-3 text-[var(--krakye-text)]">
+                          {enrollment.notes || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            {classSection ? (
+                              <Link
+                                href={`/dashboard/academics-setup/classes/${classSection._id}`}
+                                className="whitespace-nowrap rounded-full border border-[var(--krakye-border)] px-3 py-1.5 text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40"
+                              >
+                                Open Class
+                              </Link>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => setTab('academics')}
+                              className="whitespace-nowrap rounded-full bg-[var(--krakye-tint)] px-3 py-1.5 text-xs font-semibold text-[var(--krakye-purple)] cursor-pointer"
+                            >
+                              View Report Card
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
       )}
 
       {/* TAB: ATTENDANCE */}
-      {tab === 'attendance' && (
-        <div className="space-y-4">
-          {attendanceSummary && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Rate</p>
-                <p className="text-xl font-bold text-[var(--krakye-text)]">
-                  {attendanceSummary.total > 0 ? `${attendanceSummary.attendanceRate}%` : '—'}
-                </p>
-              </div>
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Present</p>
-                <p className="text-xl font-bold text-emerald-600">{attendanceSummary.present}</p>
-              </div>
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Late</p>
-                <p className="text-xl font-bold text-amber-600">{attendanceSummary.late}</p>
-              </div>
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Absent</p>
-                <p className="text-xl font-bold text-rose-600">{attendanceSummary.absent}</p>
-              </div>
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Excused</p>
-                <p className="text-xl font-bold text-blue-600">{attendanceSummary.excused}</p>
-              </div>
-            </div>
-          )}
+      {tab === 'attendance' && (() => {
+        const total = filteredAttendanceStats.total;
+        const radius = 58;
+        const circumference = 2 * Math.PI * radius;
+        const segments: Array<{
+          key: AttendanceStatus;
+          label: string;
+          count: number;
+          color: string;
+          dotClass: string;
+          baseWidth: number;
+        }> = [
+          {
+            key: 'present',
+            label: 'Present',
+            count: filteredAttendanceStats.present,
+            color: '#7C3AED',
+            dotClass: 'bg-[#7C3AED]',
+            baseWidth: 26,
+          },
+          {
+            key: 'late',
+            label: 'Late',
+            count: filteredAttendanceStats.late,
+            color: '#F5A623',
+            dotClass: 'bg-[#F5A623]',
+            baseWidth: 22,
+          },
+          {
+            key: 'absent',
+            label: 'Absent',
+            count: filteredAttendanceStats.absent,
+            color: '#F43F5E',
+            dotClass: 'bg-rose-500',
+            baseWidth: 20,
+          },
+          {
+            key: 'excused',
+            label: 'Excused',
+            count: filteredAttendanceStats.excused,
+            color: '#CBD5E1',
+            dotClass: 'bg-slate-300',
+            baseWidth: 16,
+          },
+        ];
 
-          {attendanceRecords.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
-              No attendance records logged for {fullName} yet.
+        let accumulatedDash = 0;
+        const donutArcs = segments.map((seg) => {
+          const pct = total > 0 ? Math.round((seg.count / total) * 100) : 0;
+          const dash = total > 0 ? (seg.count / total) * circumference : 0;
+          const offset = -accumulatedDash;
+          accumulatedDash += dash;
+          return { ...seg, pct, dash, offset };
+        });
+
+        const focusedStatus = hoveredAttStatus ?? (attStatusFilter !== 'all' ? attStatusFilter : null);
+        const focusedArc = focusedStatus ? donutArcs.find((a) => a.key === focusedStatus) : null;
+        const hasFilters =
+          attYearId !== 'all' || attTermId !== 'all' || attDate !== '' || attStatusFilter !== 'all';
+
+        return (
+          <div className="space-y-4">
+            {/* Filters */}
+            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 flex flex-wrap items-end gap-3">
+              <div className="min-w-[170px] flex-1 sm:flex-initial">
+                <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1">
+                  Academic Year
+                </label>
+                <StyledSelect
+                  value={attYearId}
+                  onChange={(e) => {
+                    const nextYearId = e.target.value;
+                    setAttYearId(nextYearId);
+                    if (
+                      attTermId !== 'all' &&
+                      nextYearId !== 'all' &&
+                      termById.get(attTermId)?.academicYearId !== nextYearId
+                    ) {
+                      setAttTermId('all');
+                    }
+                  }}
+                  className="h-[38px] w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 text-xs font-semibold"
+                >
+                  <option value="all">All Academic Years</option>
+                  {years.map((y) => (
+                    <option key={y._id} value={y._id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </StyledSelect>
+              </div>
+
+              <div className="min-w-[170px] flex-1 sm:flex-initial">
+                <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1">
+                  Term
+                </label>
+                <StyledSelect
+                  value={attTermId}
+                  onChange={(e) => setAttTermId(e.target.value)}
+                  className="h-[38px] w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 text-xs font-semibold"
+                >
+                  <option value="all">All Terms</option>
+                  {attYearTerms.map((t) => {
+                    const yr = yearById.get(t.academicYearId);
+                    return (
+                      <option key={t._id} value={t._id}>
+                        {attYearId === 'all' && yr ? `${yr.name} · ` : ''}
+                        {t.name}
+                      </option>
+                    );
+                  })}
+                </StyledSelect>
+              </div>
+
+              <div className="min-w-[180px] flex-1 sm:flex-initial">
+                <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1">
+                  Date
+                </label>
+                <DatePicker
+                  value={attDate}
+                  onChange={setAttDate}
+                  placeholder="All dates"
+                  maxDate={getTodayYmd()}
+                />
+              </div>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttYearId('all');
+                    setAttTermId('all');
+                    setAttDate('');
+                    setAttStatusFilter('all');
+                  }}
+                  className="h-[38px] px-3 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] hover:bg-gray-50 transition cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {attendanceRecords.slice(0, 30).map((rec) => (
-                <div key={rec._id} className="p-4 flex items-center justify-between gap-4">
+
+            {/* Compact Interactive Donut + Attendance Rate Line Chart */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-4 rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-[var(--krakye-text)]">
-                      {formatDate(rec.date)}
-                    </p>
-                    <p className="text-xs text-[var(--krakye-muted)] capitalize">
-                      {rec.session} session{rec.remarks ? ` · ${rec.remarks}` : ''}
+                    <h3 className="text-sm font-bold text-[var(--krakye-text)]">
+                      Attendance Breakdown
+                    </h3>
+                    <p className="text-[11px] text-[var(--krakye-muted)]">
+                      Click or hover to filter
                     </p>
                   </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
-                      ATTENDANCE_BADGE[rec.status] ?? 'bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    {rec.status}
-                  </span>
+                  {attStatusFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setAttStatusFilter('all')}
+                      className="text-[11px] font-semibold text-[var(--krakye-purple)] hover:underline cursor-pointer"
+                    >
+                      Show all
+                    </button>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* TAB: ACADEMICS */}
-      {tab === 'academics' && (
-        <div className="space-y-4">
-          {performance && performance.overallAverage !== null && (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold text-[var(--krakye-muted)]">
-                  Overall Academic Average
-                </p>
-                <p className="text-2xl font-bold text-[var(--krakye-purple)] mt-0.5">
-                  {performance.overallAverage}%
-                </p>
-                <p className="text-[11px] text-[var(--krakye-muted)]">
-                  Across {performance.totalEntries} graded assessment
-                  {performance.totalEntries === 1 ? '' : 's'}
-                </p>
-              </div>
-              {performance.byTerm.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {performance.byTerm.map((bt) => {
-                    const trm = terms.find((t) => t._id === bt.id);
+                <div className="relative flex items-center justify-center my-3">
+                  <svg className="w-36 h-36 -rotate-90 overflow-visible" viewBox="0 0 160 160">
+                    <circle
+                      cx="80"
+                      cy="80"
+                      r={radius}
+                      fill="none"
+                      stroke="#F3F4F6"
+                      strokeWidth="18"
+                    />
+                    {donutArcs.map((arc) => {
+                      if (arc.dash <= 0) return null;
+                      const isActive =
+                        hoveredAttStatus === arc.key || attStatusFilter === arc.key;
+                      const isDimmed =
+                        focusedStatus !== null && focusedStatus !== arc.key;
+                      return (
+                        <circle
+                          key={arc.key}
+                          cx="80"
+                          cy="80"
+                          r={radius}
+                          fill="none"
+                          stroke={arc.color}
+                          strokeWidth={isActive ? arc.baseWidth + 5 : arc.baseWidth}
+                          strokeDasharray={`${arc.dash} ${circumference}`}
+                          strokeDashoffset={arc.offset}
+                          strokeLinecap="butt"
+                          opacity={isDimmed ? 0.35 : 1}
+                          className="cursor-pointer transition-all duration-200"
+                          onMouseEnter={() => setHoveredAttStatus(arc.key)}
+                          onMouseLeave={() => setHoveredAttStatus(null)}
+                          onClick={() =>
+                            setAttStatusFilter((prev) => (prev === arc.key ? 'all' : arc.key))
+                          }
+                        />
+                      );
+                    })}
+                  </svg>
+
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                    {focusedArc ? (
+                      <>
+                        <span className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
+                          {focusedArc.count}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[var(--krakye-muted)]">
+                          {focusedArc.label} ({focusedArc.pct}%)
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
+                          {total > 0 ? `${filteredAttendanceStats.attendanceRate}%` : '—'}
+                        </span>
+                        <span className="text-[11px] text-[var(--krakye-muted)]">
+                          {total} {total === 1 ? 'record' : 'records'}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  {donutArcs.map((arc) => {
+                    const isSelected = attStatusFilter === arc.key;
                     return (
-                      <div
-                        key={bt.id}
-                        className="px-3 py-2 rounded-xl bg-[var(--krakye-bg)]/70 text-xs"
+                      <button
+                        key={arc.key}
+                        type="button"
+                        onMouseEnter={() => setHoveredAttStatus(arc.key)}
+                        onMouseLeave={() => setHoveredAttStatus(null)}
+                        onClick={() =>
+                          setAttStatusFilter((prev) => (prev === arc.key ? 'all' : arc.key))
+                        }
+                        className={`flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-full text-[11px] transition cursor-pointer border ${
+                          isSelected
+                            ? 'bg-purple-50 border-[var(--krakye-purple)]/40 text-[var(--krakye-text)] font-semibold'
+                            : 'bg-gray-50/70 border-transparent hover:bg-gray-100'
+                        }`}
                       >
-                        <p className="text-[10px] text-[var(--krakye-muted)]">
-                          {trm?.name ?? 'Term'}
-                        </p>
-                        <p className="font-bold text-[var(--krakye-text)]">{bt.average}%</p>
-                      </div>
+                        <span className="flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full ${arc.dotClass}`} />
+                          <span className="text-[var(--krakye-muted)]">{arc.label}</span>
+                        </span>
+                        <span className="font-bold text-[var(--krakye-text)] tabular-nums">
+                          {arc.count}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          )}
+              </div>
 
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="text-base font-bold text-[var(--krakye-text)]">
-                Academic Report Card
-              </h2>
-              <p className="text-xs text-[var(--krakye-muted)]">
-                Select a term to review subject-by-subject scores and grades.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={rcTermId}
-                onChange={(e) => setRcTermId(e.target.value)}
-                className="rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-xs font-semibold"
-              >
-                {terms.map((t) => {
-                  const yr = yearById.get(t.academicYearId);
-                  return (
-                    <option key={t._id} value={t._id}>
-                      {yr ? `${yr.name} · ` : ''}
-                      {t.name}
-                    </option>
-                  );
-                })}
-              </select>
-              <Link
-                href={`/dashboard/exams?tab=report-cards`}
-                className="px-3.5 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold"
-              >
-                Open Exams
-              </Link>
-            </div>
-          </div>
-
-          {loadingRc ? (
-            <div className="h-40 rounded-2xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-          ) : rcSubjects.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
-              No graded assessments recorded for this term yet.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {rcSubjects.map((grp) => (
-                <div
-                  key={grp.subject._id}
-                  className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold text-[var(--krakye-text)]">
-                      {grp.subject.name}
+              {/* Attendance Rate Line Chart */}
+              <div className="lg:col-span-8 rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex flex-col justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--krakye-text)]">
+                      Attendance Rate Trend
+                    </h3>
+                    <p className="text-[11px] text-[var(--krakye-muted)]">
+                      {hoveredRateIndex !== null && attendanceRateSeries[hoveredRateIndex]
+                        ? `${attendanceRateSeries[hoveredRateIndex].label}: ${attendanceRateSeries[hoveredRateIndex].rate}% (${attendanceRateSeries[hoveredRateIndex].attended}/${attendanceRateSeries[hoveredRateIndex].total} attended)`
+                        : 'Percentage of present & late sessions over time'}
                     </p>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold">
-                      <Award className="w-3.5 h-3.5" />
-                      {grp.averagePercentage}% ({grp.letterGrade})
-                    </span>
                   </div>
-                  <div className="space-y-1.5 text-xs">
-                    {grp.assessments.map((entry) => (
-                      <div
-                        key={entry._id}
-                        className="flex items-center justify-between text-[var(--krakye-muted)]"
-                      >
-                        <span>{entry.assessmentId.name}</span>
-                        <span className="font-semibold text-[var(--krakye-text)]">
-                          {entry.score} / {entry.maxScore}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold tabular-nums">
+                    Rate: {total > 0 ? `${filteredAttendanceStats.attendanceRate}%` : '—'}
+                  </span>
                 </div>
-              ))}
+
+                {attendanceRateSeries.length === 0 ? (
+                  <div className="flex-1 min-h-[160px] flex items-center justify-center rounded-xl bg-gray-50/70 border border-dashed border-[var(--krakye-border)] text-xs text-[var(--krakye-muted)]">
+                    No attendance data for the selected filters.
+                  </div>
+                ) : (() => {
+                  const chartW = 560;
+                  const chartH = 175;
+                  const padL = 36;
+                  const padR = 16;
+                  const padT = 14;
+                  const padB = 28;
+                  const plotW = chartW - padL - padR;
+                  const plotH = chartH - padT - padB;
+                  const n = attendanceRateSeries.length;
+
+                  const coords = attendanceRateSeries.map((pt, i) => {
+                    const x = n === 1 ? padL + plotW / 2 : padL + (i / (n - 1)) * plotW;
+                    const y = padT + (1 - pt.rate / 100) * plotH;
+                    return { ...pt, x, y };
+                  });
+
+                  const linePath = coords
+                    .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x} ${c.y}`)
+                    .join(' ');
+                  const areaPath =
+                    coords.length > 1
+                      ? `${linePath} L ${coords[coords.length - 1].x} ${padT + plotH} L ${coords[0].x} ${padT + plotH} Z`
+                      : '';
+
+                  const labelStep = Math.max(1, Math.ceil(n / 7));
+
+                  return (
+                    <div className="w-full">
+                      <svg
+                        viewBox={`0 0 ${chartW} ${chartH}`}
+                        className="w-full h-44 overflow-visible"
+                      >
+                        <defs>
+                          <linearGradient id="attRateArea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#7C3AED" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.01" />
+                          </linearGradient>
+                        </defs>
+
+                        {[0, 50, 100].map((tick) => {
+                          const y = padT + (1 - tick / 100) * plotH;
+                          return (
+                            <g key={tick}>
+                              <line
+                                x1={padL}
+                                y1={y}
+                                x2={chartW - padR}
+                                y2={y}
+                                stroke="#E5E7EB"
+                                strokeWidth="1"
+                                strokeDasharray={tick === 0 ? undefined : '3 4'}
+                              />
+                              <text
+                                x={padL - 8}
+                                y={y + 3}
+                                textAnchor="end"
+                                className="fill-gray-400 text-[10px]"
+                              >
+                                {tick}%
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {areaPath && <path d={areaPath} fill="url(#attRateArea)" />}
+
+                        {coords.length > 1 && (
+                          <path
+                            d={linePath}
+                            fill="none"
+                            stroke="#7C3AED"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+
+                        {coords.map((c, idx) => {
+                          const isHovered = hoveredRateIndex === idx;
+                          const showLabel =
+                            idx === 0 || idx === n - 1 || idx % labelStep === 0;
+                          return (
+                            <g key={c.key}>
+                              {showLabel && (
+                                <text
+                                  x={c.x}
+                                  y={chartH - 6}
+                                  textAnchor="middle"
+                                  className="fill-gray-500 text-[10px]"
+                                >
+                                  {c.label}
+                                </text>
+                              )}
+                              <circle
+                                cx={c.x}
+                                cy={c.y}
+                                r={isHovered ? 6 : 4}
+                                fill={isHovered ? '#7C3AED' : '#FFFFFF'}
+                                stroke="#7C3AED"
+                                strokeWidth="2.5"
+                                className="cursor-pointer transition-all"
+                                onMouseEnter={() => setHoveredRateIndex(idx)}
+                                onMouseLeave={() => setHoveredRateIndex(null)}
+                              />
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--krakye-border)]/70 text-[11px] text-[var(--krakye-muted)]">
+                  <span>
+                    {attStatusFilter !== 'all'
+                      ? `Table filtered: ${attStatusFilter.charAt(0).toUpperCase() + attStatusFilter.slice(1)} (${displayedAttendanceRecords.length} of ${total})`
+                      : `Showing ${displayedAttendanceRecords.length} attendance record${displayedAttendanceRecords.length === 1 ? '' : 's'}`}
+                  </span>
+                  <Link
+                    href="/dashboard/attendance"
+                    className="font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
+                  >
+                    Open Attendance Register →
+                  </Link>
+                </div>
+              </div>
             </div>
-          )}
-        </div>
+
+            {/* Attendance Table */}
+            {displayedAttendanceRecords.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-8 text-center text-xs text-[var(--krakye-muted)]">
+                {attendanceRecords.length === 0
+                  ? `No attendance records logged for ${fullName} yet.`
+                  : 'No attendance records match your selected filters.'}
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                <div className="hidden grid-cols-[2.5rem_1.2fr_1fr_0.9fr_1.5fr] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
+                  <span>#</span>
+                  <span>Date</span>
+                  <span>Session</span>
+                  <span>Status</span>
+                  <span>Remarks</span>
+                </div>
+                {displayedAttendanceRecords.map((rec, index) => (
+                  <div
+                    key={rec._id}
+                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.2fr_1fr_0.9fr_1.5fr] sm:items-center"
+                  >
+                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Date
+                      </span>
+                      <p className="truncate text-sm font-medium text-gray-800">
+                        {formatDate(rec.date)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Session
+                      </span>
+                      <p className="text-xs font-medium capitalize text-gray-600">
+                        {rec.session === 'daily' ? 'Full Day' : rec.session}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Status
+                      </span>
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                          ATTENDANCE_BADGE[rec.status] ?? 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {rec.status}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Remarks
+                      </span>
+                      <p className="truncate text-xs text-gray-500">{rec.remarks || '—'}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* TAB: ACADEMICS */}
+      {tab === 'academics' && (
+        <StudentAcademicsPanel studentId={studentId} years={years} terms={terms} enrollments={enrollments} />
       )}
 
       {/* TAB: FINANCIALS */}
       {tab === 'financials' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Total Billed</p>
-              <p className="text-xl font-bold text-[var(--krakye-text)] mt-1">
-                {financialTotals.currency} {financialTotals.billed.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Total Paid</p>
-              <p className="text-xl font-bold text-emerald-600 mt-1">
-                {financialTotals.currency} {financialTotals.paid.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Outstanding Balance</p>
-              <p className="text-xl font-bold text-rose-600 mt-1">
-                {financialTotals.currency} {financialTotals.balance.toLocaleString()}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Link
-              href="/dashboard/fees"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold"
-            >
-              <CreditCard className="w-4 h-4" />
-              Manage Fees & Payments
-            </Link>
-          </div>
-
-          {invoices.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
-              No invoices issued for {fullName} yet.
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {invoices.map((inv) => (
-                <div
-                  key={inv._id}
-                  className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-[var(--krakye-text)]">
-                      {inv.invoiceNumber}
-                    </p>
-                    <p className="text-xs text-[var(--krakye-muted)]">
-                      Issued {formatDate(inv.issuedAt)} · Paid {inv.currency}{' '}
-                      {inv.paidAmount.toLocaleString()} of {inv.totalAmount.toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-[var(--krakye-text)]">
-                      {inv.currency} {inv.balance.toLocaleString()} due
-                    </p>
-                    <span className="text-[11px] font-semibold capitalize text-[var(--krakye-purple)]">
-                      {inv.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+          <StudentFeeAccount
+            student={student}
+            className={currentClass?.name}
+            years={years}
+            terms={terms}
+            onChanged={() => void loadProfile()}
+          />
+        </section>
       )}
 
-      {/* TAB: CAMPUS LIFE (Hostel, Clubs, Library) */}
       {tab === 'campus' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Hostel / Hall */}
@@ -1399,26 +1920,68 @@ export default function StudentProfilePage() {
       {tab === 'settings' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 rounded-2xl bg-white border border-[var(--krakye-border)] p-6 space-y-4">
-            <h2 className="text-base font-bold text-[var(--krakye-text)]">Student Status</h2>
-            <p className="text-xs text-[var(--krakye-muted)]">
-              Update the student&apos;s enrollment status across the school.
-            </p>
+            <div>
+              <h2 className="text-base font-bold text-[var(--krakye-text)]">Student Status</h2>
+              <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                Select a status and click Save Status to apply the change.
+              </p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {(['applicant', 'active', 'inactive', 'transferred', 'graduated'] as StudentStatus[]).map((st) => (
+              {(['applicant', 'active', 'inactive', 'transferred', 'graduated'] as StudentStatus[]).map((st) => {
+                const hasRecords =
+                  enrollments.length > 0 ||
+                  attendanceRecords.length > 0 ||
+                  financialHistory.length > 0 ||
+                  (performance?.totalEntries ?? 0) > 0;
+                const isBlockedApplicant =
+                  st === 'applicant' && student.status !== 'applicant' && hasRecords;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={savingStatus || isBlockedApplicant}
+                    title={
+                      isBlockedApplicant
+                        ? 'Students with existing records cannot be reverted to applicant'
+                        : undefined
+                    }
+                    onClick={() => setSelectedStatus(st)}
+                    className={`px-4 py-2 rounded-full text-xs font-semibold capitalize transition ${
+                      isBlockedApplicant
+                        ? 'border border-[var(--krakye-border)] text-[var(--krakye-muted)] opacity-45 cursor-not-allowed'
+                        : selectedStatus === st
+                          ? 'bg-[var(--krakye-purple)] text-white cursor-pointer'
+                          : 'border border-[var(--krakye-border)] text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 cursor-pointer'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[var(--krakye-muted)]">
+              {STATUS_IMPLICATION[selectedStatus]}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              {selectedStatus !== student.status && (
                 <button
-                  key={st}
                   type="button"
-                  disabled={savingStatus || student.status === st}
-                  onClick={() => void handleStatusChange(st)}
-                  className={`px-4 py-2 rounded-xl text-xs font-semibold capitalize transition cursor-pointer ${
-                    student.status === st
-                      ? 'bg-[var(--krakye-purple)] text-white'
-                      : 'border border-[var(--krakye-border)] text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40'
-                  }`}
+                  disabled={savingStatus}
+                  onClick={() => setSelectedStatus(student.status)}
+                  className="px-4 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] transition cursor-pointer"
                 >
-                  {st}
+                  Cancel
                 </button>
-              ))}
+              )}
+              <button
+                type="button"
+                disabled={savingStatus || selectedStatus === student.status}
+                onClick={() => setConfirmStatusOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Save Status
+              </button>
             </div>
           </div>
 
@@ -1431,13 +1994,24 @@ export default function StudentProfilePage() {
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="w-full px-4 py-2.5 rounded-xl bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
             >
               Delete Student
             </button>
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmStatusOpen}
+        title={`Change Status to ${selectedStatus.charAt(0).toUpperCase() + selectedStatus.slice(1)}`}
+        description={`Change ${fullName}'s status from ${student.status} to ${selectedStatus}? ${STATUS_IMPLICATION[selectedStatus]}`}
+        confirmLabel="Confirm Change"
+        busyLabel="Saving..."
+        busy={savingStatus}
+        onCancel={() => setConfirmStatusOpen(false)}
+        onConfirm={() => void handleStatusChange(selectedStatus)}
+      />
 
       <ConfirmModal
         open={confirmDeleteOpen}

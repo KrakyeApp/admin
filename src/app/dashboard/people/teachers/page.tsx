@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   BookOpen,
   Camera,
@@ -29,6 +33,7 @@ import {
   type FormEvent,
 } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { DatePicker, getTodayYmd } from '@/components/date-picker';
 import {
   ApiClientError,
   createMember,
@@ -53,6 +58,7 @@ export default function TeachersPage() {
   const [editingTeacher, setEditingTeacher] = useState<SchoolMember | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -102,6 +108,7 @@ export default function TeachersPage() {
     setEditingTeacher(null);
     setFirstName('');
     setLastName('');
+    setDateOfBirth('');
     setEmail('');
     setPhone('');
     setPhotoFile(null);
@@ -114,6 +121,7 @@ export default function TeachersPage() {
     setEditingTeacher(teacher);
     setFirstName(teacher.firstName);
     setLastName(teacher.lastName);
+    setDateOfBirth(teacher.dateOfBirth ? teacher.dateOfBirth.slice(0, 10) : '');
     setEmail(teacher.email ?? '');
     setPhone(teacher.phone ?? '');
     setPhotoFile(null);
@@ -170,6 +178,8 @@ export default function TeachersPage() {
         await updateMember(token, editingTeacher.membershipId, {
           firstName: firstName.trim(),
           lastName: lastName.trim(),
+          dateOfBirth: dateOfBirth || null,
+          email: email.trim().toLowerCase(),
           phone: phone.trim() ? phone.trim() : null,
           ...(photoUrl ? { photoUrl } : {}),
         });
@@ -177,6 +187,7 @@ export default function TeachersPage() {
         await createMember(token, {
           firstName: firstName.trim(),
           lastName: lastName.trim(),
+          ...(dateOfBirth ? { dateOfBirth } : {}),
           email: email.trim().toLowerCase(),
           ...(phone.trim() ? { phone: phone.trim() } : {}),
           ...(photoUrl ? { photoUrl } : {}),
@@ -247,9 +258,7 @@ export default function TeachersPage() {
       />
 
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
 <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -272,13 +281,15 @@ export default function TeachersPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
           >
             <Plus className="w-4 h-4" />
             Add Teacher
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -300,7 +311,7 @@ export default function TeachersPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <select
+            <StyledSelect
               id="teacherStatusFilter"
               aria-label="Filter by status"
               value={statusFilter}
@@ -310,14 +321,14 @@ export default function TeachersPage() {
               <option value="all">All Statuses</option>
               <option value="active">Active</option>
               <option value="suspended">Deactivated</option>
-            </select>
+            </StyledSelect>
 
             <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-label="Grid view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -330,7 +341,7 @@ export default function TeachersPage() {
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-label="List view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -501,7 +512,7 @@ export default function TeachersPage() {
                       type="button"
                       disabled={isToggling}
                       onClick={() => void handleToggleStatus(teacher)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
                         isDeactivated
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
                           : 'bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'
@@ -523,7 +534,7 @@ export default function TeachersPage() {
                       type="button"
                       onClick={() => openEdit(teacher)}
                       aria-label={`Edit ${teacher.firstName} ${teacher.lastName}`}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                      className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -531,7 +542,7 @@ export default function TeachersPage() {
                       type="button"
                       onClick={() => setConfirmDeleteTeacher(teacher)}
                       aria-label={`Delete ${teacher.firstName} ${teacher.lastName}`}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                      className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -557,7 +568,7 @@ export default function TeachersPage() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -620,6 +631,11 @@ export default function TeachersPage() {
               </div>
 
               <div>
+                <label className="block text-xs font-semibold mb-1.5">Date of Birth (Optional)</label>
+                <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
+              </div>
+
+              <div>
                 <label htmlFor="teacherEmail" className="block text-xs font-semibold mb-1.5">
                   Email Address
                 </label>
@@ -627,12 +643,16 @@ export default function TeachersPage() {
                   id="teacherEmail"
                   type="email"
                   required
-                  disabled={Boolean(editingTeacher)}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="kwame.mensah@school.edu"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
                 />
+                {editingTeacher && (
+                  <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
+                    This updates the account email across its school memberships.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -660,14 +680,14 @@ export default function TeachersPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {saving ? 'Saving...' : editingTeacher ? 'Save Changes' : 'Add Teacher'}
                 </button>

@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import { ArrowRightLeft, ChevronDown, GraduationCap, LayoutGrid, List, Plus, Search, UserCheck, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -50,6 +54,7 @@ export default function AdmissionsPage() {
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [enrollMode, setEnrollMode] = useState<'single' | 'bulk'>('single');
   const [studentId, setStudentId] = useState('');
+  const [singleStudentSearch, setSingleStudentSearch] = useState('');
   const [bulkStudentIds, setBulkStudentIds] = useState<string[]>([]);
   const [bulkSearch, setBulkSearch] = useState('');
   const [classSectionId, setClassSectionId] = useState('');
@@ -190,6 +195,7 @@ export default function AdmissionsPage() {
   function openEnrollModal() {
     setError(null);
     setStudentId(unenrolledStudents[0]?._id ?? '');
+    setSingleStudentSearch('');
     setClassSectionId(classes[0]?._id ?? '');
     setEnrollStatus('enrolled');
     setNotes('');
@@ -384,14 +390,7 @@ export default function AdmissionsPage() {
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-        <img
-          src="/images/students-banner.jpg"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover opacity-25 mix-blend-luminosity"
-        />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -423,7 +422,7 @@ export default function AdmissionsPage() {
 
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
             {years.length > 0 && (
-              <select
+              <StyledSelect
                 value={selectedYearId}
                 onChange={(e) => void handleYearChange(e.target.value)}
                 aria-label="Academic Year"
@@ -434,13 +433,13 @@ export default function AdmissionsPage() {
                     {y.name} {y.isCurrent ? '(Current)' : ''}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             )}
             <button
               type="button"
               onClick={() => void openPromoteModal()}
               disabled={!selectedYearId || classes.length === 0 || enrollments.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
             >
               <GraduationCap className="w-4 h-4" />
               Promote / Repeat
@@ -449,14 +448,16 @@ export default function AdmissionsPage() {
               type="button"
               onClick={openEnrollModal}
               disabled={!selectedYearId || classes.length === 0 || students.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 disabled:opacity-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 disabled:opacity-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Enroll Student
             </button>
           </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -510,7 +511,7 @@ export default function AdmissionsPage() {
               key={t.id}
               type="button"
               onClick={() => setStatusFilter(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 statusFilter === t.id
                   ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                   : 'bg-[var(--krakye-bg)]/60 text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]'
@@ -541,7 +542,7 @@ export default function AdmissionsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <StyledSelect
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
               aria-label="Filter by class"
@@ -556,28 +557,14 @@ export default function AdmissionsPage() {
                     : ''}
                 </option>
               ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | EnrollmentStatus)}
-              aria-label="Filter by status"
-              className="px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-surface)] text-[var(--krakye-text)]"
-            >
-              <option value="all">All Statuses</option>
-              <option value="enrolled">Enrolled</option>
-              <option value="pending">Pending</option>
-              <option value="transferred">Transferred</option>
-              <option value="withdrawn">Withdrawn</option>
-              <option value="graduated">Graduated</option>
-            </select>
+            </StyledSelect>
 
             <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-label="Grid view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -590,7 +577,7 @@ export default function AdmissionsPage() {
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-label="List view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -671,7 +658,7 @@ export default function AdmissionsPage() {
                       e.stopPropagation();
                       openEditModal(enrollment);
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-purple-200/80 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-purple-200/80 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer shrink-0"
                   >
                     <ArrowRightLeft className="w-3 h-3" />
                     Manage
@@ -750,7 +737,7 @@ export default function AdmissionsPage() {
                     <button
                       type="button"
                       onClick={() => openEditModal(enrollment)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-gray-700 hover:text-[var(--krakye-purple)] transition cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[11px] font-semibold text-gray-700 hover:text-[var(--krakye-purple)] transition cursor-pointer"
                     >
                       <ArrowRightLeft className="w-3 h-3" />
                       Manage
@@ -776,7 +763,7 @@ export default function AdmissionsPage() {
                 type="button"
                 onClick={() => setEnrollModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -794,7 +781,7 @@ export default function AdmissionsPage() {
                   <button
                     type="button"
                     onClick={() => setEnrollMode('single')}
-                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                       enrollMode === 'single'
                         ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                         : 'text-gray-500 hover:text-gray-700'
@@ -805,7 +792,7 @@ export default function AdmissionsPage() {
                   <button
                     type="button"
                     onClick={() => setEnrollMode('bulk')}
-                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                       enrollMode === 'bulk'
                         ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                         : 'text-gray-500 hover:text-gray-700'
@@ -815,25 +802,66 @@ export default function AdmissionsPage() {
                   </button>
                 </div>
 
+                <div>
+                  <label htmlFor="enrollClass" className="block text-xs font-semibold mb-1.5">
+                    Class
+                  </label>
+                  <StyledSelect
+                    id="enrollClass"
+                    required
+                    value={classSectionId}
+                    onChange={(e) => {
+                      setClassSectionId(e.target.value);
+                      setStudentId('');
+                      setBulkStudentIds([]);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
+                  >
+                    <option value="">Select class...</option>
+                    {classes.map((c) => {
+                      const count = enrolledCountByClass.get(c._id) ?? 0;
+                      const cap = c.capacity ? ` (${count}/${c.capacity})` : ` (${count})`;
+                      return (
+                        <option key={c._id} value={c._id}>
+                          {c.name}{cap}
+                        </option>
+                      );
+                    })}
+                  </StyledSelect>
+                </div>
+
                 {enrollMode === 'single' ? (
                   <div>
                     <label htmlFor="enrollStudent" className="block text-xs font-semibold mb-1.5">
                       Student
                     </label>
-                    <select
+                    <input
+                      type="search"
+                      value={singleStudentSearch}
+                      onChange={(e) => setSingleStudentSearch(e.target.value)}
+                      disabled={!classSectionId}
+                      placeholder="Search unenrolled students..."
+                      className="w-full mb-2 px-3.5 py-2 text-sm rounded-xl border border-[var(--krakye-border)] bg-white disabled:opacity-60"
+                    />
+                    <StyledSelect
                       id="enrollStudent"
                       required
+                      disabled={!classSectionId}
                       value={studentId}
                       onChange={(e) => setStudentId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none disabled:opacity-60"
                     >
-                      <option value="">Select student...</option>
-                      {unenrolledStudents.map((s) => (
+                      <option value="">{classSectionId ? 'Select student...' : 'Select class first...'}</option>
+                      {unenrolledStudents.filter((s) =>
+                        `${s.firstName} ${s.lastName} ${s.studentNumber}`
+                          .toLowerCase()
+                          .includes(singleStudentSearch.trim().toLowerCase()),
+                      ).map((s) => (
                         <option key={s._id} value={s._id}>
                           {s.firstName} {s.lastName} ({s.studentNumber})
                         </option>
                       ))}
-                    </select>
+                    </StyledSelect>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -907,35 +935,10 @@ export default function AdmissionsPage() {
                 )}
 
                 <div>
-                  <label htmlFor="enrollClass" className="block text-xs font-semibold mb-1.5">
-                    Class
-                  </label>
-                  <select
-                    id="enrollClass"
-                    required
-                    value={classSectionId}
-                    onChange={(e) => setClassSectionId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
-                  >
-                    <option value="">Select class...</option>
-                    {classes.map((c) => {
-                      const count = enrolledCountByClass.get(c._id) ?? 0;
-                      const cap = c.capacity ? ` (${count}/${c.capacity})` : ` (${count})`;
-                      return (
-                        <option key={c._id} value={c._id}>
-                          {c.name}
-                          {cap}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                <div>
                   <label htmlFor="enrollStatus" className="block text-xs font-semibold mb-1.5">
                     Admission Status
                   </label>
-                  <select
+                  <StyledSelect
                     id="enrollStatus"
                     value={enrollStatus}
                     onChange={(e) => setEnrollStatus(e.target.value as 'enrolled' | 'pending')}
@@ -943,7 +946,7 @@ export default function AdmissionsPage() {
                   >
                     <option value="enrolled">Enrolled (Active immediately)</option>
                     <option value="pending">Pending Review</option>
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div>
@@ -964,14 +967,14 @@ export default function AdmissionsPage() {
                   <button
                     type="button"
                     onClick={() => setEnrollModalOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                    className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                    className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                   >
                     {saving
                       ? 'Enrolling...'
@@ -1001,7 +1004,7 @@ export default function AdmissionsPage() {
                 type="button"
                 onClick={() => setEditingEnrollment(null)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1020,7 +1023,7 @@ export default function AdmissionsPage() {
                   key={qa.status}
                   type="button"
                   onClick={() => setEditStatus(qa.status)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                     editStatus === qa.status ? 'ring-2 ring-[var(--krakye-purple)] ' : ''
                   }${qa.cls}`}
                 >
@@ -1034,7 +1037,7 @@ export default function AdmissionsPage() {
                 <label htmlFor="editClassId" className="block text-xs font-semibold mb-1.5">
                   Class
                 </label>
-                <select
+                <StyledSelect
                   id="editClassId"
                   required
                   value={editClassId}
@@ -1051,14 +1054,14 @@ export default function AdmissionsPage() {
                       </option>
                     );
                   })}
-                </select>
+                </StyledSelect>
               </div>
 
               <div>
                 <label htmlFor="editEnrollStatus" className="block text-xs font-semibold mb-1.5">
                   Status
                 </label>
-                <select
+                <StyledSelect
                   id="editEnrollStatus"
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value as EnrollmentStatus)}
@@ -1069,7 +1072,7 @@ export default function AdmissionsPage() {
                   <option value="transferred">Transferred</option>
                   <option value="withdrawn">Withdrawn</option>
                   <option value="graduated">Graduated</option>
-                </select>
+                </StyledSelect>
               </div>
 
               <div>
@@ -1090,14 +1093,14 @@ export default function AdmissionsPage() {
                 <button
                   type="button"
                   onClick={() => setEditingEnrollment(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={updating}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {updating ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -1122,7 +1125,7 @@ export default function AdmissionsPage() {
                 type="button"
                 onClick={() => setPromoteModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1132,7 +1135,7 @@ export default function AdmissionsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Source Class</label>
-                  <select
+                  <StyledSelect
                     value={promoSourceClassId}
                     onChange={(e) => handlePromoSourceClassChange(e.target.value)}
                     className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-gray-50"
@@ -1142,12 +1145,12 @@ export default function AdmissionsPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold mb-1">Target Academic Year</label>
-                  <select
+                  <StyledSelect
                     value={promoTargetYearId}
                     onChange={(e) => void handlePromoTargetYearChange(e.target.value)}
                     className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-gray-50"
@@ -1157,12 +1160,12 @@ export default function AdmissionsPage() {
                         {y.name}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold mb-1">Default Target Class</label>
-                  <select
+                  <StyledSelect
                     value={promoDefaultTargetClassId}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -1182,7 +1185,7 @@ export default function AdmissionsPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
@@ -1220,7 +1223,7 @@ export default function AdmissionsPage() {
                                     [sid]: { ...prev[sid], action: act },
                                   }))
                                 }
-                                className={`px-2 py-1 rounded-md text-[10px] font-semibold capitalize transition cursor-pointer ${
+                                className={`px-2 py-1 rounded-full text-[10px] font-semibold capitalize transition cursor-pointer ${
                                   decision.action === act
                                     ? 'bg-white text-[var(--krakye-purple)] shadow-2xs'
                                     : 'text-gray-500'
@@ -1232,7 +1235,7 @@ export default function AdmissionsPage() {
                           </div>
 
                           {decision.action !== 'graduate' && (
-                            <select
+                            <StyledSelect
                               value={decision.targetClassSectionId}
                               onChange={(e) =>
                                 setPromoDecisions((prev) => ({
@@ -1247,7 +1250,7 @@ export default function AdmissionsPage() {
                                   {c.name}
                                 </option>
                               ))}
-                            </select>
+                            </StyledSelect>
                           )}
                         </div>
                       </div>
@@ -1260,14 +1263,14 @@ export default function AdmissionsPage() {
                 <button
                   type="button"
                   onClick={() => setPromoteModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={promoting || Object.keys(promoDecisions).length === 0}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {promoting ? 'Processing...' : 'Apply Decisions'}
                 </button>

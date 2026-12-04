@@ -1,0 +1,1619 @@
+'use client';
+
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
+import {
+  Award,
+  BookOpen,
+  ClipboardCheck,
+  FileSpreadsheet,
+  Loader2,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
+import NextImage from 'next/image';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { DatePicker } from '@/components/date-picker';
+import { KpiCard } from '@/components/kpi-card';
+import {
+  ApiClientError,
+  createAssessment,
+  getAcademicYears,
+  getAssessments,
+  getClassResults,
+  getClassRoster,
+  getClasses,
+  getExamResults,
+  getGradeSignoffs,
+  getSubjectAssignments,
+  approveGradeSignoff,
+  getStudentReportCard,
+  getSubjects,
+  getTerms,
+  releaseGradeSignoff,
+  type AcademicYear,
+  type Assessment,
+  type AssessmentType,
+  type ClassResultsResponse,
+  type ClassRosterItem,
+  type ClassSection,
+  type GradeEntryResult,
+  type GradeSignoffWorkflow,
+  type ReportCardSubjectGroup,
+  type Subject,
+  type Term,
+} from '@/lib/api-client';
+import { getAccessToken } from '@/lib/auth-storage';
+
+type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
+
+const TYPE_LABELS: Record<AssessmentType, string> = {
+  class_test: 'Class Test',
+  quiz: 'Quiz',
+  assignment: 'Assignment',
+  midterm: 'Midterm',
+  exam: 'Exam',
+  final_exam: 'Final Exam',
+};
+
+function gradeBadgeColor(letter: string): string {
+  if (letter.startsWith('A')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (letter.startsWith('B')) return 'bg-blue-50 text-blue-700 border-blue-200';
+  if (letter === 'C') return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (letter === 'D') return 'bg-orange-50 text-orange-700 border-orange-200';
+  return 'bg-red-50 text-red-700 border-red-200';
+}
+
+const RESULT_STATUS_COPY: Record<ClassResultsResponse['status'], string> = {
+  in_progress: 'Grades are still being entered and signed off.',
+  awaiting_admin: 'Signed off by the class teacher, waiting for your approval.',
+  pending_release: 'Approved, not yet released to parents.',
+  released: 'Released.',
+};
+
+function getInSessionTermId(terms: Term[]): string {
+  const today = new Date().toISOString().slice(0, 10);
+  return terms.find((term) => {
+    const startDate = term.startDate.slice(0, 10);
+    const endDate = term.endDate.slice(0, 10);
+    return term.status !== 'completed' && startDate <= today && today <= endDate;
+  })?._id ?? '';
+}
+
+export default function AssessmentPage() {
+  const [activeTab, setActiveTab] = useState<AssessmentTab>('assessments');
+  const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Reference data
+  const [years, setYears] = useState<AcademicYear[]>([]);
+  const [selectedYearId, setSelectedYearId] = useState('');
+  const [terms, setTerms] = useState<Term[]>([]);
+  const [classes, setClasses] = useState<ClassSection[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [classSubjects, setClassSubjects] = useState<Array<Pick<Subject, '_id' | 'name' | 'code'>>>([]);
+  const [classSubjectsLoadedFor, setClassSubjectsLoadedFor] = useState('');
+  const [classSubjectsError, setClassSubjectsError] = useState<string | null>(null);
+
+  // Filters
+  const [filterTermId, setFilterTermId] = useState('');
+  const [filterClassId, setFilterClassId] = useState('');
+  const [filterSubjectId, setFilterSubjectId] = useState('');
+  const [assessmentDate, setAssessmentDate] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Tab data
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [results, setResults] = useState<GradeEntryResult[]>([]);
+  // Weighted results, positions and status come from the API, the same numbers every app shows.
+  const [classResults, setClassResults] = useState<ClassResultsResponse | null>(null);
+  const [resultsRosterLoading, setResultsRosterLoading] = useState(false);
+  const [resultsRosterError, setResultsRosterError] = useState<string | null>(null);
+  const [gradeWorkflows, setGradeWorkflows] = useState<GradeSignoffWorkflow[]>([]);
+  const [signoffLoading, setSignoffLoading] = useState(false);
+  const [signoffBusyClassId, setSignoffBusyClassId] = useState('');
+
+  // Report card state
+  const [rcStudentId, setRcStudentId] = useState('');
+  const [rcClassId, setRcClassId] = useState('');
+  const [rcRoster, setRcRoster] = useState<ClassRosterItem['student'][]>([]);
+  const [rcSearchQuery, setRcSearchQuery] = useState('');
+  const [loadingRcRoster, setLoadingRcRoster] = useState(false);
+  const [rcTermId, setRcTermId] = useState('');
+  const [rcSubjects, setRcSubjects] = useState<ReportCardSubjectGroup[]>([]);
+  const [loadingRc, setLoadingRc] = useState(false);
+
+  // Modals
+  const [showCreateAssessment, setShowCreateAssessment] = useState(false);
+  const classSubjectsKey = `${selectedYearId}:${filterClassId}`;
+  const classSubjectsLoading = Boolean(filterClassId && selectedYearId)
+    && classSubjectsLoadedFor !== classSubjectsKey;
+
+  const showSuccess = (text: string) => {
+    setBanner({ type: 'success', text });
+    setTimeout(() => setBanner(null), 4000);
+  };
+
+  const showError = useCallback((err: unknown) => {
+    const msg =
+      err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong';
+    setBanner({ type: 'error', text: msg });
+  }, []);
+
+  const loadReferenceData = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      const [yrRes, subRes] = await Promise.all([
+        getAcademicYears(token),
+        getSubjects(token),
+      ]);
+      setYears(yrRes.academicYears);
+      if (yrRes.academicYears.length > 0) {
+        const search =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const paramYearId = search?.get('yearId');
+        const paramTermId = search?.get('termId');
+        const paramClassId = search?.get('classId');
+        const paramTab = search?.get('tab');
+        if (
+          paramTab === 'assessments'
+          || paramTab === 'results'
+          || paramTab === 'report-cards'
+          || paramTab === 'sign-offs'
+        ) {
+          setActiveTab(paramTab);
+        }
+        if (paramTermId) {
+          setFilterTermId(paramTermId);
+          setRcTermId(paramTermId);
+        }
+        if (paramClassId) {
+          setFilterClassId(paramClassId);
+        }
+        const matched = paramYearId
+          ? yrRes.academicYears.find((y) => y._id === paramYearId)
+          : undefined;
+        const current =
+          matched ?? yrRes.academicYears.find((y) => y.isCurrent) ?? yrRes.academicYears[0];
+        setSelectedYearId((prev) => prev || current._id);
+      }
+      setSubjects(subRes.subjects);
+    } catch (err) {
+      showError(err);
+    }
+  }, [showError]);
+
+  useEffect(() => {
+    if (!selectedYearId) return;
+    const token = getAccessToken();
+    if (!token) return;
+    Promise.all([
+      getTerms(token, selectedYearId),
+      getClasses(token, { academicYearId: selectedYearId }),
+    ])
+      .then(([trmRes, clsRes]) => {
+        setTerms(trmRes.terms);
+        setClasses(clsRes.classes);
+        setFilterTermId((prev) =>
+          prev && trmRes.terms.some((t) => t._id === prev) ? prev : '',
+        );
+        setFilterClassId((prev) =>
+          prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
+        );
+        setRcTermId((prev) =>
+          prev && trmRes.terms.some((t) => t._id === prev) ? prev : '',
+        );
+        setRcClassId((prev) =>
+          prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
+        );
+      })
+      .catch(showError);
+  }, [selectedYearId, showError]);
+
+  useEffect(() => {
+    if (!filterClassId || !selectedYearId) return;
+    const token = getAccessToken();
+    if (!token) return;
+    let active = true;
+    const subjectsById = new Map(subjects.map((subject) => [subject._id, subject]));
+
+    getSubjectAssignments(token, {
+      academicYearId: selectedYearId,
+      classSectionId: filterClassId,
+    })
+      .then(({ assignments }) => {
+        if (!active) return;
+        const options = assignments.flatMap((assignment) => {
+          const subject = typeof assignment.subjectId === 'string'
+            ? subjectsById.get(assignment.subjectId)
+            : assignment.subjectId;
+          return subject
+            ? [{ _id: subject._id, name: subject.name, code: subject.code }]
+            : [];
+        });
+        setClassSubjects([...new Map(options.map((subject) => [subject._id, subject])).values()]);
+        setClassSubjectsLoadedFor(classSubjectsKey);
+        setClassSubjectsError(null);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setClassSubjects([]);
+          setClassSubjectsLoadedFor(classSubjectsKey);
+          setClassSubjectsError(
+            err instanceof Error ? err.message : 'Could not load this class\'s subjects.',
+          );
+          showError(err);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [classSubjectsKey, filterClassId, selectedYearId, showError, subjects]);
+
+  const loadAssessmentData = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    setLoading(true);
+    try {
+      const [assRes, resRes] = await Promise.all([
+        filterClassId
+          ? getAssessments(token, {
+              termId: filterTermId || undefined,
+              classSectionId: filterClassId,
+              subjectId: filterSubjectId || undefined,
+            })
+          : Promise.resolve({ assessments: [] as Assessment[] }),
+        filterTermId && filterClassId
+          ? getExamResults(token, {
+              termId: filterTermId,
+              classSectionId: filterClassId,
+            })
+          : Promise.resolve({ results: [] as GradeEntryResult[] }),
+      ]);
+      setAssessments(assRes.assessments);
+      setResults(resRes.results);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [filterTermId, filterClassId, filterSubjectId, showError]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadReferenceData());
+  }, [loadReferenceData]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadAssessmentData());
+  }, [loadAssessmentData]);
+
+  useEffect(() => {
+    if (activeTab !== 'results' || !filterClassId || !filterTermId) {
+      return;
+    }
+    const token = getAccessToken();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      if (!token) {
+        setResultsRosterError('Sign in again to view results.');
+        return;
+      }
+      setResultsRosterLoading(true);
+      setResultsRosterError(null);
+      return getClassResults(token, {
+        termId: filterTermId,
+        classSectionId: filterClassId,
+        subjectId: filterSubjectId || undefined,
+      })
+        .then((response) => {
+          if (active) setClassResults(response);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          const message = error instanceof Error ? error.message : 'Could not load results.';
+          setResultsRosterError(message);
+          showError(error);
+        })
+        .finally(() => {
+          if (active) setResultsRosterLoading(false);
+        });
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, filterClassId, filterTermId, filterSubjectId, results, showError]);
+
+  const loadGradeWorkflows = useCallback(async () => {
+    if (!filterTermId) {
+      setGradeWorkflows([]);
+      return;
+    }
+    const token = getAccessToken();
+    if (!token) return;
+    setSignoffLoading(true);
+    try {
+      const response = await getGradeSignoffs(token, {
+        termId: filterTermId,
+        ...(filterClassId ? { classSectionId: filterClassId } : {}),
+      });
+      setGradeWorkflows(response.workflows);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSignoffLoading(false);
+    }
+  }, [filterClassId, filterTermId, showError]);
+
+  useEffect(() => {
+    if (activeTab === 'sign-offs') {
+      void Promise.resolve().then(() => loadGradeWorkflows());
+    }
+  }, [activeTab, loadGradeWorkflows]);
+
+  const loadReportCard = useCallback(async () => {
+    if (!rcClassId || !rcStudentId) {
+      setRcSubjects([]);
+      return;
+    }
+    const token = getAccessToken();
+    if (!token) return;
+    setLoadingRc(true);
+    try {
+      const res = await getStudentReportCard(token, rcStudentId, rcTermId || undefined);
+      setRcSubjects(res.subjects);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoadingRc(false);
+    }
+  }, [rcClassId, rcStudentId, rcTermId, showError]);
+
+  useEffect(() => {
+    if (activeTab === 'report-cards') {
+      void Promise.resolve().then(() => loadReportCard());
+    }
+  }, [activeTab, loadReportCard]);
+
+  useEffect(() => {
+    if (!rcClassId) return;
+    let active = true;
+
+    async function loadRoster() {
+      try {
+        await Promise.resolve();
+        if (!active) return;
+        setLoadingRcRoster(true);
+        const token = getAccessToken();
+        if (!token) throw new Error('Sign in again to load this class roster.');
+        const response = await getClassRoster(token, rcClassId);
+        if (active) {
+          setRcRoster(response.roster.map((item) => item.student));
+          setLoadingRcRoster(false);
+        }
+      } catch (err) {
+        if (active) {
+          setRcRoster([]);
+          setLoadingRcRoster(false);
+          showError(err);
+        }
+      }
+    }
+
+    void loadRoster();
+    return () => {
+      active = false;
+    };
+  }, [rcClassId, showError]);
+
+  const termMap = useMemo(() => new Map(terms.map((t) => [t._id, t.name])), [terms]);
+  const classMap = useMemo(() => new Map(classes.map((c) => [c._id, c.name])), [classes]);
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s._id, s.name])), [subjects]);
+  const subjectCodeMap = useMemo(() => new Map(subjects.map((s) => [s._id, s.code])), [subjects]);
+  const filteredRcRoster = useMemo(() => {
+    const query = rcSearchQuery.trim().toLowerCase();
+    if (!query) return rcRoster;
+    return rcRoster.filter((student) =>
+      `${student.firstName} ${student.lastName}`
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [rcRoster, rcSearchQuery]);
+
+  async function handleAdminSignoff(workflow: GradeSignoffWorkflow) {
+    const token = getAccessToken();
+    if (!token) return;
+    setSignoffBusyClassId(workflow.classSectionId);
+    try {
+      await approveGradeSignoff(token, {
+        termId: workflow.termId,
+        classSectionId: workflow.classSectionId,
+      });
+      showSuccess(`${workflow.className} approved and marked pending release.`);
+      await loadGradeWorkflows();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSignoffBusyClassId('');
+    }
+  }
+
+  async function handleReleaseGradebook(workflow: GradeSignoffWorkflow) {
+    const token = getAccessToken();
+    if (!token) return;
+    setSignoffBusyClassId(workflow.classSectionId);
+    try {
+      await releaseGradeSignoff(token, {
+        termId: workflow.termId,
+        classSectionId: workflow.classSectionId,
+      });
+      showSuccess(`${workflow.className} results released.`);
+      await loadGradeWorkflows();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setSignoffBusyClassId('');
+    }
+  }
+
+  const resultSubjectIds = useMemo(
+    () => (classResults?.subjects ?? []).map((subject) => subject.subjectId),
+    [classResults],
+  );
+
+  const weightedResultRows = useMemo(
+    () => (classResults?.rows ?? []).map((row) => ({
+      studentId: row.student._id,
+      studentName: `${row.student.firstName} ${row.student.lastName}`,
+      studentNumber: row.student.studentNumber,
+      photoUrl: row.student.photoUrl,
+      resultsBySubject: new Map(row.results.map((result) => [result.subjectId, result])),
+      totalScore: row.total,
+      percentage: row.average ?? 0,
+      average: row.average,
+      letterGrade: row.letterGrade,
+      provisional: row.provisional,
+      hasAnyScore: row.total !== null,
+      position: row.position,
+    })),
+    [classResults],
+  );
+
+  const filteredWeightedResultRows = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return weightedResultRows;
+    return weightedResultRows.filter((row) =>
+      `${row.studentName} ${row.studentNumber}`.toLowerCase().includes(query),
+    );
+  }, [searchQuery, weightedResultRows]);
+
+  const filteredAssessments = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return assessments.filter((a) => {
+      if (assessmentDate && a.date.slice(0, 10) !== assessmentDate) return false;
+      if (!query) return true;
+      const hay = [
+        a.name,
+        a.createdByName ?? '',
+        TYPE_LABELS[a.type],
+        a.date,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(query);
+    });
+  }, [assessments, assessmentDate, searchQuery]);
+
+  const resultStats = useMemo(() => {
+    // Only complete results: a half-graded term has no average to compare.
+    const scoredRows = weightedResultRows.filter((row) => row.average !== null);
+    if (scoredRows.length === 0) return null;
+    const avg = Math.round(
+      scoredRows.reduce((total, row) => total + row.percentage, 0)
+        / scoredRows.length,
+    );
+    const passed = scoredRows.filter((row) => row.percentage >= 50).length;
+    const passRate = Math.round((passed / scoredRows.length) * 100);
+    return { avg, passRate, total: scoredRows.length };
+  }, [weightedResultRows]);
+
+  function handleYearChange(nextYearId: string) {
+    setSelectedYearId(nextYearId);
+    setFilterTermId('');
+    setFilterClassId('');
+    setFilterSubjectId('');
+    setAssessments([]);
+    setResults([]);
+    setClassSubjects([]);
+    setClassSubjectsLoadedFor('');
+    setClassSubjectsError(null);
+    setRcClassId('');
+    setRcTermId('');
+    setRcRoster([]);
+    setLoadingRcRoster(false);
+    setRcStudentId('');
+    setRcSubjects([]);
+  }
+
+  return (
+    <div className="w-full space-y-6">
+      {/* Top Hero Banner */}
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
+<div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
+                <BookOpen className="w-3.5 h-3.5" />
+                Academics &amp; Grading
+              </span>
+              {filterClassId && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/95 text-[var(--krakye-purple)] text-[11px] font-bold">
+                  {assessments.length} Assessment{assessments.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
+            <h1 className="text-2xl font-bold text-white tracking-tight">
+              Assessment &amp; Report Cards
+            </h1>
+            <p className="text-sm text-white/80 max-w-xl">
+              Review assessments and results, manage approvals, and view term report cards.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowCreateAssessment(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              New Assessment
+            </button>
+          </div>
+        </div>
+
+  <BrandBannerIllustration />
+</div>
+
+      {/* Grade Distribution & Performance Strip */}
+      {activeTab === 'results' && resultStats && (
+        <div className="grid grid-cols-2 gap-4">
+          <KpiCard
+            label="Average weighted score"
+            value={`${resultStats.avg}%`}
+            icon={<Award />}
+            description={`${resultStats.total} students`}
+            className="min-w-0"
+          />
+          <KpiCard
+            label="Weighted pass rate"
+            value={`${resultStats.passRate}%`}
+            icon={<ClipboardCheck />}
+            accent="green"
+            description="Weighted score ≥ 50%"
+            className="min-w-0"
+          />
+        </div>
+      )}
+
+      {/* Banner */}
+        {banner && (
+          <div
+            className={`flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium border ${
+              banner.type === 'success'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            <span>{banner.text}</span>
+            <button onClick={() => setBanner(null)} className="opacity-70 hover:opacity-100">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex gap-1 p-1 bg-white rounded-2xl shadow-sm border border-gray-100 w-fit">
+          {(
+            [
+              {
+                id: 'assessments',
+                label: 'Assessments',
+                icon: ClipboardCheck,
+                ...(filterClassId ? { count: assessments.length } : {}),
+              },
+              { id: 'results', label: 'Results', icon: FileSpreadsheet, count: weightedResultRows.length },
+              { id: 'report-cards', label: 'Report Cards', icon: Award },
+              { id: 'sign-offs', label: 'Result Sign-offs', icon: ClipboardCheck, count: gradeWorkflows.length },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => {
+                  setActiveTab(t.id);
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+                  activeTab === t.id
+                    ? 'bg-purple-600 text-white shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {t.label}
+                {'count' in t && (
+                  <span
+                    className={`text-xs px-1.5 py-0.5 rounded-full ${
+                      activeTab === t.id ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                    }`}
+                  >
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filters for Assessments & Results */}
+        {(activeTab === 'assessments' || activeTab === 'results') && (
+          <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
+            {years.length > 0 && (
+              <StyledSelect
+                value={selectedYearId}
+                onChange={(e) => handleYearChange(e.target.value)}
+                aria-label="Academic Year"
+                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+              >
+                {years.map((y) => (
+                  <option key={y._id} value={y._id}>
+                    {y.name} {y.isCurrent ? '(Current)' : ''}
+                  </option>
+                ))}
+              </StyledSelect>
+            )}
+
+            <StyledSelect
+              value={filterTermId}
+              onChange={(e) => {
+                setFilterTermId(e.target.value);
+                setAssessments([]);
+                setResults([]);
+              }}
+              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+            >
+              <option value="">{activeTab === 'results' ? 'Select term...' : 'All Terms'}</option>
+              {terms.map((t) => (
+                <option key={t._id} value={t._id}>
+                  {t.name}
+                </option>
+              ))}
+            </StyledSelect>
+
+            <StyledSelect
+              value={filterClassId}
+              onChange={(e) => {
+                setFilterClassId(e.target.value);
+                setFilterSubjectId('');
+                setAssessments([]);
+                setResults([]);
+                setClassSubjects([]);
+                setClassSubjectsLoadedFor('');
+                setClassSubjectsError(null);
+              }}
+              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+            >
+              <option value="">Select class...</option>
+              {classes.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+            </StyledSelect>
+
+            <StyledSelect
+              value={filterSubjectId}
+              onChange={(e) => {
+                setFilterSubjectId(e.target.value);
+                setAssessments([]);
+                setResults([]);
+              }}
+              disabled={!filterClassId || classSubjectsLoading || Boolean(classSubjectsError)}
+              aria-label="Filter by subject"
+              className="min-w-[200px] bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+            >
+              <option value="">
+                {!filterClassId
+                  ? 'Select a class first...'
+                  : classSubjectsLoading
+                    ? 'Loading subjects...'
+                    : classSubjectsError
+                      ? 'Could not load subjects'
+                    : classSubjects.length
+                      ? 'All Subjects'
+                      : 'No subjects assigned'}
+              </option>
+              {classSubjects.map((s) => (
+                <option key={s._id} value={s._id}>
+                  {s.name}
+                </option>
+              ))}
+            </StyledSelect>
+
+            {activeTab === 'assessments' && (
+              <>
+                <div className="min-w-[165px]">
+                  <DatePicker
+                    value={assessmentDate}
+                    onChange={setAssessmentDate}
+                    placeholder="All dates"
+                    allowClear
+                  />
+                </div>
+                <div className="relative min-w-[210px]">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search assessment or teacher..."
+                    className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs focus:outline-none focus:border-[var(--krakye-purple)]"
+                  />
+                </div>
+              </>
+            )}
+
+            {activeTab === 'results' && (
+              <div className="relative min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Student name..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs focus:outline-none focus:border-[var(--krakye-purple)]"
+                />
+              </div>
+            )}
+          </div>
+        )}
+        {activeTab === 'sign-offs' && (
+          <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
+            {years.length > 0 && (
+              <StyledSelect
+                value={selectedYearId}
+                onChange={(e) => handleYearChange(e.target.value)}
+                aria-label="Academic Year for sign-offs"
+                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+              >
+                {years.map((y) => (
+                  <option key={y._id} value={y._id}>
+                    {y.name} {y.isCurrent ? '(Current)' : ''}
+                  </option>
+                ))}
+              </StyledSelect>
+            )}
+            <StyledSelect
+              value={filterTermId}
+              onChange={(e) => {
+                setFilterTermId(e.target.value);
+                setAssessments([]);
+                setResults([]);
+              }}
+              aria-label="Term for sign-offs"
+              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+            >
+              <option value="">Select a term</option>
+              {terms.map((t) => (
+                <option key={t._id} value={t._id}>{t.name}</option>
+              ))}
+            </StyledSelect>
+            <StyledSelect
+              value={filterClassId}
+              onChange={(e) => {
+                setFilterClassId(e.target.value);
+                setFilterSubjectId('');
+                setClassSubjects([]);
+                setClassSubjectsLoadedFor('');
+                setClassSubjectsError(null);
+                setAssessments([]);
+                setResults([]);
+              }}
+              aria-label="Filter sign-offs by class"
+              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+            >
+              <option value="">All Classes</option>
+              {classes.map((c) => (
+                <option key={c._id} value={c._id}>{c.name}</option>
+              ))}
+            </StyledSelect>
+          </div>
+        )}
+
+        {/* Tab Content */}
+        {activeTab === 'assessments' ? (
+          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            {!filterClassId ? (
+              <div className="text-center py-16">
+                <ClipboardCheck className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">Select a class to view assessments</p>
+              </div>
+            ) : loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+              </div>
+            ) : assessments.length === 0 ? (
+              <div className="text-center py-16">
+                <ClipboardCheck className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-500 font-medium">No assessments yet</p>
+                <p className="text-xs text-gray-400 mt-1">
+                  Create a test, quiz, or exam for the assigned teachers to grade
+                </p>
+              </div>
+            ) : filteredAssessments.length === 0 ? (
+              <div className="text-center py-16">
+                <Search className="w-8 h-8 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-500 font-medium">
+                  No assessments match your search or date filter
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                <div className="hidden grid-cols-[2.5rem_1.5fr_0.75fr_1.1fr_0.95fr_0.85fr_8.5rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 xl:grid">
+                  <span>#</span>
+                  <span>Assessment</span>
+                  <span>Type</span>
+                  <span>Subject / Class</span>
+                  <span>Term / Date</span>
+                  <span>Max / Weight</span>
+                  <span className="text-right">Action</span>
+                </div>
+                {filteredAssessments.map((a, index) => (
+                  <div
+                    key={a._id}
+                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3.5 transition-colors hover:bg-[var(--krakye-tint)]/35 xl:grid-cols-[2.5rem_1.5fr_0.75fr_1.1fr_0.95fr_0.85fr_8.5rem] xl:items-center"
+                  >
+                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 xl:flex">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Assessment
+                      </span>
+                      <p className="truncate text-sm font-semibold text-gray-900">{a.name}</p>
+                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">
+                        {a.createdByName ?? 'Creator unavailable'}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Type
+                      </span>
+                      <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
+                        {TYPE_LABELS[a.type]}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Subject / Class
+                      </span>
+                      <p className="truncate text-xs font-semibold text-gray-800">
+                        {subjectMap.get(a.subjectId) ?? 'Subject'}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">
+                        {classMap.get(a.classSectionId) ?? 'Class'}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Term / Date
+                      </span>
+                      <p className="truncate text-xs font-medium text-gray-800">
+                        {termMap.get(a.termId) ?? 'Term'}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">{a.date}</p>
+                    </div>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
+                        Max / Weight
+                      </span>
+                      <p className="text-xs font-semibold text-gray-800 tabular-nums">
+                        Max: {a.maxScore}
+                      </p>
+                      <p className="text-[11px] text-amber-700 tabular-nums">
+                        Weight: {a.weight === undefined ? 'Not set' : `${a.weight}%`}
+                      </p>
+                    </div>
+                    <div className="flex justify-end">
+                      <Link
+                        href={`/dashboard/assessment/${a._id}`}
+                        className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
+                      >
+                        View Scores →
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : activeTab === 'results' ? (
+          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            {loading || classSubjectsLoading || resultsRosterLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+              </div>
+            ) : !filterTermId || !filterClassId ? (
+              <div className="text-center py-16">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">Select a term and class</p>
+                <p className="text-xs text-gray-400 mt-1">Results appear after both filters are selected.</p>
+              </div>
+            ) : classSubjectsError ? (
+              <div className="text-center py-16">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-red-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">Could not load subjects for this class</p>
+                <p className="text-xs text-gray-400 mt-1">{classSubjectsError}</p>
+              </div>
+            ) : resultsRosterError ? (
+              <div className="text-center py-16">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-red-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">Could not load students</p>
+                <p className="text-xs text-gray-400 mt-1">{resultsRosterError}</p>
+              </div>
+            ) : weightedResultRows.length === 0 ? (
+              <div className="text-center py-16">
+                <FileSpreadsheet className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-500">No results found</p>
+              </div>
+            ) : filteredWeightedResultRows.length === 0 ? (
+              <div className="text-center py-16">
+                <Search className="w-8 h-8 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-500">No students match your search</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                {classResults && !classResults.final ? (
+                  <p className="border-b border-amber-100 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-800">
+                    <span className="font-semibold">Provisional.</span>{' '}
+                    {RESULT_STATUS_COPY[classResults.status]} Greyed figures are the weighted marks of the assessments graded to date;
+                    averages and grades appear once a subject is fully graded with weights at 100%.
+                  </p>
+                ) : null}
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-gray-50 text-xs text-gray-500">
+                    <tr>
+                      <th className="sticky left-0 z-10 bg-gray-50 px-4 py-3 font-semibold">Student</th>
+                      {resultSubjectIds.map((subjectId) => (
+                        <th
+                          key={subjectId}
+                          title={subjectMap.get(subjectId) ?? 'Subject'}
+                          className="whitespace-nowrap px-4 py-3 text-right font-semibold"
+                        >
+                          {subjectCodeMap.get(subjectId) ||
+                            subjectMap.get(subjectId)?.slice(0, 3).toUpperCase() ||
+                            'SUB'}
+                        </th>
+                      ))}
+                      <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">Total</th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">Average</th>
+                      <th className="px-4 py-3 text-right font-semibold">Grade</th>
+                      <th className="px-4 py-3 text-right font-semibold">Position</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredWeightedResultRows.map((row) => (
+                      <tr key={row.studentId} className="hover:bg-gray-50/50">
+                        <td className="sticky left-0 z-10 bg-white px-4 py-3">
+                          <div className="flex min-w-40 items-center gap-2">
+                            {row.photoUrl ? (
+                              <NextImage
+                                src={row.photoUrl}
+                                alt=""
+                                width={28}
+                                height={28}
+                                unoptimized
+                                className="h-7 w-7 shrink-0 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-purple-50 text-[10px] font-bold text-purple-700">
+                                {row.studentName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}
+                              </span>
+                            )}
+                            <span className="font-semibold text-gray-900">{row.studentName}</span>
+                          </div>
+                        </td>
+                        {resultSubjectIds.map((subjectId) => {
+                          const result = row.resultsBySubject.get(subjectId);
+                          return (
+                            <td
+                              key={subjectId}
+                              title={result?.provisional && result.score !== null
+                                ? `Provisional: ${result.gradedCount} of ${result.assessmentCount} assessments graded`
+                                : undefined}
+                              className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${
+                                result?.provisional ? 'text-gray-400' : 'text-gray-700'
+                              }`}
+                            >
+                              {result?.percentage != null
+                                ? result.percentage.toFixed(2)
+                                : result?.score != null
+                                  ? result.score
+                                  : '—'}
+                            </td>
+                          );
+                        })}
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums text-gray-900">
+                          {row.totalScore != null ? row.totalScore.toFixed(2) : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">
+                          {row.average != null ? `${row.average.toFixed(1)}%` : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {row.letterGrade ? (
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${gradeBadgeColor(row.letterGrade)}`}>
+                              {row.letterGrade}
+                            </span>
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-purple-700">
+                          {row.position ?? '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : activeTab === 'sign-offs' ? (
+          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="px-6 py-5 border-b border-gray-100">
+              <h2 className="text-base font-bold text-gray-900">Term grade approvals</h2>
+              <p className="text-xs text-gray-500 mt-1">
+                Review subject-by-subject sign-offs, approve completed gradebooks, then release results when ready.
+              </p>
+            </div>
+            {signoffLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+              </div>
+            ) : !filterTermId ? (
+              <div className="text-center py-14">
+                <ClipboardCheck className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">Select a term to review sign-offs</p>
+              </div>
+            ) : gradeWorkflows.length === 0 ? (
+              <div className="text-center py-14">
+                <ClipboardCheck className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                <p className="text-sm text-gray-600 font-medium">No classes found for this term</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {gradeWorkflows.map((workflow) => (
+                  <div key={workflow.classSectionId} className="px-6 py-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-gray-900">{workflow.className}</h3>
+                        <p className="text-xs text-gray-500 mt-1">
+                          {workflow.termName} · {workflow.signedSubjectCount}/{workflow.subjectCount} subjects signed off
+                          {' · '}{workflow.classTeacherSignedSubjectCount}/{workflow.subjectCount} class reviews
+                        </p>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        workflow.status === 'pending_release'
+                          ? 'bg-blue-50 text-blue-700'
+                          : workflow.status === 'released'
+                            ? 'bg-emerald-50 text-emerald-700'
+                          : workflow.status === 'awaiting_admin'
+                            ? 'bg-purple-50 text-purple-700'
+                            : 'bg-amber-50 text-amber-700'
+                      }`}>
+                        {workflow.status.replaceAll('_', ' ')}
+                      </span>
+                    </div>
+
+                    {workflow.subjects.length > 0 ? (
+                      <div className="rounded-2xl border border-gray-100 divide-y divide-gray-100">
+                        {workflow.subjects.map((subject) => (
+                          <div key={subject.subjectId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                            <div>
+                              <p className="text-xs font-semibold text-gray-800">{subject.subjectName}</p>
+                              <p className="text-[11px] text-gray-500 mt-0.5">
+                                {subject.teacherName} · {subject.gradesEntered}/{subject.gradesExpected} grades · weight {subject.weightTotal}%
+                              </p>
+                            </div>
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-semibold ${
+                              subject.signedOff
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : subject.complete
+                                  ? 'bg-purple-50 text-purple-700'
+                                  : 'bg-gray-100 text-gray-600'
+                            }`}>
+                              {subject.signedOff ? 'Signed off' : subject.complete ? 'Ready to sign off' : 'In progress'}
+                            </span>
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-semibold ${
+                              subject.classTeacherSignedOff
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : subject.signedOff
+                                  ? 'bg-purple-50 text-purple-700'
+                                  : 'bg-gray-100 text-gray-600'
+                            }`}>
+                              {subject.classTeacherSignedOff
+                                ? 'Class reviewed'
+                                : subject.signedOff ? 'Class review pending' : 'Awaiting subject teacher'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-700">No subjects are assigned to this class.</p>
+                    )}
+
+                    {workflow.canAdminSignOff ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleAdminSignoff(workflow)}
+                        disabled={signoffBusyClassId === workflow.classSectionId}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                      >
+                        {signoffBusyClassId === workflow.classSectionId ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <ClipboardCheck className="w-4 h-4" />
+                        )}
+                        Approve · Pending release
+                      </button>
+                    ) : workflow.status === 'pending_release' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleReleaseGradebook(workflow)}
+                        disabled={signoffBusyClassId === workflow.classSectionId}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                      >
+                        {signoffBusyClassId === workflow.classSectionId ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <ClipboardCheck className="w-4 h-4" />
+                        )}
+                        Release results
+                      </button>
+                    ) : workflow.status === 'released' ? (
+                      <p className="text-xs font-semibold text-emerald-700">Results released.</p>
+                    ) : workflow.status === 'awaiting_subject_signoffs' ? (
+                      <p className="text-xs text-gray-500">Waiting for subject teachers to sign off.</p>
+                    ) : workflow.status === 'awaiting_class_teacher' ? (
+                      <p className="text-xs text-gray-500">Waiting for the class teacher to review each signed-off subject.</p>
+                    ) : (
+                      <p className="text-xs text-gray-500">Waiting for administrator approval.</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Report Cards Tab */
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
+              {years.length > 0 && (
+                <StyledSelect
+                  value={selectedYearId}
+                  onChange={(e) => handleYearChange(e.target.value)}
+                  aria-label="Academic Year for report cards"
+                  className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+                >
+                  {years.map((y) => (
+                    <option key={y._id} value={y._id}>
+                      {y.name} {y.isCurrent ? '(Current)' : ''}
+                    </option>
+                  ))}
+                </StyledSelect>
+              )}
+              <StyledSelect
+                value={rcClassId}
+                onChange={(e) => {
+                  const classId = e.target.value;
+                  setRcClassId(classId);
+                  setRcRoster([]);
+                  setLoadingRcRoster(Boolean(classId));
+                  setRcStudentId('');
+                  setRcSubjects([]);
+                }}
+                aria-label="Class for report cards"
+                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+              >
+                <option value="">Select class...</option>
+                {classes.map((classSection) => (
+                  <option key={classSection._id} value={classSection._id}>
+                    {classSection.name}
+                  </option>
+                ))}
+              </StyledSelect>
+              <StyledSelect
+                value={rcTermId}
+                onChange={(e) => setRcTermId(e.target.value)}
+                aria-label="Term for report cards"
+                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
+              >
+                <option value="">All Terms</option>
+                {terms.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.name}
+                  </option>
+                ))}
+              </StyledSelect>
+              <div className="relative min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={rcSearchQuery}
+                  onChange={(e) => setRcSearchQuery(e.target.value)}
+                  disabled={!rcClassId}
+                  placeholder="Search students..."
+                  className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-full text-xs focus:outline-none focus:border-[var(--krakye-purple)] disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            {rcClassId && (
+              <div className="bg-white rounded-2xl border border-gray-100 p-4">
+                {loadingRcRoster ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2 className="w-5 h-5 animate-spin text-purple-500" />
+                  </div>
+                ) : filteredRcRoster.length === 0 ? (
+                  <p className="text-center text-sm text-gray-500 py-8">
+                    {rcRoster.length === 0 ? 'No students enrolled in this class.' : 'No students match your search.'}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {filteredRcRoster.map((student) => (
+                      <button
+                        key={student._id}
+                        type="button"
+                        onClick={() => setRcStudentId(student._id)}
+                        className={`text-left rounded-xl border px-3.5 py-3 transition-colors ${
+                          rcStudentId === student._id
+                            ? 'border-purple-300 bg-purple-50'
+                            : 'border-gray-100 hover:border-purple-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold text-gray-900">
+                          {student.firstName} {student.lastName}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+              {!rcClassId ? (
+                <div className="text-center py-14">
+                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                  <p className="text-sm text-gray-600 font-medium">Select a class first</p>
+                  <p className="text-xs text-gray-400 mt-1">Then choose a student to view their report.</p>
+                </div>
+              ) : !rcStudentId ? (
+                <div className="text-center py-14">
+                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                  <p className="text-sm text-gray-500">Choose a student to view their report card.</p>
+                </div>
+              ) : loadingRc ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                </div>
+              ) : rcSubjects.length === 0 ? (
+                <div className="text-center py-16">
+                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                  <p className="text-sm text-gray-500">No grades recorded for this student yet</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-gray-100">
+                  {rcSubjects.map((group) => (
+                    <div key={typeof group.subject === 'string' ? group.subject : group.subject._id} className="p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-sm font-bold text-gray-900">
+                            {typeof group.subject === 'string' ? group.subject : group.subject.name}{' '}
+                            <span className="text-xs font-normal text-gray-400">
+                              {typeof group.subject === 'string' || !group.subject.code ? '' : `(${group.subject.code})`}
+                            </span>
+                          </h3>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {group.provisional ? (
+                            <span
+                              title={`${group.gradedCount} of ${group.assessmentCount} assessments graded${group.weightsComplete ? '' : '; weights don\'t add up to 100% yet'}`}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+                            >
+                              Provisional
+                            </span>
+                          ) : null}
+                          <span className="text-sm font-bold text-gray-900">
+                            {group.percentage != null
+                              ? `${group.percentage}%`
+                              : group.score != null
+                                ? group.score
+                                : '—'}
+                          </span>
+                          {group.letterGrade ? (
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${gradeBadgeColor(group.letterGrade)}`}
+                            >
+                              {group.letterGrade}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {group.assessments.map((a) => (
+                          <div
+                            key={a._id}
+                            className="flex items-center justify-between bg-gray-50 rounded-xl px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-gray-700">
+                                {typeof a.assessmentId === 'string' ? a.assessmentId : a.assessmentId.name}
+                              </p>
+                              <p className="text-gray-400">
+                                {typeof a.assessmentId === 'string'
+                                  ? 'Assessment'
+                                  : `${TYPE_LABELS[a.assessmentId.type]} · ${a.assessmentId.date}`}
+                              </p>
+                            </div>
+                            <span className="font-bold text-gray-900">
+                              {a.score}
+                              {typeof a.assessmentId !== 'string' && a.assessmentId.weight != null ? (
+                                <span className="ml-1.5 font-medium text-gray-400">· {a.assessmentId.weight}%</span>
+                              ) : null}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* Create Assessment Modal */}
+      {showCreateAssessment && (
+        <CreateAssessmentModal
+          terms={terms}
+          classes={classes}
+          subjects={subjects}
+          onClose={() => setShowCreateAssessment(false)}
+          onCreated={async () => {
+            setShowCreateAssessment(false);
+            showSuccess('Assessment created.');
+            await loadAssessmentData();
+          }}
+          onError={showError}
+        />
+      )}
+
+    </div>
+  );
+}
+
+// ─── Modals ───────────────────────────────────────────────────────────────────
+
+function CreateAssessmentModal({
+  terms,
+  classes,
+  subjects,
+  onClose,
+  onCreated,
+  onError,
+}: {
+  terms: Term[];
+  classes: ClassSection[];
+  subjects: Subject[];
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+  onError: (err: unknown) => void;
+}) {
+  const [name, setName] = useState('');
+  const [type, setType] = useState<AssessmentType>('class_test');
+  const [termId, setTermId] = useState(() => getInSessionTermId(terms));
+  const [classSectionId, setClassSectionId] = useState(classes[0]?._id ?? '');
+  const [subjectId, setSubjectId] = useState(subjects[0]?._id ?? '');
+  const [maxScore, setMaxScore] = useState(100);
+  const [weight, setWeight] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const token = getAccessToken();
+    if (!token) return;
+    const assessmentWeight = weight.trim() ? Number(weight) : undefined;
+    if (
+      assessmentWeight !== undefined
+      && (!Number.isFinite(assessmentWeight) || assessmentWeight < 0 || assessmentWeight > 100)
+    ) {
+      onError(new Error('Assessment weight must be between 0 and 100.'));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await createAssessment(token, {
+        name: name.trim(),
+        type,
+        termId,
+        classSectionId,
+        subjectId,
+        maxScore: Number(maxScore) || 100,
+        ...(assessmentWeight !== undefined ? { weight: assessmentWeight } : {}),
+        date,
+      });
+      await onCreated();
+    } catch (err) {
+      onError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-gray-900">New Assessment</h2>
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-gray-100">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Assessment Name</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Midterm Mathematics"
+              className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Type</label>
+              <StyledSelect
+                value={type}
+                onChange={(e) => setType(e.target.value as AssessmentType)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              >
+                {Object.entries(TYPE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </StyledSelect>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Term</label>
+              <StyledSelect
+                required
+                value={termId}
+                onChange={(e) => setTermId(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              >
+                <option value="" disabled>Select an active term</option>
+                {terms.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.name}
+                  </option>
+                ))}
+              </StyledSelect>
+              <p className="mt-1 text-[11px] text-gray-500">
+                Assessments are linked to the selected term. Future or ended terms require an admin correction override.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
+              <StyledSelect
+                required
+                value={classSectionId}
+                onChange={(e) => setClassSectionId(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              >
+                {classes.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </StyledSelect>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Subject</label>
+              <StyledSelect
+                required
+                value={subjectId}
+                onChange={(e) => setSubjectId(e.target.value)}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              >
+                {subjects.map((s) => (
+                  <option key={s._id} value={s._id}>
+                    {s.name}
+                  </option>
+                ))}
+              </StyledSelect>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Max Score</label>
+              <input
+                required
+                type="number"
+                min={1}
+                value={maxScore}
+                onChange={(e) => setMaxScore(Number(e.target.value))}
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Weight (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+                placeholder="Set now or later"
+                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-gray-500">
+            Set weights now or after grades are entered. Subject weights must total 100% before sign-off.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Date</label>
+            <DatePicker required value={date} onChange={setDate} placeholder="Select date" />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-full"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-semibold rounded-full"
+            >
+              {submitting ? 'Creating…' : 'Create Assessment'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+

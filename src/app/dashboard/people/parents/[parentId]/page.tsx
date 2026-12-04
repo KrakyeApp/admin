@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -11,56 +15,68 @@ import {
   Plus,
   Save,
   ShieldCheck,
+  Trash2,
   User,
   UserCheck,
   UserX,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ConfirmModal } from '@/components/confirm-modal';
+import { KpiCard } from '@/components/kpi-card';
 import {
   ApiClientError,
   getAcademicYears,
   getClasses,
   getEnrollments,
-  getInvoices,
   getMembers,
+  getStudentFeeSummary,
   getStudents,
+  getTerms,
   linkStudentGuardian,
+  unlinkStudentGuardian,
   updateMember,
+  updateStudentGuardian,
   type AcademicYear,
   type ClassSection,
   type Enrollment,
   type GuardianRelationship,
-  type Invoice,
+  type PaymentMethod,
   type SchoolMember,
   type Student,
+  type StudentFeeSummary,
+  type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { StudentFeeAccount } from '@/components/fees/student-fee-account';
 
 type ParentTab = 'overview' | 'personal' | 'students' | 'financials' | 'account';
 
-function formatDate(iso?: string): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+function formatMoney(amount: number, currency = 'GHS'): string {
+  return `${currency} ${amount.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 export default function ParentProfilePage() {
   const params = useParams<{ parentId: string }>();
+  const router = useRouter();
   const parentUserId = params?.parentId ?? '';
 
   const [tab, setTab] = useState<ParentTab>('overview');
   const [parent, setParent] = useState<SchoolMember | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [years, setYears] = useState<AcademicYear[]>([]);
+  const [terms, setTerms] = useState<Term[]>([]);
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [feeSummaries, setFeeSummaries] = useState<StudentFeeSummary[]>([]);
+
+  // The dependant whose fee account the Financials tab shows (the first, until one is picked)
+  const [finStudentId, setFinStudentId] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,15 +86,23 @@ export default function ParentProfilePage() {
   const [editingInfo, setEditingInfo] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [savingInfo, setSavingInfo] = useState(false);
 
   // Link Student form
   const [showLinkForm, setShowLinkForm] = useState(false);
   const [linkStudentId, setLinkStudentId] = useState('');
+  const [linkStudentQuery, setLinkStudentQuery] = useState('');
+  const [linkStudentSearchOpen, setLinkStudentSearchOpen] = useState(false);
   const [linkRel, setLinkRel] = useState<GuardianRelationship>('mother');
   const [linkPrimary, setLinkPrimary] = useState(true);
   const [linking, setLinking] = useState(false);
+  const [editingRelationshipStudentId, setEditingRelationshipStudentId] = useState<string | null>(null);
+  const [relationshipDraft, setRelationshipDraft] = useState<GuardianRelationship>('guardian');
+  const [savingRelationship, setSavingRelationship] = useState(false);
+  const [unlinkTarget, setUnlinkTarget] = useState<{ studentId: string; studentName: string } | null>(null);
+  const [unlinking, setUnlinking] = useState(false);
 
   // Account toggle
   const [togglingAccount, setTogglingAccount] = useState(false);
@@ -93,10 +117,11 @@ export default function ParentProfilePage() {
     setLoading(true);
     setError(null);
     try {
-      const [membersRes, studentsRes, yearsRes, classesRes, enrollRes] = await Promise.all([
+      const [membersRes, studentsRes, yearsRes, termsRes, classesRes, enrollRes] = await Promise.all([
         getMembers(token, 'parent'),
         getStudents(token),
         getAcademicYears(token),
+        getTerms(token),
         getClasses(token),
         getEnrollments(token, { status: 'enrolled' }),
       ]);
@@ -107,31 +132,33 @@ export default function ParentProfilePage() {
       if (found) {
         setFirstName(found.firstName);
         setLastName(found.lastName);
+        setEmail(found.email ?? '');
         setPhone(found.phone ?? '');
       }
 
       setStudents(studentsRes.students);
       setYears(yearsRes.academicYears);
+      setTerms(termsRes.terms);
       setClasses(classesRes.classes);
       setEnrollments(enrollRes.enrollments);
 
-      // Load invoices for linked students (optional fees module)
+      // Load student fee summaries for linked students (optional fees module)
       const linked = studentsRes.students.filter((s) =>
         s.guardians.some((g) => g.userId === parentUserId),
       );
       if (linked.length > 0) {
-        const invResults = await Promise.allSettled(
-          linked.map((st) => getInvoices(token, { studentId: st._id })),
+        const feeResults = await Promise.allSettled(
+          linked.map((st) => getStudentFeeSummary(token, st._id)),
         );
-        const combined: Invoice[] = [];
-        for (const r of invResults) {
+        const combined: StudentFeeSummary[] = [];
+        for (const r of feeResults) {
           if (r.status === 'fulfilled') {
-            combined.push(...r.value.invoices);
+            combined.push(r.value);
           }
         }
-        setInvoices(combined);
+        setFeeSummaries(combined);
       } else {
-        setInvoices([]);
+        setFeeSummaries([]);
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load guardian profile');
@@ -145,7 +172,6 @@ export default function ParentProfilePage() {
   }, [loadProfile]);
 
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
-  const studentById = useMemo(() => new Map(students.map((s) => [s._id, s])), [students]);
   const currentYear = useMemo(
     () => years.find((y) => y.isCurrent) ?? years[0] ?? null,
     [years],
@@ -171,29 +197,129 @@ export default function ParentProfilePage() {
       );
   }, [students, parentUserId, currentYear, enrollments, classById]);
 
+  const financeStudent =
+    linkedStudents.find((x) => x.student._id === finStudentId)?.student ?? linkedStudents[0]?.student ?? null;
+
   const unlinkedStudents = useMemo(() => {
     const linkedIds = new Set(linkedStudents.map((x) => x.student._id));
     return students.filter((s) => !linkedIds.has(s._id));
   }, [students, linkedStudents]);
+  const matchingUnlinkedStudents = useMemo(() => {
+    const query = linkStudentQuery.trim().toLowerCase();
+    if (!query) return unlinkedStudents;
+    return unlinkedStudents.filter((student) =>
+      `${student.firstName} ${student.middleName ?? ''} ${student.lastName} ${student.studentNumber}`
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [linkStudentQuery, unlinkedStudents]);
+
+  function getStudentClassLabel(studentId: string): string {
+    const enrollment =
+      (currentYear
+        ? enrollments.find(
+            (item) => item.studentId === studentId && item.academicYearId === currentYear._id,
+          )
+        : undefined) ?? enrollments.find((item) => item.studentId === studentId);
+    return enrollment ? classById.get(enrollment.classSectionId)?.name ?? 'Class unavailable' : 'No class assigned';
+  }
 
   const isPrimaryAnywhere = useMemo(
     () => linkedStudents.some((x) => x.link.isPrimary),
     [linkedStudents],
   );
 
+
   const financialTotals = useMemo(() => {
     let billed = 0;
     let paid = 0;
     let balance = 0;
     let currency = 'GHS';
-    for (const inv of invoices) {
-      billed += inv.totalAmount;
-      paid += inv.paidAmount;
-      balance += inv.balance;
-      if (inv.currency) currency = inv.currency;
+    for (const summary of feeSummaries) {
+      billed += summary.totals.totalBilled;
+      paid += summary.totals.totalPaid;
+      balance += summary.totals.totalBalance;
+      const candidateCurrency =
+        summary.invoices[0]?.currency ??
+        summary.balancesByYear[0]?.currency ??
+        summary.payments[0]?.currency;
+      if (candidateCurrency) currency = candidateCurrency;
     }
     return { billed, paid, balance, currency };
-  }, [invoices]);
+  }, [feeSummaries]);
+
+  const financialHistory = useMemo(() => {
+    const entries: Array<
+      | {
+          type: 'bill';
+          date: string;
+          studentId: string;
+          invoice: StudentFeeSummary['invoices'][number];
+        }
+      | {
+          type: 'payment';
+          date: string;
+          studentId: string;
+          payment: {
+            receiptNumber: string;
+            amount: number;
+            currency: string;
+            method: PaymentMethod;
+            reference?: string;
+            notes?: string;
+            paidAt: string;
+          };
+        }
+    > = [];
+
+    for (const summary of feeSummaries) {
+      for (const invoice of summary.invoices) {
+        entries.push({
+          type: 'bill',
+          date: invoice.issuedAt,
+          studentId: summary.studentId,
+          invoice,
+        });
+      }
+
+      const paymentsByReceipt = new Map<
+        string,
+        {
+          receiptNumber: string;
+          amount: number;
+          currency: string;
+          method: PaymentMethod;
+          reference?: string;
+          notes?: string;
+          paidAt: string;
+        }
+      >();
+      for (const payment of summary.payments) {
+        const current = paymentsByReceipt.get(payment.receiptNumber) ?? {
+          receiptNumber: payment.receiptNumber,
+          amount: 0,
+          currency: payment.currency || 'GHS',
+          method: payment.method,
+          reference: payment.reference,
+          notes: payment.notes,
+          paidAt: payment.paidAt,
+        };
+        current.amount += payment.amount;
+        paymentsByReceipt.set(payment.receiptNumber, current);
+      }
+
+      for (const payment of paymentsByReceipt.values()) {
+        entries.push({
+          type: 'payment',
+          date: payment.paidAt,
+          studentId: summary.studentId,
+          payment,
+        });
+      }
+    }
+
+    return entries.sort((a, b) => b.date.localeCompare(a.date));
+  }, [feeSummaries]);
 
   async function handleSaveInfo(e: FormEvent) {
     e.preventDefault();
@@ -206,6 +332,7 @@ export default function ParentProfilePage() {
       const { member } = await updateMember(token, parent.membershipId, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        email: email.trim() ? email.trim().toLowerCase() : null,
         phone: phone.trim() || null,
       });
       setParent(member);
@@ -232,6 +359,8 @@ export default function ParentProfilePage() {
         isPrimary: linkPrimary,
       });
       setLinkStudentId('');
+      setLinkStudentQuery('');
+      setLinkStudentSearchOpen(false);
       setShowLinkForm(false);
       await loadProfile();
       setNotice('Student linked to guardian.');
@@ -239,6 +368,56 @@ export default function ParentProfilePage() {
       setError(err instanceof ApiClientError ? err.message : 'Failed to link student');
     } finally {
       setLinking(false);
+    }
+  }
+
+  async function handleSaveRelationship(studentId: string) {
+    const token = getAccessToken();
+    if (!token) {
+      setError('Your session has expired. Please sign in again.');
+      return;
+    }
+
+    setSavingRelationship(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { student: updated } = await updateStudentGuardian(
+        token,
+        studentId,
+        parentUserId,
+        { relationship: relationshipDraft },
+      );
+      setStudents((current) => current.map((item) => item._id === updated._id ? updated : item));
+      setEditingRelationshipStudentId(null);
+      setNotice('Guardian relationship updated.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to update guardian relationship');
+    } finally {
+      setSavingRelationship(false);
+    }
+  }
+
+  async function handleUnlinkStudent() {
+    const token = getAccessToken();
+    if (!token || !unlinkTarget) {
+      if (!token) setError('Your session has expired. Please sign in again.');
+      return;
+    }
+
+    setUnlinking(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await unlinkStudentGuardian(token, unlinkTarget.studentId, parentUserId);
+      setUnlinkTarget(null);
+      setEditingRelationshipStudentId(null);
+      await loadProfile();
+      setNotice('Student unlinked from guardian.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to unlink student');
+    } finally {
+      setUnlinking(false);
     }
   }
 
@@ -288,7 +467,7 @@ export default function ParentProfilePage() {
         <p className="text-sm text-red-600">{error ?? 'Guardian not found.'}</p>
         <Link
           href="/dashboard/people/parents"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Parents
         </Link>
@@ -318,9 +497,7 @@ export default function ParentProfilePage() {
       </div>
 
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white p-6 sm:p-8 shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
             {parent.photoUrl ? (
@@ -372,7 +549,9 @@ export default function ParentProfilePage() {
             </div>
           </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {/* Alerts */}
       {error && (
@@ -388,37 +567,39 @@ export default function ParentProfilePage() {
       )}
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Linked Students</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {linkedStudents.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Under care</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Outstanding Balance</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {financialTotals.currency} {financialTotals.balance.toLocaleString()}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            Across {invoices.length} invoice{invoices.length === 1 ? '' : 's'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Total Paid</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {financialTotals.currency} {financialTotals.paid.toLocaleString()}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Recorded payments</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Portal Account</p>
-          <p className="text-xl font-bold text-[var(--krakye-text)] mt-1">
-            {isSuspended ? 'Deactivated' : 'Active'}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Parent portal access</p>
-        </div>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Linked students"
+          value={linkedStudents.length}
+          icon={<Users />}
+          description="Under care"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Outstanding balance"
+          value={formatMoney(financialTotals.balance, financialTotals.currency)}
+          icon={<CreditCard />}
+          accent="amber"
+          description={`${financialHistory.length} transaction${financialHistory.length === 1 ? '' : 's'}`}
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Total paid"
+          value={formatMoney(financialTotals.paid, financialTotals.currency)}
+          icon={<CreditCard />}
+          accent="green"
+          description="Recorded payments"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Portal account"
+          value={isSuspended ? 'Deactivated' : 'Active'}
+          icon={<UserCheck />}
+          accent="blue"
+          description="Parent portal access"
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
       </div>
 
       {/* Navigation Tabs */}
@@ -428,7 +609,7 @@ export default function ParentProfilePage() {
             { id: 'overview', label: 'Overview' },
             { id: 'personal', label: 'Personal Info' },
             { id: 'students', label: `Students (${linkedStudents.length})` },
-            { id: 'financials', label: `Financials (${invoices.length})` },
+            { id: 'financials', label: `Financials (${financialHistory.length})` },
             { id: 'account', label: 'Portal Account' },
           ] as const
         ).map((item) => (
@@ -439,7 +620,7 @@ export default function ParentProfilePage() {
               setTab(item.id);
               setNotice(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
                 ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                 : 'bg-white text-[var(--krakye-muted)] border border-[var(--krakye-border)] hover:text-[var(--krakye-text)]'
@@ -574,7 +755,7 @@ export default function ParentProfilePage() {
             <button
               type="button"
               onClick={() => setEditingInfo((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
               {editingInfo ? 'Cancel' : 'Edit Details'}
@@ -609,6 +790,20 @@ export default function ParentProfilePage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                  Email Address (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                />
+                <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
+                  This updates the account email across its school memberships.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Phone Number
                 </label>
                 <input
@@ -622,7 +817,7 @@ export default function ParentProfilePage() {
                 <button
                   type="submit"
                   disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   {savingInfo ? 'Saving...' : 'Save Changes'}
@@ -666,8 +861,16 @@ export default function ParentProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowLinkForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+              onClick={() => {
+                const nextOpen = !showLinkForm;
+                setShowLinkForm(nextOpen);
+                if (!nextOpen) {
+                  setLinkStudentId('');
+                  setLinkStudentQuery('');
+                  setLinkStudentSearchOpen(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {showLinkForm ? 'Close' : 'Link Student'}
@@ -677,31 +880,100 @@ export default function ParentProfilePage() {
           {showLinkForm && (
             <form
               onSubmit={handleLinkStudent}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
             >
-              <div className="sm:col-span-2">
+              <div
+                className="relative sm:col-span-3"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setLinkStudentSearchOpen(false);
+                  }
+                }}
+              >
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Student
+                  Search student
                 </label>
-                <select
-                  required
-                  value={linkStudentId}
-                  onChange={(e) => setLinkStudentId(e.target.value)}
+                <input
+                  id="linkStudentSearch"
+                  type="search"
+                  role="combobox"
+                  value={linkStudentQuery}
+                  onChange={(e) => {
+                    setLinkStudentQuery(e.target.value);
+                    setLinkStudentId('');
+                    setLinkStudentSearchOpen(true);
+                  }}
+                  onFocus={() => setLinkStudentSearchOpen(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setLinkStudentSearchOpen(false);
+                  }}
+                  aria-label="Search students by name or student ID"
+                  aria-autocomplete="list"
+                  aria-haspopup="listbox"
+                  aria-expanded={linkStudentSearchOpen && !linkStudentId}
+                  aria-controls="unlinked-student-options"
+                  placeholder="Search by student name or ID..."
+                  autoComplete="off"
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose student...</option>
-                  {unlinkedStudents.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.firstName} {s.lastName} ({s.studentNumber})
-                    </option>
-                  ))}
-                </select>
+                />
+                {linkStudentSearchOpen && !linkStudentId && (
+                  <div
+                    id="unlinked-student-options"
+                    role="listbox"
+                    aria-label="Unlinked students"
+                    className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[var(--krakye-border)] bg-white p-1.5 shadow-lg"
+                  >
+                    {matchingUnlinkedStudents.length ? (
+                      <>
+                        {matchingUnlinkedStudents.slice(0, 8).map((student) => (
+                          <button
+                            key={student._id}
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onClick={() => {
+                              setLinkStudentId(student._id);
+                              setLinkStudentQuery(
+                                `${student.firstName} ${student.middleName ? `${student.middleName} ` : ''}${student.lastName} (${student.studentNumber})`,
+                              );
+                              setLinkStudentSearchOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-[var(--krakye-tint)]"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-[var(--krakye-text)]">
+                                {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
+                              </span>
+                              <span className="block text-xs text-[var(--krakye-muted)]">
+                                {student.studentNumber}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-xs text-[var(--krakye-muted)]">
+                              {getStudentClassLabel(student._id)}
+                            </span>
+                          </button>
+                        ))}
+                        {matchingUnlinkedStudents.length > 8 && (
+                          <p className="px-3 py-2 text-xs text-[var(--krakye-muted)]">
+                            Showing 8 matches. Type more to narrow the results.
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="px-3 py-2 text-sm text-[var(--krakye-muted)]">
+                        {linkStudentQuery.trim()
+                          ? 'No unlinked students match your search.'
+                          : 'No unlinked students available.'}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Relationship
                 </label>
-                <select
+                <StyledSelect
                   value={linkRel}
                   onChange={(e) => setLinkRel(e.target.value as GuardianRelationship)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -710,9 +982,9 @@ export default function ParentProfilePage() {
                   <option value="father">Father</option>
                   <option value="guardian">Guardian</option>
                   <option value="other">Other</option>
-                </select>
+                </StyledSelect>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 sm:col-span-2">
                 <label className="flex items-center gap-1.5 text-xs text-[var(--krakye-text)] cursor-pointer">
                   <input
                     type="checkbox"
@@ -724,7 +996,7 @@ export default function ParentProfilePage() {
                 <button
                   type="submit"
                   disabled={linking || !linkStudentId}
-                  className="px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {linking ? 'Linking...' : 'Link'}
                 </button>
@@ -740,117 +1012,121 @@ export default function ParentProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {linkedStudents.map(({ student: st, link, currentClass }) => {
                 const stInitials = `${st.firstName[0] ?? ''}${st.lastName[0] ?? ''}`.toUpperCase();
-                return (
-                  <Link
-                    key={st._id}
-                    href={`/dashboard/people/students/${st._id}`}
-                    className="group rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex items-center justify-between gap-3 hover:border-[var(--krakye-purple)]/40 hover:shadow-xs transition"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      {st.photoUrl ? (
-                        <img
-                          src={st.photoUrl}
-                          alt={`${st.firstName} ${st.lastName}`}
-                          className="w-11 h-11 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <span className="w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold flex items-center justify-center shrink-0">
-                          {stInitials}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-bold text-[var(--krakye-text)] group-hover:text-[var(--krakye-purple)] truncate">
-                            {st.firstName} {st.lastName}
-                          </p>
-                          {link.isPrimary && (
-                            <span className="px-2 py-0.5 rounded-full bg-purple-50 text-[var(--krakye-purple)] text-[10px] font-semibold">
-                              Primary
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[var(--krakye-muted)] truncate mt-0.5">
-                          {st.studentNumber}
-                          {currentClass ? ` · ${currentClass.name}` : ''} ·{' '}
-                          <span className="capitalize">{link.relationship}</span>
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowUpRight className="w-4 h-4 text-[var(--krakye-muted)] group-hover:text-[var(--krakye-purple)] shrink-0" />
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB: FINANCIALS */}
-      {tab === 'financials' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Total Billed</p>
-              <p className="text-xl font-bold text-[var(--krakye-text)] mt-1">
-                {financialTotals.currency} {financialTotals.billed.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Total Paid</p>
-              <p className="text-xl font-bold text-emerald-600 mt-1">
-                {financialTotals.currency} {financialTotals.paid.toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4">
-              <p className="text-xs text-[var(--krakye-muted)]">Outstanding Balance</p>
-              <p className="text-xl font-bold text-rose-600 mt-1">
-                {financialTotals.currency} {financialTotals.balance.toLocaleString()}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Link
-              href="/dashboard/fees"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold"
-            >
-              <CreditCard className="w-4 h-4" />
-              Manage Fees & Payments
-            </Link>
-          </div>
-
-          {invoices.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
-              No invoices found for {fullName}&apos;s linked students.
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {invoices.map((inv) => {
-                const stId =
-                  typeof inv.studentId === 'string' ? inv.studentId : inv.studentId._id;
-                const st = studentById.get(stId);
+                const studentName = `${st.firstName} ${st.lastName}`;
+                const isEditingRelationship = editingRelationshipStudentId === st._id;
                 return (
                   <div
-                    key={inv._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
+                    key={st._id}
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => router.push(`/dashboard/people/students/${st._id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        router.push(`/dashboard/people/students/${st._id}`);
+                      }
+                    }}
+                    className="group rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-3 hover:border-[var(--krakye-purple)]/50 hover:shadow-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--krakye-purple)]/40"
                   >
-                    <div>
-                      <p className="text-sm font-bold text-[var(--krakye-text)]">
-                        {inv.invoiceNumber}
-                        {st ? ` · ${st.firstName} ${st.lastName}` : ''}
-                      </p>
-                      <p className="text-xs text-[var(--krakye-muted)]">
-                        Issued {formatDate(inv.issuedAt)} · Paid {inv.currency}{' '}
-                        {inv.paidAmount.toLocaleString()} of {inv.totalAmount.toLocaleString()}
-                      </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        {st.photoUrl ? (
+                          <img
+                            src={st.photoUrl}
+                            alt={studentName}
+                            className="w-11 h-11 rounded-full object-cover shrink-0"
+                          />
+                        ) : (
+                          <span className="w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold flex items-center justify-center shrink-0">
+                            {stInitials}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[var(--krakye-text)] group-hover:text-[var(--krakye-purple)] truncate transition-colors">
+                            {studentName}
+                          </p>
+                          <p className="text-xs text-[var(--krakye-muted)] truncate mt-0.5">
+                            {st.studentNumber}
+                            {currentClass ? ` · ${currentClass.name}` : ' · No class assigned'}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 shrink-0 text-[var(--krakye-muted)] group-hover:text-[var(--krakye-purple)] transition-colors" />
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-[var(--krakye-text)]">
-                        {inv.currency} {inv.balance.toLocaleString()} due
-                      </p>
-                      <span className="text-[11px] font-semibold capitalize text-[var(--krakye-purple)]">
-                        {inv.status}
-                      </span>
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="border-t border-[var(--krakye-border)] pt-3 flex flex-wrap items-center justify-between gap-3 cursor-default"
+                    >
+                      {isEditingRelationship ? (
+                        <div className="flex items-center gap-2">
+                          <label htmlFor={`relationship-${st._id}`} className="sr-only">
+                            Relationship to {studentName}
+                          </label>
+                          <StyledSelect
+                            id={`relationship-${st._id}`}
+                            value={relationshipDraft}
+                            disabled={savingRelationship}
+                            onChange={(e) => setRelationshipDraft(e.target.value as GuardianRelationship)}
+                            className="rounded-lg border border-[var(--krakye-border)] bg-white px-2.5 py-1.5 text-xs capitalize"
+                          >
+                            <option value="mother">Mother</option>
+                            <option value="father">Father</option>
+                            <option value="guardian">Guardian</option>
+                            <option value="other">Other</option>
+                          </StyledSelect>
+                          <button
+                            type="button"
+                            disabled={savingRelationship || relationshipDraft === link.relationship}
+                            onClick={() => void handleSaveRelationship(st._id)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--krakye-purple)] px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            <Save className="h-3 w-3" />
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingRelationship}
+                            onClick={() => setEditingRelationshipStudentId(null)}
+                            className="rounded-full border border-[var(--krakye-border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--krakye-muted)] disabled:opacity-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-[var(--krakye-muted)]">
+                              Relationship: <span className="font-semibold capitalize text-[var(--krakye-text)]">{link.relationship}</span>
+                            </span>
+                            {link.isPrimary && (
+                              <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-[var(--krakye-purple)]">
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRelationshipDraft(link.relationship);
+                                setEditingRelationshipStudentId(st._id);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--krakye-border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 cursor-pointer"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Edit relationship
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setUnlinkTarget({ studentId: st._id, studentName })}
+                              className="inline-flex items-center gap-1 rounded-full border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Unlink
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -860,7 +1136,57 @@ export default function ParentProfilePage() {
         </div>
       )}
 
-      {/* TAB: PORTAL ACCOUNT */}
+      {/* TAB: FINANCIALS */}
+      {tab === 'financials' && (
+        linkedStudents.length === 0 ? (
+          <div className="rounded-3xl border border-gray-100 bg-white p-10 text-center shadow-sm">
+            <Users className="mx-auto mb-3 h-9 w-9 text-gray-300" />
+            <p className="text-sm font-semibold text-gray-700">No linked students</p>
+            <p className="mt-1 text-xs text-gray-500">Link a student to this guardian to see their fee account.</p>
+          </div>
+        ) : (
+          <div className="grid gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
+            <section className="space-y-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">Dependants</h3>
+                <p className="mt-1 text-xs text-gray-500">Select a student to view their account.</p>
+              </div>
+              <div className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-100">
+                {linkedStudents.map(({ student: st, currentClass }) => (
+                  <button
+                    key={st._id}
+                    type="button"
+                    onClick={() => setFinStudentId(st._id)}
+                    className={`w-full px-4 py-3 text-left transition hover:bg-purple-50 cursor-pointer ${
+                      financeStudent?._id === st._id ? 'bg-purple-50' : 'bg-white'
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold text-gray-900">
+                      {st.firstName} {st.lastName}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-gray-500">
+                      {st.studentNumber}
+                      {currentClass ? ` · ${currentClass.name}` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+              {financeStudent ? (
+                <StudentFeeAccount
+                  key={financeStudent._id}
+                  student={financeStudent}
+                  className={linkedStudents.find((x) => x.student._id === financeStudent._id)?.currentClass?.name}
+                  years={years}
+                  terms={terms}
+                />
+              ) : null}
+            </section>
+          </div>
+        )
+      )}
+
       {tab === 'account' && (
         <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -875,7 +1201,7 @@ export default function ParentProfilePage() {
             type="button"
             disabled={togglingAccount}
             onClick={() => void handleToggleAccount()}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer shrink-0 ${
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold transition cursor-pointer shrink-0 ${
               isSuspended
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                 : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
@@ -895,6 +1221,23 @@ export default function ParentProfilePage() {
           </button>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(unlinkTarget)}
+        title="Unlink student?"
+        description={
+          unlinkTarget
+            ? `Remove ${unlinkTarget.studentName} from ${fullName}'s linked students? The student record and other guardian links will remain unchanged.`
+            : ''
+        }
+        confirmLabel="Unlink student"
+        busyLabel="Unlinking..."
+        busy={unlinking}
+        onCancel={() => {
+          if (!unlinking) setUnlinkTarget(null);
+        }}
+        onConfirm={() => void handleUnlinkStudent()}
+      />
     </div>
   );
 }

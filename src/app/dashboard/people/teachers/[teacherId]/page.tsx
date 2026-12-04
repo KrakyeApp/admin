@@ -1,14 +1,20 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
   Building2,
+  Camera,
   CalendarCheck,
   CheckCircle2,
   Clock,
   GraduationCap,
+  Loader2,
   Mail,
   Pencil,
   Phone,
@@ -22,7 +28,16 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { KpiCard } from '@/components/kpi-card';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   ApiClientError,
   deleteSubjectAssignment,
@@ -39,6 +54,7 @@ import {
   getTimetableSlots,
   updateMember,
   upsertSubjectAssignment,
+  uploadImage,
   type AcademicYear,
   type ClassSection,
   type Club,
@@ -85,8 +101,11 @@ export default function TeacherProfilePage() {
   const [editingInfo, setEditingInfo] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [savingInfo, setSavingInfo] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Assign Class & Subject form
   const [showAssignForm, setShowAssignForm] = useState(false);
@@ -121,6 +140,7 @@ export default function TeacherProfilePage() {
       if (found) {
         setFirstName(found.firstName);
         setLastName(found.lastName);
+        setEmail(found.email ?? '');
         setPhone(found.phone ?? '');
       }
 
@@ -198,6 +218,7 @@ export default function TeacherProfilePage() {
       const { member } = await updateMember(token, teacher.membershipId, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        email: email.trim().toLowerCase(),
         phone: phone.trim() || null,
       });
       setTeacher(member);
@@ -207,6 +228,34 @@ export default function TeacherProfilePage() {
       setError(err instanceof ApiClientError ? err.message : 'Failed to update teacher');
     } finally {
       setSavingInfo(false);
+    }
+  }
+
+  async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !teacher) return;
+
+    const token = getAccessToken();
+    if (!token) {
+      setError('Your session has expired. Please sign in again.');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const uploaded = await uploadImage(token, file);
+      const { member } = await updateMember(token, teacher.membershipId, {
+        photoUrl: uploaded.url,
+      });
+      setTeacher(member);
+      setNotice('Teacher photo updated.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
+    } finally {
+      setUploadingPhoto(false);
     }
   }
 
@@ -293,7 +342,7 @@ export default function TeacherProfilePage() {
         <p className="text-sm text-red-600">{error ?? 'Teacher not found.'}</p>
         <Link
           href="/dashboard/people/teachers"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Teachers
         </Link>
@@ -308,6 +357,14 @@ export default function TeacherProfilePage() {
 
   return (
     <div className="space-y-6">
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => void handlePhotoChange(e)}
+      />
+
       {/* Breadcrumb + Academic Year Switcher */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 text-xs text-[var(--krakye-muted)]">
@@ -325,7 +382,7 @@ export default function TeacherProfilePage() {
         {years.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-[var(--krakye-muted)]">Academic year:</span>
-            <select
+            <StyledSelect
               value={selectedYearId}
               onChange={(e) => setSelectedYearId(e.target.value)}
               className="rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--krakye-text)]"
@@ -335,28 +392,42 @@ export default function TeacherProfilePage() {
                   {y.name} {y.isCurrent ? '(Current)' : ''}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
         )}
       </div>
 
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white p-6 sm:p-8 shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            {teacher.photoUrl ? (
-              <img
-                src={teacher.photoUrl}
-                alt={fullName}
-                className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20 shrink-0"
-              />
-            ) : (
-              <div className="w-20 h-20 rounded-full bg-white/15 backdrop-blur-xs text-white text-2xl font-bold flex items-center justify-center ring-4 ring-white/20 shrink-0">
-                {initials}
-              </div>
-            )}
+            <div className="relative w-20 h-20 shrink-0">
+              {teacher.photoUrl ? (
+                <img
+                  src={teacher.photoUrl}
+                  alt={fullName}
+                  className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-white/15 backdrop-blur-xs text-white text-2xl font-bold flex items-center justify-center ring-4 ring-white/20">
+                  {initials}
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label="Change teacher photo"
+                title="Change teacher photo"
+                disabled={uploadingPhoto}
+                onClick={() => photoInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
+              >
+                {uploadingPhoto ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
 
             <div className="space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
@@ -411,7 +482,9 @@ export default function TeacherProfilePage() {
               </div>
             </div>
           )}
-        </div>
+
+</div>
+        <BrandBannerIllustration />
       </div>
 
       {/* Alerts */}
@@ -428,37 +501,39 @@ export default function TeacherProfilePage() {
       )}
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Homeroom Classes</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {homeroomClassesForYear.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {selectedYear?.name ?? 'Selected year'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Subject Assignments</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {assignmentsForYear.length}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Class-subject pairs</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Subjects Taught</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {distinctSubjectsCount}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Distinct subjects</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Account Status</p>
-          <p className="text-xl font-bold text-[var(--krakye-text)] mt-1">
-            {isSuspended ? 'Deactivated' : 'Active'}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">System login access</p>
-        </div>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Homeroom classes"
+          value={homeroomClassesForYear.length}
+          icon={<GraduationCap />}
+          description={selectedYear?.name ?? 'Selected year'}
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Subject assignments"
+          value={assignmentsForYear.length}
+          icon={<BookOpen />}
+          accent="blue"
+          description="Class-subject pairs"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Subjects taught"
+          value={distinctSubjectsCount}
+          icon={<BookOpen />}
+          accent="green"
+          description="Distinct subjects"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Account status"
+          value={isSuspended ? 'Deactivated' : 'Active'}
+          icon={<ShieldCheck />}
+          accent="amber"
+          description="System login access"
+          valueClassName="text-xl"
+          className="min-w-0"
+        />
       </div>
 
       {/* Navigation Tabs */}
@@ -480,7 +555,7 @@ export default function TeacherProfilePage() {
               setTab(item.id);
               setNotice(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
                 ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                 : 'bg-white text-[var(--krakye-muted)] border border-[var(--krakye-border)] hover:text-[var(--krakye-text)]'
@@ -626,7 +701,7 @@ export default function TeacherProfilePage() {
             <button
               type="button"
               onClick={() => setEditingInfo((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
               {editingInfo ? 'Cancel' : 'Edit Details'}
@@ -661,6 +736,21 @@ export default function TeacherProfilePage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                />
+                <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
+                  This updates the account email across its school memberships.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Phone Number
                 </label>
                 <input
@@ -674,7 +764,7 @@ export default function TeacherProfilePage() {
                 <button
                   type="submit"
                   disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   {savingInfo ? 'Saving...' : 'Save Changes'}
@@ -722,7 +812,7 @@ export default function TeacherProfilePage() {
                   <Link
                     key={c._id}
                     href={`/dashboard/academics-setup/classes/${c._id}`}
-                    className="px-3.5 py-2 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-semibold hover:opacity-90"
+                    className="px-3.5 py-2 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-semibold hover:opacity-90"
                   >
                     {c.name}
                   </Link>
@@ -745,7 +835,7 @@ export default function TeacherProfilePage() {
               <button
                 type="button"
                 onClick={() => setShowAssignForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 {showAssignForm ? 'Close' : 'Assign Class & Subject'}
@@ -761,7 +851,7 @@ export default function TeacherProfilePage() {
                   <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                     Class
                   </label>
-                  <select
+                  <StyledSelect
                     required
                     value={assignClassId}
                     onChange={(e) => setAssignClassId(e.target.value)}
@@ -773,13 +863,13 @@ export default function TeacherProfilePage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                     Subject
                   </label>
-                  <select
+                  <StyledSelect
                     required
                     value={assignSubjectId}
                     onChange={(e) => setAssignSubjectId(e.target.value)}
@@ -791,12 +881,12 @@ export default function TeacherProfilePage() {
                         {s.name} ({s.code})
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
                 <button
                   type="submit"
                   disabled={assigning || !assignClassId || !assignSubjectId}
-                  className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {assigning ? 'Saving...' : 'Save Assignment'}
                 </button>
@@ -804,12 +894,19 @@ export default function TeacherProfilePage() {
             )}
 
             {assignmentsForYear.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
+              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-8 text-center text-xs text-[var(--krakye-muted)]">
                 No subject assignments for {selectedYear?.name ?? 'this year'} yet.
               </div>
             ) : (
-              <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-                {assignmentsForYear.map((a) => {
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                <div className="hidden grid-cols-[2.5rem_1.3fr_1.5fr_0.8fr_4rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
+                  <span>#</span>
+                  <span>Class</span>
+                  <span>Subject</span>
+                  <span>Code</span>
+                  <span className="text-right">Action</span>
+                </div>
+                {assignmentsForYear.map((a, index) => {
                   const clsId = getRefId(a.classSectionId);
                   const subId = getRefId(a.subjectId);
                   const cls =
@@ -821,31 +918,51 @@ export default function TeacherProfilePage() {
                   return (
                     <div
                       key={a._id}
-                      className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
+                      className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.3fr_1.5fr_0.8fr_4rem] sm:items-center"
                     >
-                      <div className="flex items-center gap-3 flex-wrap min-w-0">
+                      <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
+                        {index + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                          Class
+                        </span>
                         <Link
                           href={`/dashboard/academics-setup/classes/${clsId}`}
-                          className="text-sm font-bold text-[var(--krakye-text)] hover:text-[var(--krakye-purple)]"
+                          className="truncate text-sm font-medium text-gray-800 hover:text-[var(--krakye-purple)]"
                         >
                           {cls?.name ?? clsId}
                         </Link>
-                        <span className="text-xs text-[var(--krakye-muted)]">·</span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                          Subject
+                        </span>
                         <Link
                           href={`/dashboard/academics-setup/subjects/${subId}`}
-                          className="text-sm font-semibold text-[var(--krakye-purple)] hover:underline"
+                          className="truncate text-sm font-medium text-[var(--krakye-purple)] hover:underline"
                         >
-                          {sub ? `${sub.name} (${sub.code})` : subId}
+                          {sub?.name ?? subId}
                         </Link>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveAssignment(a._id)}
-                        aria-label="Remove assignment"
-                        className="p-2 rounded-xl text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div>
+                        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                          Code
+                        </span>
+                        <span className="inline-flex rounded-full bg-[var(--krakye-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--krakye-muted)]">
+                          {sub?.code ?? '—'}
+                        </span>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveAssignment(a._id)}
+                          aria-label="Remove assignment"
+                          className="p-2 rounded-full text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -857,45 +974,86 @@ export default function TeacherProfilePage() {
 
       {/* TAB: TIMETABLE & DUTIES */}
       {tab === 'duties' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[var(--krakye-text)] flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[var(--krakye-purple)]" />
-                Weekly Timetable
-              </h3>
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--krakye-text)] flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[var(--krakye-purple)]" />
+                  Weekly Timetable
+                </h3>
+                <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
+                  Monday to Friday teaching schedule for {fullName}
+                </p>
+              </div>
               <Link
                 href="/dashboard/timetable"
-                className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline"
+                className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
               >
-                Open Timetable
+                Open Timetable →
               </Link>
             </div>
+
             {timetableSlots.length === 0 ? (
-              <p className="text-xs text-[var(--krakye-muted)]">No timetable periods scheduled.</p>
+              <div className="rounded-xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)] p-8 text-center text-xs text-[var(--krakye-muted)]">
+                No timetable periods scheduled.
+              </div>
             ) : (
-              <div className="space-y-2">
-                {timetableSlots.map((slot) => {
-                  const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-                  const cls = classById.get(slot.classSectionId);
-                  const sub = subjectById.get(slot.subjectId);
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                {[
+                  { id: 1, label: 'Monday' },
+                  { id: 2, label: 'Tuesday' },
+                  { id: 3, label: 'Wednesday' },
+                  { id: 4, label: 'Thursday' },
+                  { id: 5, label: 'Friday' },
+                ].map((day) => {
+                  const daySlots = timetableSlots
+                    .filter((s) => s.dayOfWeek === day.id)
+                    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+
                   return (
                     <div
-                      key={slot._id}
-                      className="rounded-xl bg-[var(--krakye-bg)]/60 px-3.5 py-2.5 text-xs flex items-center justify-between"
+                      key={day.id}
+                      className="rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-bg)]/35 p-3 space-y-2.5 flex flex-col"
                     >
-                      <div>
-                        <span className="font-bold text-[var(--krakye-purple)] mr-2">
-                          {days[slot.dayOfWeek]} {slot.startTime}–{slot.endTime}
+                      <div className="flex items-center justify-between border-b border-[var(--krakye-border)] pb-2">
+                        <span className="text-xs font-bold text-[var(--krakye-text)]">
+                          {day.label}
                         </span>
-                        <span className="font-semibold text-[var(--krakye-text)]">
-                          {sub?.name ?? slot.subjectId}
+                        <span className="text-[10px] font-semibold text-[var(--krakye-muted)]">
+                          {daySlots.length} {daySlots.length === 1 ? 'period' : 'periods'}
                         </span>
                       </div>
-                      <span className="text-[var(--krakye-muted)]">
-                        {cls?.name ?? slot.classSectionId}
-                        {slot.room ? ` · ${slot.room}` : ''}
-                      </span>
+
+                      {daySlots.length === 0 ? (
+                        <p className="text-[11px] text-[var(--krakye-muted)] py-3 text-center">
+                          No periods
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {daySlots.map((slot) => {
+                            const cls = classById.get(slot.classSectionId);
+                            const sub = subjectById.get(slot.subjectId);
+                            return (
+                              <div
+                                key={slot._id}
+                                className="rounded-lg bg-white border border-[var(--krakye-border)]/80 p-2.5 space-y-1 shadow-2xs"
+                              >
+                                <p className="text-[10px] font-bold text-[var(--krakye-purple)] tabular-nums">
+                                  {slot.startTime} – {slot.endTime}
+                                </p>
+                                <p className="text-xs font-bold text-[var(--krakye-text)] leading-snug">
+                                  {sub?.name ?? slot.subjectId}
+                                </p>
+                                <p className="text-[11px] text-[var(--krakye-muted)]">
+                                  {cls?.name ?? slot.classSectionId}
+                                  {slot.room ? ` · ${slot.room}` : ''}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -903,7 +1061,7 @@ export default function TeacherProfilePage() {
             )}
           </div>
 
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-2">
               <h3 className="text-sm font-bold text-[var(--krakye-text)] flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[var(--krakye-purple)]" />
@@ -912,11 +1070,16 @@ export default function TeacherProfilePage() {
               {patronClubs.length === 0 ? (
                 <p className="text-xs text-[var(--krakye-muted)]">No clubs assigned.</p>
               ) : (
-                patronClubs.map((c) => (
-                  <p key={c._id} className="text-xs font-semibold text-[var(--krakye-text)]">
-                    {c.name}
-                  </p>
-                ))
+                <div className="flex flex-wrap gap-1.5">
+                  {patronClubs.map((c) => (
+                    <span
+                      key={c._id}
+                      className="px-2.5 py-1 rounded-full bg-purple-50 text-[var(--krakye-purple)] text-xs font-semibold"
+                    >
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -928,11 +1091,16 @@ export default function TeacherProfilePage() {
               {supervisedHostels.length === 0 ? (
                 <p className="text-xs text-[var(--krakye-muted)]">No hostels assigned.</p>
               ) : (
-                supervisedHostels.map((h) => (
-                  <p key={h._id} className="text-xs font-semibold text-[var(--krakye-text)]">
-                    {h.name}
-                  </p>
-                ))
+                <div className="flex flex-wrap gap-1.5">
+                  {supervisedHostels.map((h) => (
+                    <span
+                      key={h._id}
+                      className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold"
+                    >
+                      {h.name}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -1052,7 +1220,7 @@ export default function TeacherProfilePage() {
             type="button"
             disabled={togglingAccount}
             onClick={() => void handleToggleAccount()}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer shrink-0 ${
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold transition cursor-pointer shrink-0 ${
               isSuspended
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                 : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'

@@ -23,3 +23,105 @@ body {
   background: var(--krakye-bg);
   color: var(--krakye-text);
 }
+
+.krakye-brand-banner {
+  isolation: isolate;
+}
+
+.krakye-brand-banner:not(.krakye-home-banner) {
+  display: flex;
+  align-items: stretch;
+  min-height: 210px;
+  padding: 0;
+}
+
+.krakye-brand-banner:not(.krakye-home-banner) > :first-child {
+  width: 100%;
+  padding: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .krakye-brand-banner:not(.krakye-home-banner) {
+    min-height: 225px;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child {
+    padding: 1.75rem;
+  }
+}
+
+.krakye-brand-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-image: url("/images/brand/krakye-banner-pattern.png");
+  background-position: left center;
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  filter: brightness(0) invert(1);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .krakye-brand-banner:not(.krakye-home-banner) {
+    overflow: visible;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner):has(> :first-child > :last-child button),
+  .krakye-brand-banner:not(.krakye-home-banner):has(> :first-child > :last-child:is(button)),
+  .krakye-brand-banner:not(.krakye-home-banner):has(.krakye-banner-action) {
+    margin-bottom: 4.75rem;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child {
+    position: static;
+    z-index: auto;
+    flex: 0 0 60%;
+    width: 60%;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > .krakye-banner-illustration {
+    display: block;
+    flex: 0 0 40%;
+    width: 40%;
+    aspect-ratio: 16 / 9;
+    max-height: 320px;
+    align-self: center;
+    object-fit: cover;
+    object-position: center 20%;
+    border-radius: 0 1.5rem 1.5rem 0;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child > :last-child:has(button):not(:has(.krakye-banner-action)),
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child .krakye-banner-action {
+    position: absolute;
+    top: calc(100% + 0.75rem);
+    left: 1.75rem;
+    right: 1.75rem;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.625rem;
+    justify-content: flex-end;
+  }
+
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child > :last-child:is(button) {
+    position: absolute;
+    top: calc(100% + 0.75rem);
+    right: 1.75rem;
+    z-index: 20;
+  }
+}
+
+.krakye-brand-banner:not(.krakye-home-banner) > .krakye-banner-illustration {
+  display: none;
+}

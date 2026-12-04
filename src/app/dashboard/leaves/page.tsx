@@ -1,8 +1,13 @@
 'use client';
 
-import { CalendarOff, Check, Plus, X } from 'lucide-react';
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
+import { CalendarOff, Check, Plus, Search, X } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import {
   ApiClientError,
@@ -28,6 +33,7 @@ export default function LeavesPage() {
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [showForm, setShowForm] = useState(false);
   const [teacherUserId, setTeacherUserId] = useState('');
@@ -58,6 +64,21 @@ export default function LeavesPage() {
   useEffect(() => {
     void Promise.resolve().then(() => loadData());
   }, [loadData]);
+
+  const filteredLeaves = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return leaves;
+    return leaves.filter((l) => {
+      const t = typeof l.teacherUserId === 'object' ? l.teacherUserId : null;
+      const teacherName = t ? `${t.firstName} ${t.lastName}`.toLowerCase() : String(l.teacherUserId).toLowerCase();
+      return (
+        teacherName.includes(query) ||
+        l.leaveType.toLowerCase().includes(query) ||
+        l.status.toLowerCase().includes(query) ||
+        l.reason.toLowerCase().includes(query)
+      );
+    });
+  }, [leaves, searchQuery]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -96,9 +117,7 @@ export default function LeavesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-semibold">
@@ -112,14 +131,16 @@ export default function LeavesPage() {
           </div>
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[var(--krakye-purple)] text-xs font-bold cursor-pointer self-start sm:self-auto"
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold cursor-pointer self-start sm:self-auto transition shadow-sm"
           >
-            {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {showForm ? 'Close' : 'New Leave Request'}
+            <Plus className="w-4 h-4" />
+            New Leave Request
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -128,140 +149,239 @@ export default function LeavesPage() {
       )}
 
       {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-3xl bg-white border border-[var(--krakye-border)] p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-leave-modal-title"
+          onClick={() => setShowForm(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
         >
-          <div>
-            <label className="block text-xs font-semibold mb-1">Teacher</label>
-            <select
-              required
-              value={teacherUserId}
-              onChange={(e) => setTeacherUserId(e.target.value)}
-              className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-            >
-              <option value="">Choose teacher...</option>
-              {teachers.map((t) => (
-                <option key={t.userId} value={t.userId}>
-                  {t.firstName} {t.lastName}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Type</label>
-            <select
-              value={leaveType}
-              onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-              className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-            >
-              <option value="annual">Annual</option>
-              <option value="sick">Sick</option>
-              <option value="maternity">Maternity</option>
-              <option value="study">Study</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Start Date</label>
-            <DatePicker value={startDate} onChange={setStartDate} required />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">End Date</label>
-            <DatePicker value={endDate} onChange={setEndDate} required />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4">
-            <label className="block text-xs font-semibold mb-1">Reason</label>
-            <input
-              required
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for leave..."
-              className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-4 py-2.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
-            >
-              Submit
-            </button>
-          </div>
-        </form>
+          <form
+            onSubmit={handleSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl bg-white border border-[var(--krakye-border)] p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 id="new-leave-modal-title" className="text-base font-bold text-[var(--krakye-text)]">
+                  New Leave Request
+                </h2>
+                <p className="text-xs text-[var(--krakye-muted)]">
+                  Submit a leave request for a staff member.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                aria-label="Close modal"
+                className="p-2 rounded-full text-[var(--krakye-muted)] hover:bg-gray-100 hover:text-[var(--krakye-text)] cursor-pointer transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Teacher</label>
+                <StyledSelect
+                  required
+                  value={teacherUserId}
+                  onChange={(e) => setTeacherUserId(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">Choose teacher...</option>
+                  {teachers.map((t) => (
+                    <option key={t.userId} value={t.userId}>
+                      {t.firstName} {t.lastName}
+                    </option>
+                  ))}
+                </StyledSelect>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Type</label>
+                <StyledSelect
+                  value={leaveType}
+                  onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
+                >
+                  <option value="annual">Annual</option>
+                  <option value="sick">Sick</option>
+                  <option value="maternity">Maternity</option>
+                  <option value="study">Study</option>
+                  <option value="other">Other</option>
+                </StyledSelect>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Start Date</label>
+                <DatePicker value={startDate} onChange={setStartDate} required />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">End Date</label>
+                <DatePicker value={endDate} onChange={setEndDate} required />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold mb-1">Reason</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Reason for leave..."
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="px-4 py-2.5 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] cursor-pointer transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold cursor-pointer transition"
+              >
+                Submit
+              </button>
+            </div>
+          </form>
+        </div>
       )}
+
+      {/* Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-semibold text-[var(--krakye-muted)]">
+          {filteredLeaves.length} {filteredLeaves.length === 1 ? 'request' : 'requests'}
+        </p>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--krakye-muted)]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search staff, type, status..."
+            className="w-full rounded-full border border-[var(--krakye-border)] bg-white pl-9 pr-4 py-2 text-xs text-[var(--krakye-text)] placeholder:text-[var(--krakye-muted)] focus:outline-none focus:border-[var(--krakye-purple)]"
+          />
+        </div>
+      </div>
 
       {loading ? (
         <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-      ) : leaves.length === 0 ? (
+      ) : filteredLeaves.length === 0 ? (
         <div className="rounded-3xl bg-white border border-dashed border-[var(--krakye-border)] p-12 text-center space-y-3">
           <CalendarOff className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto" />
-          <p className="text-sm font-bold text-[var(--krakye-text)]">No leave requests yet</p>
+          <p className="text-sm font-bold text-[var(--krakye-text)]">
+            {searchQuery.trim() ? 'No matching leave requests found' : 'No leave requests yet'}
+          </p>
           <p className="text-xs text-[var(--krakye-muted)]">
-            Submit a leave request for a staff member when needed.
+            {searchQuery.trim()
+              ? 'Try searching with a different staff name, type, status, or reason.'
+              : 'Submit a leave request for a staff member when needed.'}
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-gray-100">
-          {leaves.map((l) => {
-            const t = typeof l.teacherUserId === 'object' ? l.teacherUserId : null;
-            return (
-              <div key={l._id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    {t ? (
-                      <Link
-                        href={`/dashboard/people/teachers/${t._id}`}
-                        className="text-sm font-bold text-[var(--krakye-text)] hover:text-[var(--krakye-purple)]"
-                      >
-                        {t.firstName} {t.lastName}
-                      </Link>
-                    ) : (
-                      <span className="text-sm font-bold">{String(l.teacherUserId)}</span>
-                    )}
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-semibold capitalize">
-                      {l.leaveType}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${STATUS_BADGE[l.status]}`}
-                    >
-                      {l.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--krakye-muted)]">
-                    {new Date(l.startDate).toLocaleDateString()} –{' '}
-                    {new Date(l.endDate).toLocaleDateString()} · {l.reason}
-                  </p>
-                </div>
-
-                {l.status === 'pending' && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleDecision(l._id, 'approved')}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDecision(l._id, 'rejected')}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" /> Reject
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-gray-50 text-xs text-gray-500">
+                <tr>
+                  <th className="w-12 px-4 py-3 font-semibold">#</th>
+                  <th className="px-4 py-3 font-semibold">Staff</th>
+                  <th className="px-4 py-3 font-semibold">Type</th>
+                  <th className="px-4 py-3 font-semibold">Dates</th>
+                  <th className="px-4 py-3 font-semibold">Reason</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filteredLeaves.map((l, index) => {
+                  const t = typeof l.teacherUserId === 'object' ? l.teacherUserId : null;
+                  return (
+                    <tr key={l._id} className="hover:bg-gray-50/50">
+                      <td className="px-4 py-3 text-xs font-medium text-[var(--krakye-muted)] whitespace-nowrap">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {t ? (
+                          <Link
+                            href={`/dashboard/people/teachers/${t._id}`}
+                            className="inline-flex items-center gap-2.5 group"
+                          >
+                            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
+                              {t.photoUrl ? (
+                                <Image
+                                  src={t.photoUrl}
+                                  alt={`${t.firstName} ${t.lastName}`}
+                                  fill
+                                  unoptimized
+                                  sizes="32px"
+                                  className="object-cover"
+                                />
+                              ) : (
+                                `${t.firstName[0] ?? ''}${t.lastName[0] ?? ''}`.toUpperCase()
+                              )}
+                            </span>
+                            <span className="font-semibold text-[var(--krakye-text)] group-hover:text-[var(--krakye-purple)]">
+                              {t.firstName} {t.lastName}
+                            </span>
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-[var(--krakye-text)]">
+                            {String(l.teacherUserId)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-semibold capitalize">
+                          {l.leaveType}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--krakye-muted)] whitespace-nowrap">
+                        {new Date(l.startDate).toLocaleDateString()} –{' '}
+                        {new Date(l.endDate).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--krakye-muted)] max-w-xs truncate">
+                        {l.reason}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${STATUS_BADGE[l.status]}`}
+                        >
+                          {l.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {l.status === 'pending' ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleDecision(l._id, 'approved')}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold cursor-pointer transition"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDecision(l._id, 'rejected')}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer transition"
+                            >
+                              <X className="w-3.5 h-3.5" /> Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--krakye-muted)]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

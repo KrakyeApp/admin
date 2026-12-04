@@ -25,6 +25,9 @@ export class ApiClientError extends Error {
   }
 }
 
+/** Fired on window whenever the API refuses a request because the subscription lapsed (HTTP 402). */
+export const SUBSCRIPTION_REQUIRED_EVENT = 'krakye:subscription-required';
+
 let refreshInFlight: Promise<string | null> | null = null;
 
 async function tryRefreshAccessToken(): Promise<string | null> {
@@ -87,6 +90,10 @@ export async function apiRequest<T>(
   const data = (await response.json().catch(() => ({}))) as T & ApiErrorBody;
 
   if (!response.ok) {
+    if (response.status === 402 && typeof window !== 'undefined') {
+      // The school's subscription lapsed: let the shell refresh its status banner.
+      window.dispatchEvent(new Event(SUBSCRIPTION_REQUIRED_EVENT));
+    }
     throw new ApiClientError(
       response.status,
       data.error?.code || 'REQUEST_FAILED',
@@ -128,6 +135,7 @@ export interface BootstrapResponse {
     email: string;
     firstName: string;
     lastName: string;
+    phone?: string;
     photoUrl?: string;
     role: string;
     permissions: string[];
@@ -143,9 +151,18 @@ export interface BootstrapResponse {
       timezone: string;
       currency: string;
       academicCalendarType: 'terms' | 'semesters';
+      teacherAttendanceStartTime?: string;
+      teacherAttendanceGeofence?: {
+        latitude: number;
+        longitude: number;
+        radiusMeters: number;
+      };
     };
     enabledModules: string[];
+    /** Modules switched on but not included in the current plan. */
+    lockedModules?: string[];
   };
+  subscription?: SubscriptionInfo;
   widgets: Array<{
     key: string;
     name: string;
@@ -222,6 +239,7 @@ export function resetPassword(token: string, password: string): Promise<{ reset:
 export interface UpdateProfileRequest {
   firstName?: string;
   lastName?: string;
+  phone?: string | null;
   photoUrl?: string | null;
 }
 
@@ -281,6 +299,111 @@ export function updateSchoolModules(
   });
 }
 
+// ---------------------------------------------------------------------------
+// Subscription billing (the school paying Krakye)
+// ---------------------------------------------------------------------------
+
+export type PlanKey = 'standard' | 'pro';
+export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'expired' | 'canceled';
+
+export interface SubscriptionInfo {
+  status: SubscriptionStatus;
+  isActive: boolean;
+  accessMode: 'full' | 'read_only';
+  isTrial: boolean;
+  planKey: PlanKey;
+  planName: string;
+  billingCycle: 'annual';
+  entitledModules: string[];
+  trialEndsAt: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  graceEndsAt: string | null;
+  daysRemaining: number;
+  graceDaysRemaining: number;
+}
+
+export interface SubscriptionPlan {
+  key: PlanKey;
+  name: string;
+  priceGhs: number;
+  billingCycle: 'annual';
+  tagline: string;
+  features: string[];
+  modules: string[];
+  highlighted?: boolean;
+}
+
+export interface PlanQuote {
+  planKey: PlanKey;
+  kind: 'new' | 'renewal' | 'upgrade';
+  amount: number;
+  currency: string;
+  allowed: boolean;
+  reason?: 'DOWNGRADE_AT_RENEWAL';
+  periodStart: string;
+  periodEnd: string;
+}
+
+export interface SubscriptionPayment {
+  id: string;
+  reference: string;
+  kind: 'new' | 'renewal' | 'upgrade';
+  planKey: PlanKey;
+  planName: string;
+  amount: number;
+  currency: string;
+  status: 'pending' | 'paid' | 'failed';
+  channel: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export function getBillingPlans(): Promise<{
+  currency: string;
+  trialDays: number;
+  graceDays: number;
+  plans: SubscriptionPlan[];
+}> {
+  return apiRequest('/api/v1/billing/plans', { method: 'GET' });
+}
+
+export function getBillingSubscription(
+  accessToken: string,
+): Promise<{ subscription: SubscriptionInfo; quotes: PlanQuote[] }> {
+  return apiRequest('/api/v1/billing/subscription', { method: 'GET', accessToken });
+}
+
+export function getBillingPayments(
+  accessToken: string,
+): Promise<{ payments: SubscriptionPayment[] }> {
+  return apiRequest('/api/v1/billing/payments', { method: 'GET', accessToken });
+}
+
+export function startBillingCheckout(
+  accessToken: string,
+  planKey: PlanKey,
+): Promise<{ reference: string; authorizationUrl: string; quote: PlanQuote }> {
+  return apiRequest('/api/v1/billing/checkout', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ planKey }),
+  });
+}
+
+export function verifyBillingPayment(
+  accessToken: string,
+  reference: string,
+): Promise<{ payment: SubscriptionPayment; subscription: SubscriptionInfo | null }> {
+  return apiRequest('/api/v1/billing/verify', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ reference }),
+  });
+}
+
 export interface UpdateSchoolDetailsRequest {
   name?: string;
   crestUrl?: string | null;
@@ -289,6 +412,12 @@ export interface UpdateSchoolDetailsRequest {
     timezone?: string;
     currency?: string;
     academicCalendarType?: 'terms' | 'semesters';
+    teacherAttendanceStartTime?: string;
+    teacherAttendanceGeofence?: {
+      latitude: number;
+      longitude: number;
+      radiusMeters: number;
+    } | null;
   };
 }
 
@@ -324,7 +453,7 @@ export function globalSearch(
 
 export interface WorkspaceNotification {
   id: string;
-  type: 'leave' | 'support' | 'document' | 'announcement';
+  type: 'leave' | 'support' | 'document' | 'announcement' | 'billing';
   title: string;
   message: string;
   href: string;
@@ -370,6 +499,20 @@ export interface AcademicYear {
 
 export type TermStatus = 'upcoming' | 'active' | 'completed';
 
+export interface TermLifecycleEvent {
+  action: 'closed' | 'reopened';
+  reason?: string;
+  actorUserId: string;
+  occurredAt: string;
+}
+
+export interface TermWriteOverrideEvent {
+  action: 'enabled' | 'disabled';
+  reason: string;
+  actorUserId: string;
+  occurredAt: string;
+}
+
 export interface Term {
   _id: string;
   schoolId: string;
@@ -381,21 +524,90 @@ export interface Term {
   resumptionDate?: string;
   status?: TermStatus;
   isCurrent: boolean;
+  lifecycleEvents?: TermLifecycleEvent[];
+  writeOverrideEvents?: TermWriteOverrideEvent[];
+}
+
+export interface TermWriteStatus {
+  dateState: 'upcoming' | 'active' | 'ended';
+  schoolLocalDate: string;
+  timeZone: string;
+  writeLocked: boolean;
+  adminOverrideActive: boolean;
+  restrictionReason: 'not_started' | 'ended' | 'closed' | 'admin_correction' | null;
 }
 
 export interface TermOverviewResponse {
   term: Term;
   academicYear: AcademicYear;
+  termAccess: TermWriteStatus;
   stats: {
-    enrolledStudents: number;
-    classCount: number;
-    activeTeachers: number;
-    subjectCount: number;
-    subjectAssignmentCount: number;
     assessmentCount: number;
     eventCount: number;
     attendanceRate: number | null;
   };
+}
+
+export interface TermSubjectReadiness {
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  teacherAssigned: boolean;
+  assessmentCount: number;
+  assessmentsWithCompleteGrades: number;
+  expectedGrades: number;
+  recordedGrades: number;
+  weightsComplete: boolean;
+  teacherSignedOff: boolean;
+  classTeacherReviewed: boolean;
+  complete: boolean;
+  blockers: string[];
+}
+
+export interface TermClassReadiness {
+  classSectionId: string;
+  className: string;
+  enrolledStudents: number;
+  subjects: TermSubjectReadiness[];
+  dailyAttendance: {
+    expectedDays: number;
+    completeDays: number;
+    expectedRecords: number;
+    recordedRecords: number;
+  };
+  periodAttendance: {
+    expectedPeriods: number;
+    completePeriods: number;
+    expectedRecords: number;
+    recordedRecords: number;
+  };
+  classTeacherReviewed: boolean;
+  adminApproved: boolean;
+  reportReleased: boolean;
+  complete: boolean;
+  blockers: string[];
+}
+
+export interface TermReadiness {
+  termId: string;
+  status: string;
+  dateState: 'upcoming' | 'active' | 'ended';
+  dateRangePassed: boolean;
+  canClose: boolean;
+  summary: {
+    classCount: number;
+    completedClasses: number;
+    subjectCount: number;
+    completedSubjects: number;
+    assessmentCount: number;
+    assessmentsWithCompleteGrades: number;
+    dailyAttendance: { expectedDays: number; completeDays: number };
+    periodAttendance: { expectedPeriods: number; completePeriods: number };
+    reportsReleased: number;
+    reportsExpected: number;
+  };
+  blockers: string[];
+  classes: TermClassReadiness[];
 }
 
 export function getAcademicYears(accessToken: string): Promise<{ academicYears: AcademicYear[] }> {
@@ -498,7 +710,7 @@ export function updateTerm(
     startDate?: string;
     endDate?: string;
     resumptionDate?: string | null;
-    status?: TermStatus;
+    status?: Exclude<TermStatus, 'completed'>;
     isCurrent?: boolean;
   },
 ): Promise<{ term: Term }> {
@@ -507,6 +719,53 @@ export function updateTerm(
     accessToken,
     body: JSON.stringify(payload),
   });
+}
+
+export function getTermReadiness(
+  accessToken: string,
+  termId: string,
+): Promise<{ readiness: TermReadiness }> {
+  return apiRequest<{ readiness: TermReadiness }>(
+    `/api/v1/directory/terms/${termId}/readiness`,
+    { method: 'GET', accessToken },
+  );
+}
+
+export function closeTerm(
+  accessToken: string,
+  termId: string,
+): Promise<{ term: Term; readiness: TermReadiness }> {
+  return apiRequest<{ term: Term; readiness: TermReadiness }>(
+    `/api/v1/directory/terms/${termId}/close`,
+    { method: 'POST', accessToken },
+  );
+}
+
+export function reopenTerm(
+  accessToken: string,
+  termId: string,
+  reason: string,
+): Promise<{ term: Term }> {
+  return apiRequest<{ term: Term }>(`/api/v1/directory/terms/${termId}/reopen`, {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function updateTermWriteOverride(
+  accessToken: string,
+  termId: string,
+  payload: { enabled: boolean; reason: string },
+): Promise<{ term: Term }> {
+  return apiRequest<{ term: Term }>(
+    `/api/v1/directory/terms/${termId}/write-override`,
+    {
+      method: 'PATCH',
+      accessToken,
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export function getTermOverview(
@@ -564,6 +823,7 @@ export interface SchoolMember {
   email?: string;
   firstName: string;
   lastName: string;
+  dateOfBirth?: string;
   phone?: string;
   photoUrl?: string;
   mustSetPassword?: boolean;
@@ -795,6 +1055,7 @@ export function createMember(
   payload: {
     firstName: string;
     lastName: string;
+    dateOfBirth?: string;
     email?: string;
     password?: string;
     phone?: string;
@@ -815,6 +1076,8 @@ export function updateMember(
   payload: {
     firstName?: string;
     lastName?: string;
+    dateOfBirth?: string | null;
+    email?: string | null;
     phone?: string | null;
     photoUrl?: string | null;
     status?: 'active' | 'suspended';
@@ -921,6 +1184,36 @@ export function linkStudentGuardian(
       method: 'POST',
       accessToken,
       body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function updateStudentGuardian(
+  accessToken: string,
+  studentId: string,
+  userId: string,
+  payload: { relationship: GuardianRelationship },
+): Promise<{ student: Student }> {
+  return apiRequest<{ student: Student }>(
+    `/api/v1/directory/students/${studentId}/guardians/${userId}`,
+    {
+      method: 'PATCH',
+      accessToken,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function unlinkStudentGuardian(
+  accessToken: string,
+  studentId: string,
+  userId: string,
+): Promise<{ student: Student }> {
+  return apiRequest<{ student: Student }>(
+    `/api/v1/directory/students/${studentId}/guardians/${userId}`,
+    {
+      method: 'DELETE',
+      accessToken,
     },
   );
 }
@@ -1038,6 +1331,14 @@ export interface StudentAttendanceRecord {
   remarks?: string;
 }
 
+export interface AttendanceHoliday {
+  title: string;
+  category: 'holiday' | 'vacation';
+  startDate: string;
+  endDate?: string;
+  description?: string;
+}
+
 export interface TeacherAttendanceRecord {
   _id: string;
   teacherUserId:
@@ -1065,17 +1366,22 @@ export function getClassRoster(
 export function getClassAttendance(
   accessToken: string,
   classSectionId: string,
-  date: string,
+  date?: string,
   session: AttendanceSession = 'daily',
+  range?: { from?: string; to?: string },
 ): Promise<{
   classSectionId: string;
-  date: string;
+  date: string | null;
   session: AttendanceSession;
+  holiday: AttendanceHoliday | null;
   summary: AttendanceSummary;
   records: StudentAttendanceRecord[];
 }> {
-  const qs = new URLSearchParams({ date, session }).toString();
-  return apiRequest(`/api/v1/attendance/classes/${classSectionId}?${qs}`, {
+  const params = new URLSearchParams({ session });
+  if (date) params.set('date', date);
+  if (range?.from) params.set('from', range.from);
+  if (range?.to) params.set('to', range.to);
+  return apiRequest(`/api/v1/attendance/classes/${classSectionId}?${params.toString()}`, {
     method: 'GET',
     accessToken,
   });
@@ -1111,6 +1417,7 @@ export function getStudentAttendance(
   studentId: string;
   summary: AttendanceSummary & { attendanceRate: number };
   records: StudentAttendanceRecord[];
+  holidays: AttendanceHoliday[];
 }> {
   const qs = new URLSearchParams();
   if (params?.from) qs.set('from', params.from);
@@ -1124,14 +1431,20 @@ export function getStudentAttendance(
 
 export function getTeacherAttendance(
   accessToken: string,
-  date: string,
+  date?: string,
+  range?: { from?: string; to?: string },
 ): Promise<{
-  date: string;
+  date: string | null;
+  holiday: AttendanceHoliday | null;
   summary: AttendanceSummary;
   records: TeacherAttendanceRecord[];
 }> {
-  const qs = new URLSearchParams({ date }).toString();
-  return apiRequest(`/api/v1/attendance/teachers?${qs}`, {
+  const params = new URLSearchParams();
+  if (date) params.set('date', date);
+  if (range?.from) params.set('from', range.from);
+  if (range?.to) params.set('to', range.to);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiRequest(`/api/v1/attendance/teachers${qs}`, {
     method: 'GET',
     accessToken,
   });
@@ -1356,14 +1669,39 @@ export interface Invoice {
 export interface Payment {
   _id: string;
   schoolId: string;
-  invoiceId: string;
+  invoiceId?: string;
   studentId: string | InvoiceStudentRef;
   receiptNumber: string;
   amount: number;
+  currency?: string;
+  transactionAmount?: number;
   method: PaymentMethod;
   reference?: string;
   notes?: string;
   paidAt: string;
+}
+
+export interface StudentFeeSummary {
+  studentId: string;
+  totals: {
+    totalBilled: number;
+    totalDiscount: number;
+    totalPaid: number;
+    totalBalance: number;
+  };
+  invoices: Invoice[];
+  balancesByYear: Array<{
+    academicYearId: string;
+    currency: string;
+    balance: number;
+  }>;
+  payments: Array<
+    Payment & {
+      invoiceId?: string;
+      invoiceNumber?: string;
+      currency: string;
+    }
+  >;
 }
 
 export interface SchoolFeeSummary {
@@ -1386,6 +1724,16 @@ export function getFeeSummary(
 ): Promise<SchoolFeeSummary> {
   const qs = academicYearId ? `?academicYearId=${encodeURIComponent(academicYearId)}` : '';
   return apiRequest<SchoolFeeSummary>(`/api/v1/fees/summary${qs}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
+export function getStudentFeeSummary(
+  accessToken: string,
+  studentId: string,
+): Promise<StudentFeeSummary> {
+  return apiRequest<StudentFeeSummary>(`/api/v1/fees/students/${studentId}/summary`, {
     method: 'GET',
     accessToken,
   });
@@ -1538,19 +1886,20 @@ export function updateInvoice(
   });
 }
 
-export function recordPayment(
+export function recordStudentPayment(
   accessToken: string,
-  invoiceId: string,
+  studentId: string,
   payload: {
     amount: number;
     method: PaymentMethod;
+    currency: string;
     reference?: string;
     paidAt?: string;
-    notes?: string;
+    notes: string;
   },
-): Promise<{ payment: Payment; invoice: Invoice }> {
-  return apiRequest<{ payment: Payment; invoice: Invoice }>(
-    `/api/v1/fees/invoices/${invoiceId}/payments`,
+): Promise<{ payment: Payment }> {
+  return apiRequest(
+    `/api/v1/fees/students/${studentId}/payments`,
     {
       method: 'POST',
       accessToken,
@@ -1560,7 +1909,7 @@ export function recordPayment(
 }
 
 // --- Academics: Assessments, Grades & Report Cards ---
-export type AssessmentType = 'class_test' | 'quiz' | 'assignment' | 'midterm' | 'final_exam';
+export type AssessmentType = 'class_test' | 'quiz' | 'assignment' | 'midterm' | 'exam' | 'final_exam';
 
 export interface Assessment {
   _id: string;
@@ -1574,6 +1923,7 @@ export interface Assessment {
   maxScore: number;
   weight?: number;
   date: string;
+  createdByName?: string | null;
   createdAt: string;
 }
 
@@ -1587,23 +1937,217 @@ export interface GradeEntryResult {
   score: number;
   maxScore: number;
   percentage: number;
-  letterGrade: string;
   remarks?: string;
 }
 
+export interface GradeSignoffSubject {
+  subjectId: string;
+  subjectName: string;
+  teacherUserId: string;
+  teacherName: string;
+  assessmentCount: number;
+  weightTotal: number;
+  weightsComplete: boolean;
+  gradesEntered: number;
+  gradesExpected: number;
+  complete: boolean;
+  signedOff: boolean;
+  signedAt?: string;
+  classTeacherSignedOff: boolean;
+  classTeacherSignedAt?: string;
+  canSignOff: boolean;
+  canClassTeacherSignOff: boolean;
+}
+
+export interface GradeSignoffWorkflow {
+  classSectionId: string;
+  className: string;
+  termId: string;
+  termName: string;
+  status:
+    | 'awaiting_subject_signoffs'
+    | 'awaiting_class_teacher'
+    | 'awaiting_admin'
+    | 'pending_release'
+    | 'released';
+  subjects: GradeSignoffSubject[];
+  subjectCount: number;
+  signedSubjectCount: number;
+  classTeacherSignedSubjectCount: number;
+  completeSubjectCount: number;
+  classTeacherSignedAt?: string;
+  adminSignedAt?: string;
+  canAdminSignOff: boolean;
+  releasedAt?: string;
+  canRelease: boolean;
+}
+
+/**
+ * A subject's result, as the API works it out: the weighted percentage of its assessments for the
+ * term, and a letter grade for the subject (single assessments have no letter). Provisional until
+ * every assessment is graded and the weights add up to 100.
+ */
 export interface ReportCardSubjectGroup {
   subject: { _id: string; name: string; code: string };
+  /** Only once complete: every assessment graded and weights at 100%. */
+  percentage: number | null;
+  /** Marks earned so far, out of `scoreOutOf` (the weight graded so far). */
+  score: number | null;
+  scoreOutOf: number;
+  /** @deprecated use `percentage` */
   averagePercentage: number;
-  letterGrade: string;
+  letterGrade: string | null;
+  provisional: boolean;
+  assessmentCount: number;
+  gradedCount: number;
+  weightTotal: number | null;
+  weightsComplete: boolean;
+  termCount: number;
   assessments: Array<{
     _id: string;
     score: number;
     maxScore: number;
     percentage: number;
-    letterGrade: string;
     remarks?: string;
-    assessmentId: { _id: string; name: string; type: AssessmentType; date: string };
+    termId: string;
+    assessmentId: { _id: string; name: string; type: AssessmentType; date: string; weight?: number; maxScore: number };
   }>;
+  pendingAssessments: Array<{ _id: string; name: string; type: AssessmentType; date: string; maxScore: number; weight?: number }>;
+}
+
+export type ResultStatus = 'in_progress' | 'awaiting_admin' | 'pending_release' | 'released';
+
+export interface ReportCardTerm {
+  termId: string;
+  termName: string;
+  classSectionId: string;
+  className: string;
+  status: ResultStatus;
+  final: boolean;
+  average: number | null;
+  letterGrade: string | null;
+}
+
+/** One subject in a term's results table: SBA + exam = total (out of 100), grade and rank in the subject. */
+export interface TermSubjectResult {
+  subjectId: string;
+  name: string;
+  code?: string;
+  teacherName: string | null;
+  teacherPhotoUrl: string | null;
+  /** Marks from school-based assessment (everything but exams), out of `sbaOutOf`. */
+  sba: number | null;
+  sbaOutOf: number;
+  /** Marks from the exam, out of `examOutOf`. */
+  exam: number | null;
+  examOutOf: number;
+  score: number | null;
+  scoreOutOf: number;
+  /** The total out of 100; only once complete. */
+  percentage: number | null;
+  letterGrade: string | null;
+  provisional: boolean;
+  gradedCount: number;
+  assessmentCount: number;
+  weightsComplete: boolean;
+  signedOff: boolean;
+  /** Position in the class for this subject; only once signed off. */
+  rank: number | null;
+}
+
+export interface TermResults {
+  termId: string;
+  termName: string;
+  classSectionId: string;
+  className: string;
+  status: ResultStatus;
+  final: boolean;
+  /** Every subject is fully graded and signed off. */
+  allSignedOff: boolean;
+  classSize: number;
+  subjects: TermSubjectResult[];
+  /** Every subject's total added up, and the class position on it; only once all is signed off. */
+  rawScore: number | null;
+  rawScoreOutOf: number | null;
+  classPosition: number | null;
+}
+
+export interface ReportCardResponse {
+  studentId: string;
+  termId: string | null;
+  subjects: ReportCardSubjectGroup[];
+  /** Only once every subject's result is complete. */
+  overall: { average: number; letterGrade: string } | null;
+  terms: ReportCardTerm[];
+  termResults: TermResults[];
+  gradeScale: { min: number; grade: string }[];
+}
+
+export interface ClassResultsSubject {
+  subjectId: string;
+  name: string;
+  code?: string;
+  assessmentCount: number;
+  weightTotal: number;
+  weightsComplete: boolean;
+}
+
+export interface ClassResultsRow {
+  student: { _id: string; firstName: string; lastName: string; studentNumber: string; photoUrl?: string };
+  enrollmentStatus: string | null;
+  results: Array<{
+    subjectId: string;
+    score: number | null;
+    scoreOutOf: number;
+    percentage: number | null;
+    letterGrade: string | null;
+    provisional: boolean;
+    gradedCount: number;
+    assessmentCount: number;
+    /** With a single subject asked for: what each assessment adds, by id (null: not graded). */
+    assessmentMarks?: Record<string, number | null>;
+  }>;
+  /** Marks earned across subjects so far; positions rank on this. */
+  total: number | null;
+  average: number | null;
+  letterGrade: string | null;
+  provisional: boolean;
+  position: number | null;
+}
+
+export interface ClassResultsResponse {
+  termId: string;
+  termName: string;
+  classSectionId: string;
+  className: string;
+  status: ResultStatus;
+  final: boolean;
+  subjects: ClassResultsSubject[];
+  /** With a single subject asked for: its assessments, oldest first, with the weight each counts for. */
+  assessments?: Array<{
+    _id: string;
+    name: string;
+    type: string;
+    date: string;
+    maxScore: number;
+    weight: number;
+    weightSet: boolean;
+  }>;
+  rows: ClassResultsRow[];
+  gradeScale: { min: number; grade: string }[];
+}
+
+/** Every pupil's weighted subject results for a term, with positions, worked out by the API. */
+export function getClassResults(
+  accessToken: string,
+  query: { termId: string; classSectionId: string; subjectId?: string },
+): Promise<ClassResultsResponse> {
+  const params = new URLSearchParams({ termId: query.termId, classSectionId: query.classSectionId });
+  if (query.subjectId) params.set('subjectId', query.subjectId);
+  return apiRequest<ClassResultsResponse>(`/api/v1/academics/class-results?${params.toString()}`, {
+    method: 'GET',
+    accessToken,
+  });
 }
 
 export function getAssessments(
@@ -1641,10 +2185,23 @@ export function createAssessment(
   });
 }
 
+/** Change an assessment's name, maximum score or weight (null clears the weight). */
+export function updateAssessment(
+  accessToken: string,
+  assessmentId: string,
+  payload: { name?: string; maxScore?: number; weight?: number | null },
+): Promise<{ assessment: Assessment }> {
+  return apiRequest<{ assessment: Assessment }>(`/api/v1/academics/assessments/${assessmentId}`, {
+    method: 'PATCH',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
 export function saveAssessmentGrades(
   accessToken: string,
   assessmentId: string,
-  grades: Array<{ studentId: string; score: number; letterGrade?: string; remarks?: string }>,
+  grades: Array<{ studentId: string; score: number; remarks?: string }>,
 ): Promise<{ assessmentId: string; results: GradeEntryResult[] }> {
   return apiRequest<{ assessmentId: string; results: GradeEntryResult[] }>(
     `/api/v1/academics/assessments/${assessmentId}/grades`,
@@ -1679,10 +2236,44 @@ export function getExamResults(
   });
 }
 
+export function getGradeSignoffs(
+  accessToken: string,
+  filters: { termId: string; classSectionId?: string },
+): Promise<{ workflows: GradeSignoffWorkflow[] }> {
+  const params = new URLSearchParams({ termId: filters.termId });
+  if (filters.classSectionId) params.set('classSectionId', filters.classSectionId);
+  return apiRequest<{ workflows: GradeSignoffWorkflow[] }>(
+    `/api/v1/academics/grade-signoffs?${params.toString()}`,
+    { method: 'GET', accessToken },
+  );
+}
+
+export function approveGradeSignoff(
+  accessToken: string,
+  payload: { termId: string; classSectionId: string },
+): Promise<{ workflow: GradeSignoffWorkflow }> {
+  return apiRequest<{ workflow: GradeSignoffWorkflow }>('/api/v1/academics/grade-signoffs/admin', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function releaseGradeSignoff(
+  accessToken: string,
+  payload: { termId: string; classSectionId: string },
+): Promise<{ workflow: GradeSignoffWorkflow }> {
+  return apiRequest<{ workflow: GradeSignoffWorkflow }>('/api/v1/academics/grade-signoffs/release', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
 export function updateExamResult(
   accessToken: string,
   resultId: string,
-  payload: { score?: number; letterGrade?: string; remarks?: string },
+  payload: { score?: number; remarks?: string },
 ): Promise<{ result: GradeEntryResult }> {
   return apiRequest<{ result: GradeEntryResult }>(`/api/v1/academics/results/${resultId}`, {
     method: 'PATCH',
@@ -1704,13 +2295,18 @@ export function deleteExamResult(
   );
 }
 
+/** A pupil's results for a term (pass its id) or a whole academic year (pass `{ academicYearId }`). */
 export function getStudentReportCard(
   accessToken: string,
   studentId: string,
-  termId?: string,
-): Promise<{ studentId: string; termId: string | null; subjects: ReportCardSubjectGroup[] }> {
-  const qs = termId ? `?termId=${encodeURIComponent(termId)}` : '';
-  return apiRequest<{ studentId: string; termId: string | null; subjects: ReportCardSubjectGroup[] }>(
+  period?: string | { termId?: string; academicYearId?: string },
+): Promise<ReportCardResponse> {
+  const filters = typeof period === 'string' ? { termId: period } : period ?? {};
+  const params = new URLSearchParams();
+  if (filters.termId) params.set('termId', filters.termId);
+  if (filters.academicYearId) params.set('academicYearId', filters.academicYearId);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiRequest<ReportCardResponse>(
     `/api/v1/academics/students/${studentId}/report-card${qs}`,
     {
       method: 'GET',
@@ -1736,6 +2332,7 @@ export type AcademicEventCategory =
   | 'admission'
   | 'assessment'
   | 'examination'
+  | 'holiday'
   | 'vacation'
   | 'resumption'
   | 'report_card'
@@ -1759,7 +2356,7 @@ export interface SubjectAssignment {
   academicYearId: string;
   classSectionId: string | { _id: string; name: string; section?: string };
   subjectId: string | { _id: string; name: string; code: string };
-  teacherUserId: string | { _id: string; firstName: string; lastName: string; email?: string; photoUrl?: string };
+  teacherUserId: string | { _id: string; firstName: string; lastName: string; email?: string; photoUrl?: string } | null;
 }
 
 export function getAcademicYearOverview(
@@ -1871,6 +2468,20 @@ export function deleteSubjectAssignment(
   );
 }
 
+export function unassignSubjectTeacher(
+  accessToken: string,
+  assignmentId: string,
+): Promise<{ assignment: SubjectAssignment }> {
+  return apiRequest<{ assignment: SubjectAssignment }>(
+    `/api/v1/directory/subject-assignments/${assignmentId}/teacher`,
+    {
+      method: 'PATCH',
+      accessToken,
+      body: JSON.stringify({ teacherUserId: null }),
+    },
+  );
+}
+
 export interface PromotionDecision {
   studentId: string;
   action: 'promote' | 'repeat' | 'graduate';
@@ -1945,6 +2556,7 @@ export interface Announcement {
   schoolId: string;
   title: string;
   body: string;
+  imageUrl?: string;
   category: AnnouncementCategory;
   audience: AnnouncementAudience;
   classSectionId?: string;
@@ -1980,6 +2592,7 @@ export function createAnnouncement(
   payload: {
     title: string;
     body: string;
+    imageUrl?: string;
     category?: AnnouncementCategory;
     audience?: AnnouncementAudience;
     classSectionId?: string;
@@ -1992,6 +2605,28 @@ export function createAnnouncement(
     accessToken,
     body: JSON.stringify(payload),
   });
+}
+
+export function updateAnnouncement(
+  accessToken: string,
+  announcementId: string,
+  payload: {
+    title?: string;
+    body?: string;
+    imageUrl?: string | null;
+    category?: AnnouncementCategory;
+    audience?: AnnouncementAudience;
+    classSectionId?: string | null;
+  },
+): Promise<{ announcement: Announcement }> {
+  return apiRequest<{ announcement: Announcement }>(
+    `/api/v1/messaging/announcements/${announcementId}`,
+    {
+      method: 'PATCH',
+      accessToken,
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export function deleteAnnouncement(
@@ -2012,7 +2647,7 @@ export interface TimetableSlot {
   termId?: string;
   classSectionId: string;
   subjectId: string;
-  teacherUserId: string;
+  teacherUserId: string | { _id: string; firstName: string; lastName: string };
   dayOfWeek: number;
   startTime: string;
   endTime: string;
@@ -2046,10 +2681,9 @@ export function createTimetableSlot(
   accessToken: string,
   payload: {
     academicYearId: string;
-    termId?: string;
+    termId: string;
     classSectionId: string;
     subjectId: string;
-    teacherUserId: string;
     dayOfWeek: number;
     startTime: string;
     endTime: string;
@@ -2079,6 +2713,7 @@ export interface LibraryBook {
   schoolId: string;
   title: string;
   author: string;
+  imageUrl?: string;
   isbn?: string;
   category?: string;
   totalCopies: number;
@@ -2109,6 +2744,7 @@ export function createLibraryBook(
   payload: {
     title: string;
     author: string;
+    imageUrl?: string;
     isbn?: string;
     category?: string;
     totalCopies: number;
@@ -2116,6 +2752,25 @@ export function createLibraryBook(
 ): Promise<{ book: LibraryBook }> {
   return apiRequest<{ book: LibraryBook }>('/api/v1/library/books', {
     method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateLibraryBook(
+  accessToken: string,
+  bookId: string,
+  payload: {
+    title?: string;
+    author?: string;
+    imageUrl?: string | null;
+    isbn?: string | null;
+    category?: string | null;
+    totalCopies?: number;
+  },
+): Promise<{ book: LibraryBook }> {
+  return apiRequest<{ book: LibraryBook }>(`/api/v1/library/books/${bookId}`, {
+    method: 'PATCH',
     accessToken,
     body: JSON.stringify(payload),
   });
@@ -2175,16 +2830,33 @@ export interface Club {
   schoolId: string;
   name: string;
   description?: string;
+  imageUrl?: string;
   patronTeacherUserId?: string;
   meetingSchedule?: string;
   isActive: boolean;
+}
+
+export interface ClubDetails extends Omit<Club, 'patronTeacherUserId'> {
+  patronTeacherUserId?: string | {
+    _id: string;
+    firstName: string;
+    lastName: string;
+    email?: string;
+    photoUrl?: string;
+  } | null;
 }
 
 export interface ClubMembership {
   _id: string;
   schoolId: string;
   clubId: string | { _id: string; name: string; meetingSchedule?: string };
-  studentId: string | { _id: string; firstName: string; lastName: string; studentNumber: string };
+  studentId: string | {
+    _id: string;
+    firstName: string;
+    lastName: string;
+    studentNumber: string;
+    photoUrl?: string;
+  };
   role: ClubRole;
   joinedAt: string;
 }
@@ -2202,17 +2874,44 @@ export function getClubs(
   });
 }
 
+export function getClub(accessToken: string, clubId: string): Promise<{ club: ClubDetails }> {
+  return apiRequest<{ club: ClubDetails }>(`/api/v1/clubs/${clubId}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
 export function createClub(
   accessToken: string,
   payload: {
     name: string;
     description?: string;
+    imageUrl?: string;
     patronTeacherUserId?: string;
     meetingSchedule?: string;
   },
 ): Promise<{ club: Club }> {
   return apiRequest<{ club: Club }>('/api/v1/clubs', {
     method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateClub(
+  accessToken: string,
+  clubId: string,
+  payload: {
+    name?: string;
+    description?: string | null;
+    imageUrl?: string | null;
+    patronTeacherUserId?: string | null;
+    meetingSchedule?: string | null;
+    isActive?: boolean;
+  },
+): Promise<{ club: Club }> {
+  return apiRequest<{ club: Club }>(`/api/v1/clubs/${clubId}`, {
+    method: 'PATCH',
     accessToken,
     body: JSON.stringify(payload),
   });
@@ -2274,11 +2973,32 @@ export interface Hostel {
   description?: string;
 }
 
+export interface HostelDetails extends Omit<Hostel, 'housemasterUserId'> {
+  housemasterUserId?:
+    | string
+    | {
+        _id: string;
+        firstName: string;
+        lastName: string;
+        email?: string;
+        photoUrl?: string;
+      }
+    | null;
+}
+
 export interface HostelAllocation {
   _id: string;
   schoolId: string;
   hostelId: string | { _id: string; name: string; gender: string };
-  studentId: string | { _id: string; firstName: string; lastName: string; studentNumber: string };
+  studentId:
+    | string
+    | {
+        _id: string;
+        firstName: string;
+        lastName: string;
+        studentNumber: string;
+        photoUrl?: string;
+      };
   academicYearId?: string;
   roomNumber: string;
   bedNumber?: string;
@@ -2299,6 +3019,16 @@ export function getHostels(
   });
 }
 
+export function getHostel(
+  accessToken: string,
+  hostelId: string,
+): Promise<{ hostel: HostelDetails }> {
+  return apiRequest<{ hostel: HostelDetails }>(`/api/v1/hostels/${hostelId}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
 export function createHostel(
   accessToken: string,
   payload: {
@@ -2311,6 +3041,24 @@ export function createHostel(
 ): Promise<{ hostel: Hostel }> {
   return apiRequest<{ hostel: Hostel }>('/api/v1/hostels', {
     method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateHostel(
+  accessToken: string,
+  hostelId: string,
+  payload: {
+    name?: string;
+    gender?: 'mixed' | 'male' | 'female';
+    housemasterUserId?: string | null;
+    capacity?: number;
+    description?: string | null;
+  },
+): Promise<{ hostel: Hostel }> {
+  return apiRequest<{ hostel: Hostel }>(`/api/v1/hostels/${hostelId}`, {
+    method: 'PATCH',
     accessToken,
     body: JSON.stringify(payload),
   });
@@ -2375,7 +3123,9 @@ export type LeaveStatus = 'pending' | 'approved' | 'rejected';
 export interface LeaveRequest {
   _id: string;
   schoolId: string;
-  teacherUserId: string | { _id: string; firstName: string; lastName: string; email?: string };
+  teacherUserId:
+    | string
+    | { _id: string; firstName: string; lastName: string; email?: string; photoUrl?: string };
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
@@ -2434,7 +3184,9 @@ export type EmploymentStatus = 'active' | 'on_leave' | 'suspended' | 'resigned' 
 export interface StaffRecord {
   _id: string;
   schoolId: string;
-  teacherUserId: string | { _id: string; firstName: string; lastName: string; email?: string };
+  teacherUserId:
+    | string
+    | { _id: string; firstName: string; lastName: string; email?: string; photoUrl?: string };
   employeeCode?: string;
   employmentType: EmploymentType;
   employmentStatus: EmploymentStatus;
@@ -2459,7 +3211,6 @@ export function upsertStaffRecord(
   accessToken: string,
   teacherUserId: string,
   payload: {
-    employeeCode?: string;
     employmentType: EmploymentType;
     employmentStatus: EmploymentStatus;
     department?: string;
@@ -2560,6 +3311,8 @@ export interface ShopItem {
   price: number;
   stock: number;
   sku?: string;
+  imageUrl?: string;
+  description?: string;
 }
 
 export interface ShopOrder {
@@ -2569,6 +3322,7 @@ export interface ShopOrder {
   studentId: string | { _id: string; firstName: string; lastName: string; studentNumber: string };
   quantity: number;
   totalAmount: number;
+  amountPaid?: number;
   status: 'paid' | 'pending';
   purchasedAt: string;
 }
@@ -2580,12 +3334,50 @@ export function getShopItems(accessToken: string): Promise<{ items: ShopItem[] }
   });
 }
 
+export function getShopItem(
+  accessToken: string,
+  itemId: string,
+): Promise<{ item: ShopItem }> {
+  return apiRequest<{ item: ShopItem }>(`/api/v1/shop/items/${itemId}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
 export function createShopItem(
   accessToken: string,
-  payload: { name: string; category: string; price: number; stock: number; sku?: string },
+  payload: {
+    name: string;
+    category: string;
+    price: number;
+    stock: number;
+    sku?: string;
+    imageUrl?: string;
+    description?: string;
+  },
 ): Promise<{ item: ShopItem }> {
   return apiRequest<{ item: ShopItem }>('/api/v1/shop/items', {
     method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateShopItem(
+  accessToken: string,
+  itemId: string,
+  payload: {
+    name?: string;
+    category?: string;
+    price?: number;
+    stock?: number;
+    sku?: string | null;
+    imageUrl?: string | null;
+    description?: string | null;
+  },
+): Promise<{ item: ShopItem }> {
+  return apiRequest<{ item: ShopItem }>(`/api/v1/shop/items/${itemId}`, {
+    method: 'PATCH',
     accessToken,
     body: JSON.stringify(payload),
   });
@@ -2614,12 +3406,44 @@ export function getShopOrders(
 
 export function createShopOrder(
   accessToken: string,
-  payload: { itemId: string; studentId: string; quantity: number; status?: 'paid' | 'pending' },
+  payload: {
+    itemId: string;
+    studentId: string;
+    quantity: number;
+    amountPaid?: number;
+    status?: 'paid' | 'pending';
+  },
 ): Promise<{ order: ShopOrder }> {
   return apiRequest<{ order: ShopOrder }>('/api/v1/shop/orders', {
     method: 'POST',
     accessToken,
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateShopOrder(
+  accessToken: string,
+  orderId: string,
+  payload: {
+    quantity?: number;
+    amountPaid?: number;
+    status?: 'paid' | 'pending';
+  },
+): Promise<{ order: ShopOrder }> {
+  return apiRequest<{ order: ShopOrder }>(`/api/v1/shop/orders/${orderId}`, {
+    method: 'PATCH',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteShopOrder(
+  accessToken: string,
+  orderId: string,
+): Promise<{ deleted: boolean; orderId: string }> {
+  return apiRequest<{ deleted: boolean; orderId: string }>(`/api/v1/shop/orders/${orderId}`, {
+    method: 'DELETE',
+    accessToken,
   });
 }
 

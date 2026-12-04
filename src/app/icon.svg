@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="krakye-cap-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#5E17EB" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#krakye-cap-bg)" />
+  <path
+    d="M32 16L11 26.5L32 37L53 26.5L32 16Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M19 32.5V41.5C19 45.2 24.8 48.5 32 48.5C39.2 48.5 45 45.2 45 41.5V32.5L32 39L19 32.5Z"
+    fill="#EDE9FE"
+  />
+  <path
+    d="M50 28V41"
+    stroke="#FBBF24"
+    stroke-width="3"
+    stroke-linecap="round"
+  />
+  <circle cx="50" cy="43" r="2.8" fill="#FBBF24" />
+</svg>

@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import { BookOpen, LayoutGrid, List, Pencil, Plus, School, Sparkles, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -8,7 +12,6 @@ import {
   ApiClientError,
   createClassSection,
   deleteClassSection,
-  deleteSubjectAssignment,
   getAcademicYears,
   getClasses,
   getEnrollments,
@@ -19,6 +22,7 @@ import {
   getSubjects,
   updateClassSection,
   upsertSubjectAssignment,
+  unassignSubjectTeacher,
   type AcademicYear,
   type ClassSection,
   type Enrollment,
@@ -333,7 +337,7 @@ export default function ClassesPage() {
           return sid === subjectId;
         });
         if (existing) {
-          await deleteSubjectAssignment(token, existing._id);
+          await unassignSubjectTeacher(token, existing._id);
         }
       } else {
         await upsertSubjectAssignment(token, { classSectionId, subjectId, teacherUserId });
@@ -349,9 +353,7 @@ export default function ClassesPage() {
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
 <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -373,7 +375,7 @@ export default function ClassesPage() {
 
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
             {years.length > 0 && (
-              <select
+              <StyledSelect
                 value={selectedYearId}
                 onChange={(e) => setSelectedYearId(e.target.value)}
                 aria-label="Select Academic Year"
@@ -384,7 +386,7 @@ export default function ClassesPage() {
                     {y.name} {y.isCurrent ? '(Current)' : ''}
                   </option>
                 ))}
-              </select>
+              </StyledSelect>
             )}
             <button
               type="button"
@@ -395,7 +397,7 @@ export default function ClassesPage() {
                 setBulkCapacity('');
                 setBulkModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               Generate from Grades
@@ -404,14 +406,16 @@ export default function ClassesPage() {
               type="button"
               disabled={!selectedYearId || grades.length === 0}
               onClick={openCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-purple-50 disabled:opacity-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 disabled:opacity-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
             >
               <Plus className="w-4 h-4" />
               New Class
             </button>
           </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -453,7 +457,7 @@ export default function ClassesPage() {
                   type="button"
                   onClick={() => setViewMode('grid')}
                   aria-label="Grid view"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                     viewMode === 'grid'
                       ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                       : 'text-gray-500 hover:text-gray-700'
@@ -466,7 +470,7 @@ export default function ClassesPage() {
                   type="button"
                   onClick={() => setViewMode('list')}
                   aria-label="List view"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                     viewMode === 'list'
                       ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                       : 'text-gray-500 hover:text-gray-700'
@@ -506,20 +510,23 @@ export default function ClassesPage() {
                       {/* Vertical Timeline Rail */}
                       <div className="absolute left-[11px] top-3 bottom-3 w-px bg-gray-200/80" />
 
-                      <div className="group relative flex items-center gap-3 rounded-2xl px-3.5 py-3.5 bg-gray-100/75 hover:bg-white border border-transparent hover:border-[var(--krakye-purple)] hover:shadow-xs transition-all duration-150">
+                      <div className="group relative flex items-center gap-3 rounded-2xl px-3.5 py-3.5 bg-gray-100/75 hover:bg-white border border-transparent hover:border-[var(--krakye-purple)] hover:shadow-xs transition-all duration-150 cursor-pointer">
+                        <Link
+                          href={`/dashboard/academics-setup/classes/${cls._id}`}
+                          aria-label={`Open ${cls.name} class`}
+                          className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--krakye-purple)]"
+                        />
+
                         {/* Timeline Node */}
-                        <span className="relative z-10 -ml-6.5 w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ring-4 ring-[var(--krakye-surface)] bg-gray-200/90 text-gray-500 group-hover:bg-gradient-to-br group-hover:from-[var(--krakye-purple)] group-hover:to-violet-500 group-hover:text-white transition-all group-hover:scale-110">
+                        <span className="relative z-10 pointer-events-none -ml-6.5 w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ring-4 ring-[var(--krakye-surface)] bg-gray-200/90 text-gray-500 group-hover:bg-gradient-to-br group-hover:from-[var(--krakye-purple)] group-hover:to-violet-500 group-hover:text-white transition-all group-hover:scale-110">
                           {idx + 1}
                         </span>
 
                         {/* Full-width content */}
-                        <div className="flex-1 min-w-0 space-y-2">
+                        <div className="relative z-10 pointer-events-none flex-1 min-w-0 space-y-2">
                           <div>
                             <div className="flex items-center justify-between gap-2">
-                              <Link
-                                href={`/dashboard/academics-setup/classes/${cls._id}`}
-                                className="flex items-center gap-1.5 min-w-0 flex-1"
-                              >
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                 <p className="text-sm font-medium text-gray-700 group-hover:text-[var(--krakye-purple)] truncate transition">
                                   {cls.name}
                                 </p>
@@ -528,7 +535,7 @@ export default function ClassesPage() {
                                     {gradeName}
                                   </span>
                                 )}
-                              </Link>
+                              </div>
 
                               {/* Hover-reveal Edit & Delete */}
                               <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 shrink-0">
@@ -536,7 +543,7 @@ export default function ClassesPage() {
                                   type="button"
                                   onClick={() => openEdit(cls)}
                                   aria-label={`Edit ${cls.name}`}
-                                  className="p-1 rounded-lg text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                                  className="pointer-events-auto p-1 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                                 >
                                   <Pencil className="w-3 h-3" />
                                 </button>
@@ -544,7 +551,7 @@ export default function ClassesPage() {
                                   type="button"
                                   onClick={() => setConfirmDeleteClass(cls)}
                                   aria-label={`Delete ${cls.name}`}
-                                  className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                                  className="pointer-events-auto p-1 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -617,7 +624,7 @@ export default function ClassesPage() {
                                 <button
                                   type="button"
                                   onClick={() => openEdit(cls)}
-                                  className="flex items-center gap-2 text-left text-[11px] text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer min-w-0"
+                                  className="pointer-events-auto flex items-center gap-2 text-left text-[11px] text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer min-w-0"
                                 >
                                   <span className="w-6 h-6 rounded-full border border-dashed border-gray-300 flex items-center justify-center shrink-0">
                                     <User className="w-3 h-3" />
@@ -630,7 +637,7 @@ export default function ClassesPage() {
                             <button
                               type="button"
                               onClick={() => setSubjectModalClass(cls)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[10px] font-semibold text-gray-600 hover:text-[var(--krakye-purple)] transition cursor-pointer shrink-0"
+                              className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-gray-200 hover:border-[var(--krakye-purple)] text-[10px] font-semibold text-gray-600 hover:text-[var(--krakye-purple)] transition cursor-pointer shrink-0"
                             >
                               <BookOpen className="w-3 h-3" />
                               {getClassAssignments(cls._id).length > 0
@@ -666,16 +673,18 @@ export default function ClassesPage() {
                   return (
                     <div
                       key={cls._id}
-                      className="group grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1fr_1.5fr_5rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors"
+                      className="group relative grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1fr_1.5fr_5rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
                     >
-                      <span className="hidden sm:flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
+                      <Link
+                        href={`/dashboard/academics-setup/classes/${cls._id}`}
+                        aria-label={`Open ${cls.name} class`}
+                        className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--krakye-purple)]"
+                      />
+                      <span className="relative z-10 pointer-events-none hidden sm:flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
                         {idx + 1}
                       </span>
 
-                      <Link
-                        href={`/dashboard/academics-setup/classes/${cls._id}`}
-                        className="flex items-center gap-2 min-w-0"
-                      >
+                      <div className="relative z-10 pointer-events-none flex items-center gap-2 min-w-0">
                         <span className="text-sm font-medium text-gray-800 group-hover:text-[var(--krakye-purple)] truncate transition">
                           {cls.name}
                         </span>
@@ -689,13 +698,13 @@ export default function ClassesPage() {
                             Sec {cls.section}
                           </span>
                         )}
-                      </Link>
+                      </div>
 
-                      <div className="text-xs text-[var(--krakye-muted)]">
+                      <div className="relative z-10 pointer-events-none text-xs text-[var(--krakye-muted)]">
                         {cls.capacity ? `${cls.capacity} seats` : '—'}
                       </div>
 
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="relative z-10 pointer-events-none flex items-center gap-2 min-w-0">
                         {teacher ? (
                           <>
                             {teacher.photoUrl ? (
@@ -718,7 +727,7 @@ export default function ClassesPage() {
                           <button
                             type="button"
                             onClick={() => openEdit(cls)}
-                            className="flex items-center gap-1.5 text-xs text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer"
+                            className="pointer-events-auto flex items-center gap-1.5 text-xs text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer"
                           >
                             <User className="w-3.5 h-3.5" />
                             <span>Assign teacher</span>
@@ -726,12 +735,12 @@ export default function ClassesPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <div className="relative z-10 pointer-events-none flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         <button
                           type="button"
                           onClick={() => openEdit(cls)}
                           aria-label={`Edit ${cls.name}`}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                          className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -739,7 +748,7 @@ export default function ClassesPage() {
                           type="button"
                           onClick={() => setConfirmDeleteClass(cls)}
                           aria-label={`Delete ${cls.name}`}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -768,7 +777,7 @@ export default function ClassesPage() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -779,7 +788,7 @@ export default function ClassesPage() {
                 <label htmlFor="gradeLevel" className="block text-xs font-semibold mb-1.5">
                   Grade Level
                 </label>
-                <select
+                <StyledSelect
                   id="gradeLevel"
                   value={gradeLevelId}
                   onChange={(e) => handleGradeChange(e.target.value)}
@@ -791,7 +800,7 @@ export default function ClassesPage() {
                       {g.name}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
 
               <label className="flex items-center gap-2 text-xs text-[var(--krakye-muted)] cursor-pointer select-none">
@@ -854,7 +863,7 @@ export default function ClassesPage() {
                   <label htmlFor="teacher" className="block text-xs font-semibold mb-1.5">
                     Homeroom Teacher
                   </label>
-                  <select
+                  <StyledSelect
                     id="teacher"
                     value={homeroomTeacherId}
                     onChange={(e) => setHomeroomTeacherId(e.target.value)}
@@ -866,7 +875,7 @@ export default function ClassesPage() {
                         {t.firstName} {t.lastName}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
 
@@ -874,14 +883,14 @@ export default function ClassesPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Add Class'}
                 </button>
@@ -915,7 +924,7 @@ export default function ClassesPage() {
                 type="button"
                 onClick={() => setBulkModalOpen(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -960,14 +969,14 @@ export default function ClassesPage() {
                 <button
                   type="button"
                   onClick={() => setBulkModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={bulkSaving}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
                   {bulkSaving ? 'Generating...' : 'Generate Classes'}
                 </button>
@@ -997,7 +1006,7 @@ export default function ClassesPage() {
                 type="button"
                 onClick={() => setSubjectModalClass(null)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1017,7 +1026,7 @@ export default function ClassesPage() {
                   const currentTeacherId = currentAssign
                     ? typeof currentAssign.teacherUserId === 'string'
                       ? currentAssign.teacherUserId
-                      : currentAssign.teacherUserId._id
+                      : currentAssign.teacherUserId?._id ?? ''
                     : '';
 
                   return (
@@ -1029,7 +1038,7 @@ export default function ClassesPage() {
                         <p className="text-sm font-medium text-gray-800 truncate">{subj.name}</p>
                         <p className="text-[10px] font-semibold text-gray-400">{subj.code}</p>
                       </div>
-                      <select
+                      <StyledSelect
                         disabled={savingAssignmentSubjectId === subj._id}
                         value={currentTeacherId}
                         onChange={(e) =>
@@ -1047,7 +1056,7 @@ export default function ClassesPage() {
                             {t.firstName} {t.lastName}
                           </option>
                         ))}
-                      </select>
+                      </StyledSelect>
                     </div>
                   );
                 })}

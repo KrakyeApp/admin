@@ -1,5 +1,9 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   Briefcase,
   ChevronRight,
@@ -51,7 +55,6 @@ export default function HrPage() {
 
   // Edit HR record modal (or optional HR fields when adding)
   const [editMember, setEditMember] = useState<SchoolMember | null>(null);
-  const [employeeCode, setEmployeeCode] = useState('');
   const [department, setDepartment] = useState('');
   const [designation, setDesignation] = useState('');
   const [employmentType, setEmploymentType] = useState<EmploymentType>('permanent');
@@ -85,7 +88,6 @@ export default function HrPage() {
   }, [loadData]);
 
   function resetHrFields(rec?: StaffRecord) {
-    setEmployeeCode(rec?.employeeCode ?? '');
     setDepartment(rec?.department ?? '');
     setDesignation(rec?.designation ?? '');
     setEmploymentType(rec?.employmentType ?? 'permanent');
@@ -133,7 +135,6 @@ export default function HrPage() {
       });
 
       const hasHrDetails =
-        employeeCode.trim() ||
         department.trim() ||
         designation.trim() ||
         hireDate ||
@@ -141,7 +142,6 @@ export default function HrPage() {
 
       if (hasHrDetails || employmentType !== 'permanent' || employmentStatus !== 'active') {
         await upsertStaffRecord(token, member.userId, {
-          employeeCode: employeeCode.trim() || undefined,
           department: department.trim() || undefined,
           designation: designation.trim() || undefined,
           employmentType,
@@ -169,7 +169,6 @@ export default function HrPage() {
     setError(null);
     try {
       await upsertStaffRecord(token, editMember.userId, {
-        employeeCode: employeeCode.trim() || undefined,
         department: department.trim() || undefined,
         designation: designation.trim() || undefined,
         employmentType,
@@ -203,9 +202,7 @@ export default function HrPage() {
   return (
     <div className="space-y-6">
       {/* Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-semibold">
@@ -220,13 +217,15 @@ export default function HrPage() {
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[var(--krakye-purple)] text-xs font-bold cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold cursor-pointer self-start sm:self-auto transition shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add {activeTab === 'teaching' ? 'Teaching' : 'Non-Teaching'} Staff
           </button>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {error && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -258,7 +257,7 @@ export default function HrPage() {
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all cursor-pointer ${
                 activeTab === t.id
                   ? 'bg-purple-600 text-white shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
@@ -300,7 +299,7 @@ export default function HrPage() {
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-label="Grid view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -313,7 +312,7 @@ export default function HrPage() {
                 type="button"
                 onClick={() => setViewMode('list')}
                 aria-label="List view"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
                     : 'text-gray-500 hover:text-gray-700'
@@ -445,11 +444,9 @@ export default function HrPage() {
                       <p className="text-sm font-semibold text-[var(--krakye-text)] truncate">
                         {m.firstName} {m.lastName}
                       </p>
-                      {rec?.employeeCode && (
-                        <p className="text-[11px] text-[var(--krakye-muted)] truncate">
-                          {rec.employeeCode}
-                        </p>
-                      )}
+                      <p className="text-[11px] text-[var(--krakye-muted)] truncate">
+                        Staff ID: {m.userId}
+                      </p>
                     </div>
                   </div>
 
@@ -493,14 +490,14 @@ export default function HrPage() {
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-4 h-4 text-[var(--krakye-muted)]" />
               </button>
             </div>
 
             {/* Group toggle */}
-            <div className="flex gap-1 p-1 bg-gray-50 rounded-xl border border-gray-100 w-fit">
+            <div className="flex gap-1 p-1 bg-gray-50 rounded-full border border-gray-100 w-fit">
               {(
                 [
                   { id: 'teaching', label: 'Teaching Staff' },
@@ -511,7 +508,7 @@ export default function HrPage() {
                   key={g.id}
                   type="button"
                   onClick={() => setStaffGroup(g.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     staffGroup === g.id
                       ? 'bg-purple-600 text-white shadow-sm'
                       : 'text-gray-500 hover:text-gray-700'
@@ -562,15 +559,9 @@ export default function HrPage() {
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Employee Code</label>
-                <input
-                  value={employeeCode}
-                  onChange={(e) => setEmployeeCode(e.target.value)}
-                  placeholder="e.g. EMP-001"
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
+              <p className="self-center text-xs text-[var(--krakye-muted)]">
+                Staff ID is generated automatically when the staff account is created.
+              </p>
               <div>
                 <label className="block text-xs font-semibold mb-1">Department</label>
                 <input
@@ -591,7 +582,7 @@ export default function HrPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Employment Type</label>
-                <select
+                <StyledSelect
                   value={employmentType}
                   onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -599,11 +590,11 @@ export default function HrPage() {
                   <option value="permanent">Permanent</option>
                   <option value="contract">Contract</option>
                   <option value="part_time">Part-time</option>
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Status</label>
-                <select
+                <StyledSelect
                   value={employmentStatus}
                   onChange={(e) => setEmploymentStatus(e.target.value as EmploymentStatus)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -613,7 +604,7 @@ export default function HrPage() {
                   <option value="suspended">Suspended</option>
                   <option value="resigned">Resigned</option>
                   <option value="retired">Retired</option>
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Hire Date</label>
@@ -634,14 +625,14 @@ export default function HrPage() {
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] cursor-pointer"
+                className="px-4 py-2.5 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] cursor-pointer transition"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-50"
               >
                 {saving ? 'Adding…' : 'Add Staff Member'}
               </button>
@@ -669,7 +660,7 @@ export default function HrPage() {
               <button
                 type="button"
                 onClick={() => setEditMember(null)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-gray-100 cursor-pointer"
               >
                 <X className="w-4 h-4 text-[var(--krakye-muted)]" />
               </button>
@@ -677,12 +668,11 @@ export default function HrPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold mb-1">Employee Code</label>
+                <label className="block text-xs font-semibold mb-1">Staff ID</label>
                 <input
-                  value={employeeCode}
-                  onChange={(e) => setEmployeeCode(e.target.value)}
-                  placeholder="e.g. EMP-001"
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  value={editMember.userId}
+                  readOnly
+                  className="w-full rounded-xl border border-[var(--krakye-border)] bg-gray-50 px-3 py-2 text-sm text-[var(--krakye-muted)]"
                 />
               </div>
               <div>
@@ -705,7 +695,7 @@ export default function HrPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Employment Type</label>
-                <select
+                <StyledSelect
                   value={employmentType}
                   onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -713,11 +703,11 @@ export default function HrPage() {
                   <option value="permanent">Permanent</option>
                   <option value="contract">Contract</option>
                   <option value="part_time">Part-time</option>
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Status</label>
-                <select
+                <StyledSelect
                   value={employmentStatus}
                   onChange={(e) => setEmploymentStatus(e.target.value as EmploymentStatus)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -727,7 +717,7 @@ export default function HrPage() {
                   <option value="suspended">Suspended</option>
                   <option value="resigned">Resigned</option>
                   <option value="retired">Retired</option>
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Hire Date</label>
@@ -748,14 +738,14 @@ export default function HrPage() {
               <button
                 type="button"
                 onClick={() => setEditMember(null)}
-                className="px-4 py-2.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] cursor-pointer"
+                className="px-4 py-2.5 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] cursor-pointer transition"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold cursor-pointer transition disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save Record'}
               </button>

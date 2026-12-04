@@ -1,33 +1,46 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
+import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+
 import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
   CalendarCheck,
+  Check,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   GraduationCap,
+  LayoutGrid,
+  List,
+  Pencil,
   Plus,
   Save,
   Search,
   Settings,
-  Trash2,
   TrendingUp,
   UserCheck,
+  UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ClassAttendanceWorkspace } from '@/components/attendance/attendance-panels';
+import { ClassAssessmentsPanel } from '@/components/class-assessments/class-assessments-panel';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { KpiCard } from '@/components/kpi-card';
 import {
   ApiClientError,
   createEnrollment,
   deleteClassSection,
-  deleteSubjectAssignment,
   getAssessments,
   getClassOverview,
   getEnrollments,
@@ -41,6 +54,7 @@ import {
   updateClassSection,
   updateEnrollment,
   upsertSubjectAssignment,
+  unassignSubjectTeacher,
   type Assessment,
   type ClassOverviewResponse,
   type Enrollment,
@@ -54,8 +68,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 
-function getRefId(val: string | { _id: string }): string {
-  return typeof val === 'string' ? val : val._id;
+function getRefId(val: string | { _id: string } | null): string {
+  return val ? (typeof val === 'string' ? val : val._id) : '';
 }
 
 type ClassTab =
@@ -93,8 +107,10 @@ export default function ClassWorkspacePage() {
 
   // Students tab state
   const [studentSearch, setStudentSearch] = useState('');
+  const [studentViewMode, setStudentViewMode] = useState<'grid' | 'list'>('list');
   const [showEnrollForm, setShowEnrollForm] = useState(false);
   const [enrollStudentId, setEnrollStudentId] = useState('');
+  const [enrollSearch, setEnrollSearch] = useState('');
   const [enrolling, setEnrolling] = useState(false);
 
   // Subjects tab state
@@ -102,6 +118,9 @@ export default function ClassWorkspacePage() {
   const [assignSubjectId, setAssignSubjectId] = useState('');
   const [assignTeacherId, setAssignTeacherId] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const [editingAssignmentId, setEditingAssignmentId] = useState<string | null>(null);
+  const [editAssignmentTeacherId, setEditAssignmentTeacherId] = useState('');
+  const [savingAssignment, setSavingAssignment] = useState(false);
 
   // Settings tab state
   const [editName, setEditName] = useState('');
@@ -111,6 +130,9 @@ export default function ClassWorkspacePage() {
   const [editHomeroomId, setEditHomeroomId] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<{ enrollmentId: string; name: string } | null>(null);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [reenrollingId, setReenrollingId] = useState<string | null>(null);
   const [deletingClass, setDeletingClass] = useState(false);
 
   const loadWorkspace = useCallback(
@@ -203,10 +225,25 @@ export default function ClassWorkspacePage() {
   const studentById = useMemo(() => new Map(students.map((s) => [s._id, s])), [students]);
   const teacherById = useMemo(() => new Map(teachers.map((t) => [t.userId, t])), [teachers]);
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s._id, s])), [subjects]);
+  const availableSubjects = useMemo(() => {
+    const assignedSubjectIds = new Set(assignments.map((assignment) => getRefId(assignment.subjectId)));
+    return subjects.filter((subject) => !assignedSubjectIds.has(subject._id));
+  }, [assignments, subjects]);
+
+  // Withdrawn, transferred and graduated students keep their enrollment (and its history) but
+  // are no longer in the class: they are listed apart, and can be enrolled again.
+  const currentEnrollments = useMemo(
+    () => enrollments.filter((e) => e.status === 'enrolled' || e.status === 'pending'),
+    [enrollments],
+  );
+  const formerEnrollments = useMemo(
+    () => enrollments.filter((e) => e.status !== 'enrolled' && e.status !== 'pending'),
+    [enrollments],
+  );
 
   const enrolledStudentIds = useMemo(
-    () => new Set(enrollments.map((e) => e.studentId)),
-    [enrollments],
+    () => new Set(currentEnrollments.map((e) => e.studentId)),
+    [currentEnrollments],
   );
 
   const availableStudents = useMemo(
@@ -214,16 +251,28 @@ export default function ClassWorkspacePage() {
     [students, enrolledStudentIds],
   );
 
+  const formerStudentIds = useMemo(
+    () => new Set(formerEnrollments.map((e) => e.studentId)),
+    [formerEnrollments],
+  );
+
+  const enrollCandidates = useMemo(() => {
+    const q = enrollSearch.trim().toLowerCase();
+    return availableStudents
+      .filter((s) => !q || `${s.firstName} ${s.middleName ?? ''} ${s.lastName} ${s.studentNumber ?? ''}`.toLowerCase().includes(q))
+      .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+  }, [availableStudents, enrollSearch]);
+
   const filteredEnrollments = useMemo(() => {
     const q = studentSearch.trim().toLowerCase();
-    return enrollments.filter((enr) => {
+    return currentEnrollments.filter((enr) => {
       if (!q) return true;
       const st = studentById.get(enr.studentId);
       if (!st) return false;
       const full = `${st.firstName} ${st.lastName} ${st.studentNumber ?? ''}`.toLowerCase();
       return full.includes(q);
     });
-  }, [enrollments, studentById, studentSearch]);
+  }, [currentEnrollments, studentById, studentSearch]);
 
   const classTeacher = overview?.classSection.homeroomTeacherId
     ? teacherById.get(overview.classSection.homeroomTeacherId)
@@ -232,6 +281,7 @@ export default function ClassWorkspacePage() {
   const teacherAssignmentsGrouped = useMemo(() => {
     const map = new Map<string, SubjectAssignment[]>();
     for (const a of assignments) {
+      if (!a.teacherUserId) continue;
       const tId = getRefId(a.teacherUserId);
       const list = map.get(tId) ?? [];
       list.push(a);
@@ -260,6 +310,7 @@ export default function ClassWorkspacePage() {
         status: 'enrolled',
       });
       setEnrollStudentId('');
+      setEnrollSearch('');
       setShowEnrollForm(false);
       await loadWorkspace();
       setNotice('Student added to class.');
@@ -270,17 +321,38 @@ export default function ClassWorkspacePage() {
     }
   }
 
+  async function handleReenroll(enrollmentId: string) {
+    const token = getAccessToken();
+    if (!token) return;
+    setError(null);
+    setNotice(null);
+    setReenrollingId(enrollmentId);
+    try {
+      await updateEnrollment(token, enrollmentId, { status: 'enrolled' });
+      await loadWorkspace();
+      setNotice('Student enrolled in this class again.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to enroll the student again');
+    } finally {
+      setReenrollingId(null);
+    }
+  }
+
   async function handleRemoveEnrollment(enrollmentId: string) {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
     setNotice(null);
+    setWithdrawing(true);
     try {
       await updateEnrollment(token, enrollmentId, { status: 'withdrawn' });
       await loadWorkspace();
       setNotice('Student enrollment marked as withdrawn.');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to update enrollment');
+    } finally {
+      setWithdrawing(false);
+      setWithdrawTarget(null);
     }
   }
 
@@ -309,17 +381,48 @@ export default function ClassWorkspacePage() {
     }
   }
 
-  async function handleRemoveAssignment(assignmentId: string) {
+  async function handleUnassignSubjectTeacher(assignmentId: string) {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
     setNotice(null);
     try {
-      await deleteSubjectAssignment(token, assignmentId);
+      await unassignSubjectTeacher(token, assignmentId);
       await loadWorkspace();
-      setNotice('Subject assignment removed.');
+      setNotice('Teacher unassigned; the subject remains linked to this class.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
+      setError(err instanceof ApiClientError ? err.message : 'Failed to unassign teacher');
+    }
+  }
+
+  async function handleUpdateAssignmentTeacher(assignment: SubjectAssignment) {
+    const token = getAccessToken();
+    if (!token || !overview) return;
+    setSavingAssignment(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (editAssignmentTeacherId) {
+        await upsertSubjectAssignment(token, {
+          classSectionId: overview.classSection._id,
+          subjectId: getRefId(assignment.subjectId),
+          teacherUserId: editAssignmentTeacherId,
+        });
+      } else {
+        await unassignSubjectTeacher(token, assignment._id);
+      }
+      setEditingAssignmentId(null);
+      setEditAssignmentTeacherId('');
+      await loadWorkspace();
+      setNotice(
+        editAssignmentTeacherId
+          ? 'Subject teacher updated.'
+          : 'Teacher unassigned; the subject remains linked to this class.',
+      );
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Failed to update subject teacher');
+    } finally {
+      setSavingAssignment(false);
     }
   }
 
@@ -401,7 +504,7 @@ export default function ClassWorkspacePage() {
         <p className="text-sm text-red-600">{error ?? 'Class not found.'}</p>
         <Link
           href="/dashboard/academics-setup/classes"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Classes
         </Link>
@@ -480,7 +583,7 @@ export default function ClassWorkspacePage() {
         {terms.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-[var(--krakye-muted)]">Term context:</span>
-            <select
+            <StyledSelect
               value={selectedTermId}
               onChange={(e) => void handleTermSwitch(e.target.value)}
               className="rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--krakye-text)] focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
@@ -490,15 +593,13 @@ export default function ClassWorkspacePage() {
                   {t.name} {t.isCurrent ? '(Current)' : ''}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
         )}
       </div>
 
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] text-white p-6 sm:p-8 shadow-sm">
-        <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-        <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
+      <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 flex-wrap">
@@ -531,47 +632,10 @@ export default function ClassWorkspacePage() {
             </div>
           </div>
 
-          {/* Class Teacher Badge */}
-          <div className="bg-white/10 backdrop-blur-xs rounded-2xl p-4 border border-white/15 min-w-[220px]">
-            <p className="text-[11px] uppercase tracking-wider text-purple-200 font-semibold">
-              Class Teacher
-            </p>
-            {classTeacher ? (
-              <div className="mt-2 flex items-center gap-3">
-                {classTeacher.photoUrl ? (
-                  <img
-                    src={classTeacher.photoUrl}
-                    alt={`${classTeacher.firstName} ${classTeacher.lastName}`}
-                    className="w-9 h-9 rounded-full object-cover ring-2 ring-white/40"
-                  />
-                ) : (
-                  <span className="w-9 h-9 rounded-full bg-white/20 text-white text-xs font-bold flex items-center justify-center">
-                    {classTeacher.firstName[0]}
-                    {classTeacher.lastName[0]}
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-white truncate">
-                    {classTeacher.firstName} {classTeacher.lastName}
-                  </p>
-                  <p className="text-[11px] text-purple-200 truncate">{classTeacher.email}</p>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="text-xs text-purple-200">Not assigned</p>
-                <button
-                  type="button"
-                  onClick={() => setTab('teachers')}
-                  className="text-xs font-semibold text-white underline cursor-pointer"
-                >
-                  Assign
-                </button>
-              </div>
-            )}
-          </div>
         </div>
-      </div>
+
+  <BrandBannerIllustration />
+</div>
 
       {/* Alerts */}
       {error && (
@@ -587,41 +651,38 @@ export default function ClassWorkspacePage() {
       )}
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Students</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {stats.enrolledStudents}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {classSection.capacity ? `of ${classSection.capacity} seats` : 'Enrolled in class'}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Subjects</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {stats.subjectCount}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">Assigned to class</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Teachers</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {stats.teacherCount}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            Homeroom & subject staff
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 sm:p-5">
-          <p className="text-xs font-medium text-[var(--krakye-muted)]">Attendance</p>
-          <p className="text-2xl font-bold text-[var(--krakye-text)] mt-1">
-            {stats.attendanceRate !== null ? `${stats.attendanceRate}%` : '—'}
-          </p>
-          <p className="text-[11px] text-[var(--krakye-muted)] mt-1">
-            {selectedTerm ? selectedTerm.name : 'Academic year'}
-          </p>
-        </div>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <KpiCard
+          label="Students"
+          value={stats.enrolledStudents}
+          icon={<Users />}
+          description={classSection.capacity ? `of ${classSection.capacity} seats` : 'Enrolled in class'}
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Subjects"
+          value={stats.subjectCount}
+          icon={<BookOpen />}
+          accent="blue"
+          description="Assigned to class"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Teachers"
+          value={stats.teacherCount}
+          icon={<GraduationCap />}
+          accent="green"
+          description="Homeroom and subject staff"
+          className="min-w-0"
+        />
+        <KpiCard
+          label="Attendance"
+          value={stats.attendanceRate !== null ? `${stats.attendanceRate}%` : '—'}
+          icon={<CalendarCheck />}
+          accent="amber"
+          description={selectedTerm ? selectedTerm.name : 'Academic year'}
+          className="min-w-0"
+        />
       </div>
 
       {/* Navigation Tabs */}
@@ -629,7 +690,7 @@ export default function ClassWorkspacePage() {
         {(
           [
             { id: 'overview', label: 'Overview' },
-            { id: 'students', label: `Students (${enrollments.length})` },
+            { id: 'students', label: `Students (${currentEnrollments.length})` },
             { id: 'teachers', label: `Teachers (${stats.teacherCount})` },
             { id: 'subjects', label: `Subjects (${assignments.length})` },
             { id: 'attendance', label: 'Attendance' },
@@ -646,7 +707,7 @@ export default function ClassWorkspacePage() {
               setTab(item.id);
               setNotice(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
                 ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
                 : 'bg-white text-[var(--krakye-muted)] border border-[var(--krakye-border)] hover:text-[var(--krakye-text)]'
@@ -750,55 +811,169 @@ export default function ClassWorkspacePage() {
               />
             </div>
             <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--krakye-border)] bg-gray-100/90 p-1">
+                <button
+                  type="button"
+                  onClick={() => setStudentViewMode('grid')}
+                  aria-label="Grid view"
+                  aria-pressed={studentViewMode === 'grid'}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    studentViewMode === 'grid'
+                      ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Grid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStudentViewMode('list')}
+                  aria-label="List view"
+                  aria-pressed={studentViewMode === 'list'}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    studentViewMode === 'list'
+                      ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  List
+                </button>
+              </div>
               <Link
                 href={`/dashboard/admissions?yearId=${academicYear._id}`}
-                className="px-3 py-2 rounded-xl border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition"
+                className="px-3 py-2 rounded-full border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition"
               >
                 Open Admissions
               </Link>
               <button
                 type="button"
-                onClick={() => setShowEnrollForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+                onClick={() => {
+                  setEnrollStudentId('');
+                  setEnrollSearch('');
+                  setShowEnrollForm(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                {showEnrollForm ? 'Close' : 'Add Student'}
+                Add Student
               </button>
             </div>
           </div>
 
           {showEnrollForm && (
-            <form
-              onSubmit={handleEnrollStudent}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 flex items-end gap-3 flex-wrap"
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+              onKeyDown={(e) => { if (e.key === 'Escape' && !enrolling) setShowEnrollForm(false); }}
             >
-              <div className="flex-1 min-w-[240px]">
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Select Student
-                </label>
-                <select
-                  required
-                  value={enrollStudentId}
-                  onChange={(e) => setEnrollStudentId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose a student...</option>
-                  {availableStudents.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.firstName} {s.lastName}
-                      {s.studentNumber ? ` (${s.studentNumber})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="submit"
-                disabled={enrolling || !enrollStudentId}
-                className="px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              <form
+                onSubmit={handleEnrollStudent}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="enroll-student-title"
+                className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-3xl border border-purple-100 bg-[var(--krakye-surface)] p-6 shadow-xl"
               >
-                {enrolling ? 'Adding...' : 'Enroll in Class'}
-              </button>
-            </form>
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <UserPlus className="h-5 w-5 text-[var(--krakye-purple)]" />
+                    <div>
+                      <h2 id="enroll-student-title" className="text-base font-bold text-[var(--krakye-text)]">Add student to {classSection.name}</h2>
+                      <p className="text-xs text-[var(--krakye-muted)]">{academicYear.name}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowEnrollForm(false)}
+                    disabled={enrolling}
+                    aria-label="Close"
+                    className="rounded-full p-1.5 text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="relative mb-3">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <input
+                    autoFocus
+                    type="search"
+                    value={enrollSearch}
+                    onChange={(e) => setEnrollSearch(e.target.value)}
+                    placeholder="Search by name or student ID"
+                    aria-label="Search students"
+                    className="w-full rounded-xl border border-[var(--krakye-border)] bg-white py-2.5 pl-9 pr-3 text-sm focus:border-[var(--krakye-purple)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-gray-200/70 bg-white" role="listbox" aria-label="Students">
+                  {enrollCandidates.length === 0 ? (
+                    <p className="px-4 py-10 text-center text-xs text-[var(--krakye-muted)]">
+                      {availableStudents.length === 0 ? 'Every student is already in this class.' : 'No students match your search.'}
+                    </p>
+                  ) : (
+                    enrollCandidates.map((s, index) => {
+                      const selected = enrollStudentId === s._id;
+                      return (
+                        <button
+                          key={s._id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => setEnrollStudentId(selected ? '' : s._id)}
+                          className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition cursor-pointer ${index > 0 ? 'border-t border-gray-100' : ''} ${
+                            selected ? 'bg-[var(--krakye-tint)]' : 'hover:bg-gray-50'
+                          }`}
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
+                            {s.photoUrl ? (
+                              <Image src={s.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                            ) : `${s.firstName[0] ?? ''}${s.lastName[0] ?? ''}`.toUpperCase()}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-gray-800">{s.firstName} {s.lastName}</span>
+                            <span className="block truncate text-[11px] font-mono text-gray-500">{s.studentNumber || 'No student ID'}</span>
+                          </span>
+                          {formerStudentIds.has(s._id) ? (
+                            <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">Was in this class</span>
+                          ) : null}
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                              selected ? 'border-[var(--krakye-purple)] bg-[var(--krakye-purple)] text-white' : 'border-gray-300'
+                            }`}
+                          >
+                            {selected ? <Check className="h-3 w-3" /> : null}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-[var(--krakye-muted)]">
+                    {enrollCandidates.length} of {availableStudents.length} students
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowEnrollForm(false)}
+                      disabled={enrolling}
+                      className="rounded-full px-4 py-2 text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={enrolling || !enrollStudentId}
+                      className="rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      {enrolling ? 'Adding...' : 'Enroll in class'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
           )}
 
           {filteredEnrollments.length === 0 ? (
@@ -806,46 +981,157 @@ export default function ClassWorkspacePage() {
               No students match your filter in {classSection.name}.
             </div>
           ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {filteredEnrollments.map((enr) => {
-                const st = studentById.get(enr.studentId);
-                return (
-                  <div
-                    key={enr._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
-                  >
-                    <Link
-                      href={`/dashboard/people/students/${enr.studentId}`}
-                      className="flex items-center gap-3 min-w-0 flex-1 group"
+            studentViewMode === 'grid' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
+                {filteredEnrollments.map((enr) => {
+                  const st = studentById.get(enr.studentId);
+                  const studentName = st ? `${st.firstName} ${st.lastName}` : enr.studentId;
+                  const initials = st
+                    ? `${st.firstName[0] ?? ''}${st.lastName[0] ?? ''}`.toUpperCase()
+                    : '?';
+                  return (
+                    <div
+                      key={enr._id}
+                      className="rounded-2xl border border-purple-100/80 bg-[#F7F5FC] p-3.5 transition-all hover:border-[var(--krakye-purple)]/50 hover:shadow-md"
                     >
-                      <span className="w-9 h-9 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold flex items-center justify-center shrink-0">
-                        {st ? `${st.firstName[0]}${st.lastName[0]}` : '?'}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[var(--krakye-text)] group-hover:text-[var(--krakye-purple)] truncate">
-                          {st ? `${st.firstName} ${st.lastName}` : enr.studentId}
-                        </p>
-                        <p className="text-xs text-[var(--krakye-muted)] truncate">
-                          {st?.studentNumber ? `ID: ${st.studentNumber} · ` : ''}
-                          Status: {enr.status}
-                        </p>
-                      </div>
-                    </Link>
-
-                    {enr.status === 'enrolled' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveEnrollment(enr._id)}
-                        className="px-3 py-1.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
+                      <Link
+                        href={`/dashboard/people/students/${enr.studentId}`}
+                        className="group flex min-w-0 items-center justify-between gap-2.5"
                       >
-                        Withdraw
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--krakye-purple)]/30 bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
+                            {st?.photoUrl ? (
+                              <Image src={st.photoUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-cover" />
+                            ) : initials}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-gray-900 group-hover:text-[var(--krakye-purple)]">
+                              {studentName}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[11px] text-gray-500">
+                              {st?.studentNumber || 'Student ID unavailable'}
+                            </span>
+                          </span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-gray-400 transition group-hover:translate-x-0.5 group-hover:text-[var(--krakye-purple)]" />
+                      </Link>
+                      {enr.status === 'enrolled' ? (
+                        <button
+                          type="button"
+                          onClick={() => setWithdrawTarget({ enrollmentId: enr._id, name: st ? `${st.firstName} ${st.lastName}` : 'this student' })}
+                          className="mt-3 w-full rounded-full border border-[var(--krakye-border)] bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:border-red-200 hover:bg-red-50 cursor-pointer"
+                        >
+                          Withdraw from class
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                <div className="hidden grid-cols-[2.5rem_1.5fr_1fr_8rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
+                  <span>#</span>
+                  <span>Student</span>
+                  <span>Student ID</span>
+                  <span className="text-right">Actions</span>
+                </div>
+                {filteredEnrollments.map((enr, index) => {
+                  const st = studentById.get(enr.studentId);
+                  const studentName = st ? `${st.firstName} ${st.lastName}` : enr.studentId;
+                  const initials = st
+                    ? `${st.firstName[0] ?? ''}${st.lastName[0] ?? ''}`.toUpperCase()
+                    : '?';
+                  return (
+                    <div
+                      key={enr._id}
+                      className="group grid grid-cols-1 items-center gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.5fr_1fr_8rem]"
+                    >
+                      <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
+                        {index + 1}
+                      </span>
+                      <Link
+                        href={`/dashboard/people/students/${enr.studentId}`}
+                        className="group flex min-w-0 items-center gap-2.5"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
+                          {st?.photoUrl ? (
+                            <Image src={st.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                          ) : initials}
+                        </span>
+                        <span className="truncate text-sm font-medium text-gray-800 transition group-hover:text-[var(--krakye-purple)]">
+                          {studentName}
+                        </span>
+                      </Link>
+                      <span className="text-xs font-mono text-[var(--krakye-muted)]">
+                        {st?.studentNumber || '—'}
+                      </span>
+                      <span className="flex justify-end">
+                        {enr.status === 'enrolled' ? (
+                          <button
+                            type="button"
+                            onClick={() => setWithdrawTarget({ enrollmentId: enr._id, name: studentName })}
+                            className="rounded-full border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 transition hover:border-red-200 hover:bg-red-50 cursor-pointer"
+                          >
+                            Withdraw
+                          </button>
+                        ) : null}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )
           )}
+
+          {formerEnrollments.length > 0 ? (
+            <div className="space-y-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--krakye-text)]">Former students ({formerEnrollments.length})</h3>
+                <p className="text-xs text-[var(--krakye-muted)]">
+                  No longer in this class. Their attendance and grades are kept.
+                </p>
+              </div>
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                {formerEnrollments.map((enr, index) => {
+                  const st = studentById.get(enr.studentId);
+                  const studentName = st ? `${st.firstName} ${st.lastName}` : enr.studentId;
+                  const canReenroll = enr.status === 'withdrawn' || enr.status === 'transferred';
+                  return (
+                    <div
+                      key={enr._id}
+                      className={`grid grid-cols-1 items-center gap-3 px-4 py-3 sm:grid-cols-[1.5fr_1fr_7rem_8rem] ${index > 0 ? 'border-t border-gray-100' : ''}`}
+                    >
+                      <Link
+                        href={`/dashboard/people/students/${enr.studentId}`}
+                        className="truncate text-sm font-medium text-gray-600 transition hover:text-[var(--krakye-purple)]"
+                      >
+                        {studentName}
+                      </Link>
+                      <span className="text-xs font-mono text-[var(--krakye-muted)]">{st?.studentNumber || '—'}</span>
+                      <span>
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold capitalize text-rose-700">
+                          {enr.status}
+                        </span>
+                      </span>
+                      <span className="flex justify-end">
+                        {canReenroll ? (
+                          <button
+                            type="button"
+                            disabled={reenrollingId !== null}
+                            onClick={() => void handleReenroll(enr._id)}
+                            className="rounded-full border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-[var(--krakye-purple)] transition hover:border-[var(--krakye-purple)]/40 hover:bg-[var(--krakye-tint)] disabled:opacity-60 cursor-pointer"
+                          >
+                            {reenrollingId === enr._id ? 'Enrolling...' : 'Re-enroll'}
+                          </button>
+                        ) : null}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -854,15 +1140,26 @@ export default function ClassWorkspacePage() {
         <div className="space-y-5">
           {/* Class Teacher Assignment */}
           <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-bold text-[var(--krakye-text)]">
-                Class Teacher (Homeroom)
-              </h3>
-              <p className="text-xs text-[var(--krakye-muted)]">
-                Primary homeroom teacher responsible for {classSection.name}.
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--krakye-purple)]/30 bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
+                {classTeacher?.photoUrl ? (
+                  <Image src={classTeacher.photoUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-cover" />
+                ) : classTeacher ? (
+                  `${classTeacher.firstName[0] ?? ''}${classTeacher.lastName[0] ?? ''}`.toUpperCase()
+                ) : (
+                  <UserCheck className="h-5 w-5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[var(--krakye-text)]">
+                  {classTeacher ? `${classTeacher.firstName} ${classTeacher.lastName}` : 'Class Teacher (Homeroom)'}
+                </h3>
+                <p className="truncate text-xs text-[var(--krakye-muted)]">
+                  {classTeacher?.email || `Primary homeroom teacher for ${classSection.name}`}
+                </p>
+              </div>
             </div>
-            <select
+            <StyledSelect
               value={classSection.homeroomTeacherId ?? ''}
               onChange={(e) => void handleChangeHomeroom(e.target.value)}
               className="rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-xs font-semibold bg-white min-w-[220px]"
@@ -873,56 +1170,69 @@ export default function ClassWorkspacePage() {
                   {t.firstName} {t.lastName}
                 </option>
               ))}
-            </select>
+            </StyledSelect>
           </div>
 
           {/* Subject Teachers */}
           <div className="space-y-3">
-            <h3 className="text-sm font-bold text-[var(--krakye-text)]">Subject Teachers</h3>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--krakye-text)]">Subject Teachers</h3>
+                <p className="text-xs text-[var(--krakye-muted)]">
+                  Teachers assigned to subjects in this class.
+                </p>
+              </div>
+            </div>
             {teacherAssignmentsGrouped.size === 0 ? (
               <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-8 text-center text-xs text-[var(--krakye-muted)]">
                 No subject teachers assigned yet. Assign subjects & teachers in the Subjects tab.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {Array.from(teacherAssignmentsGrouped.entries()).map(([tId, list]) => {
+              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+                <div className="hidden grid-cols-[2.5rem_1.5fr_2fr] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
+                  <span>#</span>
+                  <span>Teacher</span>
+                  <span>Subjects</span>
+                </div>
+                {Array.from(teacherAssignmentsGrouped.entries()).map(([tId, list], index) => {
                   const t = teacherById.get(tId);
                   return (
                     <div
                       key={tId}
-                      className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 space-y-3"
+                      className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.5fr_2fr]"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="w-9 h-9 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold flex items-center justify-center shrink-0">
-                          {t ? `${t.firstName[0]}${t.lastName[0]}` : '?'}
+                      <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
+                        {index + 1}
+                      </span>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
+                          {t?.photoUrl ? (
+                            <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                          ) : t ? (
+                            `${t.firstName[0] ?? ''}${t.lastName[0] ?? ''}`.toUpperCase()
+                          ) : '?'}
                         </span>
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[var(--krakye-text)] truncate">
+                          <p className="truncate text-sm font-medium text-gray-800">
                             {t ? `${t.firstName} ${t.lastName}` : tId}
                           </p>
-                          <p className="text-xs text-[var(--krakye-muted)] truncate">
-                            {list.length} subject{list.length === 1 ? '' : 's'} in{' '}
-                            {classSection.name}
-                          </p>
+                          {t?.email ? <p className="truncate text-[11px] text-[var(--krakye-muted)]">{t.email}</p> : null}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {list.map((a) => {
                           const subId = getRefId(a.subjectId);
-                          const sub =
-                            typeof a.subjectId === 'object'
-                              ? a.subjectId
-                              : subjectById.get(subId);
+                          const sub = typeof a.subjectId === 'object' ? a.subjectId : subjectById.get(subId);
                           return (
                             <span
                               key={a._id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--krakye-bg)] text-xs font-medium text-[var(--krakye-text)]"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-bg)] px-2.5 py-1 text-xs font-medium text-[var(--krakye-text)]"
                             >
                               {sub?.name ?? subId}
                               <button
                                 type="button"
-                                onClick={() => void handleRemoveAssignment(a._id)}
-                                aria-label={`Remove ${sub?.name ?? 'subject'}`}
+                                onClick={() => void handleUnassignSubjectTeacher(a._id)}
+                                aria-label={`Unassign teacher from ${sub?.name ?? 'subject'}`}
                                 className="text-[var(--krakye-muted)] hover:text-red-600 cursor-pointer"
                               >
                                 ×
@@ -953,7 +1263,7 @@ export default function ClassWorkspacePage() {
             <button
               type="button"
               onClick={() => setShowAssignForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {showAssignForm ? 'Close' : 'Assign Subject'}
@@ -969,25 +1279,31 @@ export default function ClassWorkspacePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Subject
                 </label>
-                <select
+                <StyledSelect
                   required
                   value={assignSubjectId}
                   onChange={(e) => setAssignSubjectId(e.target.value)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
                 >
-                  <option value="">Choose subject...</option>
-                  {subjects.map((s) => (
+                  <option value="">
+                    {!subjects.length
+                      ? 'No subjects available'
+                      : availableSubjects.length
+                        ? 'Choose subject...'
+                        : 'All subjects are already assigned'}
+                  </option>
+                  {availableSubjects.map((s) => (
                     <option key={s._id} value={s._id}>
                       {s.name} ({s.code})
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Teacher
                 </label>
-                <select
+                <StyledSelect
                   required
                   value={assignTeacherId}
                   onChange={(e) => setAssignTeacherId(e.target.value)}
@@ -999,12 +1315,12 @@ export default function ClassWorkspacePage() {
                       {t.firstName} {t.lastName}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <button
                 type="submit"
                 disabled={assigning || !assignSubjectId || !assignTeacherId}
-                className="px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {assigning ? 'Saving...' : 'Save Assignment'}
               </button>
@@ -1016,10 +1332,18 @@ export default function ClassWorkspacePage() {
               No subjects assigned to {classSection.name} yet.
             </div>
           ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {assignments.map((a) => {
+            <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
+              <div className="hidden grid-cols-[2.5rem_1.5fr_0.8fr_1.5fr_12rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
+                <span>#</span>
+                <span>Subject</span>
+                <span>Code</span>
+                <span>Teacher</span>
+                <span className="text-right">Actions</span>
+              </div>
+              {assignments.map((a, index) => {
                 const subId = getRefId(a.subjectId);
                 const tId = getRefId(a.teacherUserId);
+                const isEditing = editingAssignmentId === a._id;
                 const sub =
                   typeof a.subjectId === 'object' ? a.subjectId : subjectById.get(subId);
                 const t =
@@ -1029,24 +1353,121 @@ export default function ClassWorkspacePage() {
                 return (
                   <div
                     key={a._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
+                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.5fr_0.8fr_1.5fr_12rem] sm:items-center"
                   >
+                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
+                      {index + 1}
+                    </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-[var(--krakye-text)] truncate">
-                        {sub ? `${sub.name} (${sub.code})` : subId}
-                      </p>
-                      <p className="text-xs text-[var(--krakye-muted)] truncate">
-                        Teacher: {t ? `${t.firstName} ${t.lastName}` : tId}
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Subject
+                      </span>
+                      <p className="truncate text-sm font-medium text-gray-800">
+                        {sub?.name ?? subId}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoveAssignment(a._id)}
-                      aria-label="Remove assignment"
-                      className="p-2 rounded-xl text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div>
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Code
+                      </span>
+                      <p className="truncate text-sm text-gray-600">{sub?.code ?? '—'}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
+                        Teacher
+                      </span>
+                      {isEditing ? (
+                        <>
+                          <label htmlFor={`assignment-teacher-${a._id}`} className="sr-only">
+                            Teacher for {sub?.name ?? 'subject'}
+                          </label>
+                          <StyledSelect
+                            id={`assignment-teacher-${a._id}`}
+                            value={editAssignmentTeacherId}
+                            onChange={(e) => setEditAssignmentTeacherId(e.target.value)}
+                            disabled={savingAssignment}
+                            className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-xs"
+                          >
+                            <option value="">Unassigned</option>
+                            {teachers.map((teacher) => (
+                              <option key={teacher.userId} value={teacher.userId}>
+                                {teacher.firstName} {teacher.lastName}
+                              </option>
+                            ))}
+                          </StyledSelect>
+                        </>
+                      ) : (
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
+                            {t?.photoUrl ? (
+                              <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                            ) : t ? (
+                              `${t.firstName[0] ?? ''}${t.lastName[0] ?? ''}`.toUpperCase()
+                            ) : '?'}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-gray-800">
+                              {t ? `${t.firstName} ${t.lastName}` : 'Unassigned'}
+                            </p>
+                            {t?.email && (
+                              <p className="truncate text-[11px] text-[var(--krakye-muted)]">
+                                {t.email}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={savingAssignment || editAssignmentTeacherId === tId}
+                            onClick={() => void handleUpdateAssignmentTeacher(a)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--krakye-purple)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingAssignment}
+                            onClick={() => {
+                              setEditingAssignmentId(null);
+                              setEditAssignmentTeacherId('');
+                            }}
+                            className="rounded-full border border-[var(--krakye-border)] px-3 py-2 text-xs font-semibold text-[var(--krakye-muted)] disabled:opacity-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAssignmentId(a._id);
+                              setEditAssignmentTeacherId(tId);
+                            }}
+                            aria-label={`Change teacher for ${sub?.name ?? 'subject'}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--krakye-border)] px-3 py-2 text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Change Teacher
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleUnassignSubjectTeacher(a._id)}
+                            aria-label={`Unassign teacher from ${sub?.name ?? 'subject'}`}
+                            title="Unassign teacher"
+                            className="p-2 rounded-full text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          >
+                            <UserMinus className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1057,83 +1478,27 @@ export default function ClassWorkspacePage() {
 
       {/* TAB: ATTENDANCE */}
       {tab === 'attendance' && (
-        <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-[var(--krakye-text)]">
-              Class Attendance · {selectedTerm?.name ?? academicYear.name}
-            </h2>
-            <p className="text-xs text-[var(--krakye-muted)]">
-              {stats.attendanceRate !== null
-                ? `Average present/late rate for this term is ${stats.attendanceRate}%.`
-                : 'No attendance records logged for this term yet.'}
-            </p>
-          </div>
-          <Link
-            href={`/dashboard/attendance?yearId=${academicYear._id}&classId=${classSection._id}`}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold shrink-0"
-          >
-            <CalendarCheck className="w-4 h-4" />
-            Open Daily Roll Call
-          </Link>
-        </div>
+        <ClassAttendanceWorkspace
+          className={classSection.name}
+          gradeLevelId={classSection.gradeLevelId}
+          academicYearId={academicYear._id}
+          termId={selectedTerm?._id}
+        />
       )}
 
       {/* TAB: ASSESSMENTS */}
       {tab === 'assessments' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="text-base font-bold text-[var(--krakye-text)]">
-                Assessments · {selectedTerm?.name ?? academicYear.name}
-              </h2>
-              <p className="text-xs text-[var(--krakye-muted)]">
-                View assessments for {classSection.name} or open Exams to record scores.
-              </p>
-            </div>
-            <Link
-              href={`/dashboard/exams?yearId=${academicYear._id}${selectedTerm ? `&termId=${selectedTerm._id}` : ''}&classId=${classSection._id}&tab=assessments`}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold"
-            >
-              <ClipboardCheck className="w-4 h-4" />
-              Manage in Exams
-            </Link>
-          </div>
-
-          {assessments.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">
-              No assessments scheduled for {classSection.name} in{' '}
-              {selectedTerm?.name ?? 'this term'}.
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-white border border-[var(--krakye-border)] divide-y divide-[var(--krakye-border)]">
-              {assessments.map((a) => {
-                const sub = subjectById.get(a.subjectId);
-                return (
-                  <div
-                    key={a._id}
-                    className="p-4 flex items-center justify-between gap-4 hover:bg-[var(--krakye-bg)]/40 transition"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[var(--krakye-text)] truncate">
-                        {a.name}
-                      </p>
-                      <p className="text-xs text-[var(--krakye-muted)] truncate">
-                        {sub?.name ?? a.subjectId} · Max Score: {a.maxScore}
-                        {a.weight !== undefined ? ` · Weight: ${a.weight}%` : ''}
-                      </p>
-                    </div>
-                    <Link
-                      href={`/dashboard/exams?yearId=${academicYear._id}${selectedTerm ? `&termId=${selectedTerm._id}` : ''}&classId=${classSection._id}&tab=results`}
-                      className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline shrink-0"
-                    >
-                      View Scores
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ClassAssessmentsPanel
+          key={selectedTerm?._id ?? 'no-term'}
+          classSectionId={classSection._id}
+          className={classSection.name}
+          academicYearId={academicYear._id}
+          termId={selectedTerm?._id}
+          termName={selectedTerm?.name}
+          assignments={assignments}
+          subjectNames={subjectById}
+          onAssessmentsChanged={() => void loadWorkspace(selectedTermId || undefined)}
+        />
       )}
 
       {/* TAB: PERFORMANCE */}
@@ -1228,7 +1593,10 @@ export default function ClassWorkspacePage() {
               {timetableSlots.map((slot) => {
                 const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
                 const sub = subjectById.get(slot.subjectId);
-                const t = teacherById.get(slot.teacherUserId);
+                const teacherId = typeof slot.teacherUserId === 'string'
+                  ? slot.teacherUserId
+                  : slot.teacherUserId._id;
+                const t = teacherById.get(teacherId);
                 return (
                   <div
                     key={slot._id}
@@ -1289,7 +1657,7 @@ export default function ClassWorkspacePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Grade Level
                 </label>
-                <select
+                <StyledSelect
                   value={editGradeId}
                   onChange={(e) => setEditGradeId(e.target.value)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -1299,7 +1667,7 @@ export default function ClassWorkspacePage() {
                       {g.name}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
@@ -1318,7 +1686,7 @@ export default function ClassWorkspacePage() {
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
                   Class Teacher (Homeroom)
                 </label>
-                <select
+                <StyledSelect
                   value={editHomeroomId}
                   onChange={(e) => setEditHomeroomId(e.target.value)}
                   className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
@@ -1329,7 +1697,7 @@ export default function ClassWorkspacePage() {
                       {t.firstName} {t.lastName}
                     </option>
                   ))}
-                </select>
+                </StyledSelect>
               </div>
             </div>
 
@@ -1337,7 +1705,7 @@ export default function ClassWorkspacePage() {
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 {savingSettings ? 'Saving...' : 'Save Settings'}
@@ -1353,7 +1721,7 @@ export default function ClassWorkspacePage() {
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="w-full px-4 py-2.5 rounded-xl bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition cursor-pointer"
             >
               Delete Class
             </button>
@@ -1361,6 +1729,16 @@ export default function ClassWorkspacePage() {
         </div>
       )}
 
+      <ConfirmModal
+        open={withdrawTarget !== null}
+        title="Withdraw student"
+        description={`Withdraw ${withdrawTarget?.name ?? 'this student'} from ${classSection.name}? They will be marked as withdrawn and leave this class's roster.`}
+        confirmLabel="Withdraw"
+        busyLabel="Withdrawing..."
+        busy={withdrawing}
+        onCancel={() => { if (!withdrawing) setWithdrawTarget(null); }}
+        onConfirm={() => { if (withdrawTarget) void handleRemoveEnrollment(withdrawTarget.enrollmentId); }}
+      />
       <ConfirmModal
         open={confirmDeleteOpen}
         title="Delete Class"

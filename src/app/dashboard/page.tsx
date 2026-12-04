@@ -7,7 +7,6 @@ import {
   Cake,
   CalendarDays,
   GraduationCap,
-  MoreVertical,
   Search,
   UserPlus,
   Users,
@@ -15,6 +14,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { KpiCard } from '@/components/kpi-card';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getAcademicEvents,
@@ -187,10 +187,7 @@ export default function DashboardPage() {
         {/* Left 8 Columns */}
         <div className="lg:col-span-8 flex flex-col gap-6">
           {/* Banner */}
-          <section className="h-[210px] sm:h-[225px] rounded-3xl px-8 sm:px-10 py-8 text-white bg-gradient-to-r from-[#7B2FF7] via-[#6E2CF2] to-[#6E2CF2] relative overflow-hidden shadow-sm flex items-center">
-            <div className="absolute -top-14 -left-14 w-48 h-48 rounded-full border-[18px] border-white/10 pointer-events-none" />
-            <div className="absolute -bottom-16 left-1/4 w-40 h-40 rounded-full border-[16px] border-white/10 pointer-events-none" />
-
+          <section className="h-[210px] sm:h-[225px] rounded-3xl px-8 sm:px-10 py-8 text-white bg-[var(--krakye-purple-deep)] relative krakye-brand-banner krakye-home-banner overflow-hidden shadow-sm flex items-center">
             <div className="relative z-10 max-w-md space-y-2.5">
               <h1 className="text-2xl sm:text-3xl font-bold leading-snug">
                 Welcome back, {bootstrap.user.firstName}
@@ -220,91 +217,46 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* 3 Clean Horizontal KPI Cards */}
+          {/* Teacher-dashboard KPI pattern */}
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
-            <Link
+            <KpiCard
+              label="Students"
+              value={displayedStudentCount}
+              icon={<GraduationCap />}
               href="/dashboard/people/students"
-              className="bg-[var(--krakye-surface)] rounded-2xl p-5 border border-[var(--krakye-border)]/70 hover:border-[var(--krakye-purple)]/40 shadow-sm flex flex-col justify-between transition"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center shrink-0">
-                  <GraduationCap className="w-5 h-5" strokeWidth={1.8} />
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold text-[var(--krakye-text)] tabular-nums">
-                    {displayedStudentCount}
-                  </span>
-                  <span className="text-[11px] text-[var(--krakye-muted)]">
-                    {activeEnrolledCount > 0 ? 'Enrolled' : 'Total'}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4">
-                <p className="text-sm font-bold text-[var(--krakye-text)]">Students</p>
-                <p className="text-xs text-[var(--krakye-muted)] mt-1 leading-relaxed">
-                  {classes.length} active class{classes.length === 1 ? '' : 'es'} in directory.
-                </p>
-              </div>
-            </Link>
-
-            <Link
+              description={`${activeEnrolledCount > 0 ? 'Enrolled' : 'Total'} · ${classes.length} active class${classes.length === 1 ? '' : 'es'}`}
+              className="min-w-0"
+            />
+            <KpiCard
+              label="Teachers"
+              value={activeTeachersCount}
+              icon={<Users />}
+              accent="amber"
               href="/dashboard/people/teachers"
-              className="bg-[var(--krakye-surface)] rounded-2xl p-5 border border-[var(--krakye-border)]/70 hover:border-[var(--krakye-purple)]/40 shadow-sm flex flex-col justify-between transition"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-[var(--krakye-amber)] flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5" strokeWidth={1.8} />
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold text-[var(--krakye-text)] tabular-nums">
-                    {activeTeachersCount}
-                  </span>
-                  <span className="text-[11px] text-[var(--krakye-muted)]">Active</span>
-                </div>
-              </div>
-              <div className="mt-4">
-                <p className="text-sm font-bold text-[var(--krakye-text)]">Teachers</p>
-                <p className="text-xs text-[var(--krakye-muted)] mt-1 leading-relaxed">
-                  Faculty members assigned to classes.
-                </p>
-              </div>
-            </Link>
-
-            <Link
+              description="Active faculty members"
+              className="min-w-0"
+            />
+            <KpiCard
+              label="Fee collection"
+              value={`${currency} ${feeCollected.toLocaleString()}`}
+              icon={<Banknote />}
+              accent="blue"
               href="/dashboard/fees"
-              className="bg-[var(--krakye-surface)] rounded-2xl p-5 border border-[var(--krakye-border)]/70 hover:border-[var(--krakye-purple)]/40 shadow-sm flex flex-col justify-between transition"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center shrink-0">
-                  <Banknote className="w-5 h-5" strokeWidth={1.8} />
-                </div>
-                <div className="flex items-baseline gap-1.5 min-w-0">
-                  <span className="text-xl font-bold text-[var(--krakye-text)] truncate tabular-nums">
-                    {currency} {feeCollected.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4">
-                <p className="text-sm font-bold text-[var(--krakye-text)]">Fee Collection</p>
-                <p className="text-xs text-[var(--krakye-muted)] mt-1 leading-relaxed">
-                  Payments recorded against invoices.
-                </p>
-              </div>
-            </Link>
+              description="Payments recorded against invoices"
+              valueClassName="text-xl"
+              className="min-w-0"
+            />
           </section>
         </div>
 
         {/* Right 4 Columns: Tall Attendance Donut Card */}
-        <section className="lg:col-span-4 bg-[var(--krakye-surface)] rounded-3xl p-6 sm:p-7 border border-[var(--krakye-border)]/70 shadow-sm flex flex-col justify-between">
+        <Link
+          href="/dashboard/attendance"
+          aria-label="View today's attendance details"
+          className="lg:col-span-4 bg-[var(--krakye-surface)] rounded-3xl p-6 sm:p-7 border border-[var(--krakye-border)]/70 shadow-sm flex flex-col justify-between hover:border-[var(--krakye-purple)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--krakye-purple)]/50 transition-colors"
+        >
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-[var(--krakye-text)]">Today&apos;s Attendance</h2>
-            <Link
-              href="/dashboard/attendance"
-              aria-label="Open attendance"
-              className="p-1.5 rounded-lg text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)] transition"
-            >
-              <MoreVertical className="w-4 h-4" />
-            </Link>
           </div>
 
           <div className="relative flex items-center justify-center my-6">
@@ -382,7 +334,7 @@ export default function DashboardPage() {
               <span className="font-bold text-[var(--krakye-text)]">{excusedPct}%</span>
             </div>
           </div>
-        </section>
+        </Link>
       </div>
 
       {/* Bottom Grid: Recent Enrollments (8 cols) | Birthdays & Key Dates (4 cols) */}

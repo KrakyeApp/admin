@@ -18,13 +18,14 @@ import {
   Layers,
   LifeBuoy,
   LogOut,
-  MessageSquare,
+  Megaphone,
   Search,
   ShoppingBag,
   Sparkles,
   UserCheck,
   UserCog,
   Users,
+  Wallet,
   CalendarOff,
   Settings,
   CheckCheck,
@@ -33,6 +34,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { SubscriptionBanner } from '@/components/subscription-banner';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getNotifications,
@@ -84,9 +86,9 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Admissions', href: '/dashboard/admissions', icon: UserCheck, moduleKey: 'admissions' },
   { label: 'Attendance', href: '/dashboard/attendance', icon: CheckSquare, moduleKey: 'attendance' },
   { label: 'Fees', href: '/dashboard/fees', icon: CreditCard, moduleKey: 'fees' },
-  { label: 'Exams', href: '/dashboard/exams', icon: BookOpen, moduleKey: 'academics' },
+  { label: 'Assessment', href: '/dashboard/assessment', icon: BookOpen, moduleKey: 'academics' },
   { label: 'Timetable', href: '/dashboard/timetable', icon: Clock, moduleKey: 'timetable' },
-  { label: 'Messages', href: '/dashboard/messaging', icon: MessageSquare, moduleKey: 'messaging' },
+  { label: 'News', href: '/dashboard/news', icon: Megaphone, moduleKey: 'messaging' },
   { label: 'Library', href: '/dashboard/library', icon: BookMarked, moduleKey: 'library' },
   { label: 'Clubs', href: '/dashboard/clubs', icon: Sparkles, moduleKey: 'clubs' },
   { label: 'Hostels', href: '/dashboard/hostels', icon: Building2, moduleKey: 'hostels' },
@@ -96,6 +98,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'School Shop', href: '/dashboard/shop', icon: ShoppingBag, moduleKey: 'shop' },
   { label: 'Support', href: '/dashboard/support', icon: LifeBuoy, moduleKey: 'support' },
   { label: 'Modules', href: '/dashboard/modules', icon: Layers },
+  { label: 'Billing', href: '/dashboard/billing', icon: Wallet },
 ];
 
 function toTitleCase(input: string): string {
@@ -443,10 +446,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  title={collapsed ? item.label : undefined}
+                  aria-label={collapsed ? item.label : undefined}
                   className={`relative flex items-center ${
                     collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-                  } py-2.5 rounded-xl text-sm font-medium transition ${
+                  } py-2.5 rounded-xl text-sm font-medium transition group ${
                     isGroupActive
                       ? 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)] font-semibold'
                       : 'text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)]/60 hover:text-[var(--krakye-text)]'
@@ -457,6 +460,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   )}
                   <Icon className="w-4 h-4 shrink-0" strokeWidth={1.8} />
                   {!collapsed && <span>{item.label}</span>}
+                  {collapsed && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--krakye-purple)] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
+                    >
+                      {item.label}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -592,7 +603,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         >
                           <span
                             className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                              item.unread ? 'bg-[var(--krakye-purple)]' : 'bg-transparent'
+                              !item.unread
+                                ? 'bg-transparent'
+                                : item.type === 'billing'
+                                  ? 'bg-amber-500'
+                                  : 'bg-[var(--krakye-purple)]'
                             }`}
                           />
                           <div className="min-w-0 flex-1">
@@ -618,7 +633,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 aria-expanded={profileMenuOpen}
                 className="flex items-center gap-2.5 pl-2 pr-1.5 py-1 rounded-full hover:bg-[var(--krakye-bg)] transition cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-[var(--krakye-purple)] text-white text-xs font-bold flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-[var(--krakye-purple)] text-white text-xs font-bold flex items-center justify-center border-2 border-[var(--krakye-purple)]/40">
                   {bootstrap.user.photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -682,6 +697,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
+        <SubscriptionBanner subscription={bootstrap.subscription} />
+
         {/* Page Content */}
         <main className="flex-1 p-6 sm:p-8 overflow-y-auto">{children}</main>
       </div>
@@ -733,7 +750,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   type="button"
                   disabled={uploadingCrest}
                   onClick={() => crestInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   {uploadingCrest
@@ -747,7 +764,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     type="button"
                     disabled={uploadingCrest}
                     onClick={handleRemoveCrest}
-                    className="px-4 py-2.5 rounded-xl border border-[var(--krakye-border)] text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60 transition cursor-pointer"
+                    className="px-4 py-2.5 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60 transition cursor-pointer"
                   >
                     Remove
                   </button>

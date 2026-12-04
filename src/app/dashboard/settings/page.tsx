@@ -1,13 +1,17 @@
 'use client';
 
+import { StyledSelect } from '@/components/styled-select';
+
 import {
   Building2,
   Camera,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  MapPin,
   Save,
   User,
   X,
@@ -50,6 +54,18 @@ export default function SettingsPage() {
   const [calendarType, setCalendarType] = useState<'terms' | 'semesters'>(
     bootstrap?.school.settings.academicCalendarType ?? 'terms',
   );
+  const [teacherAttendanceStartTime, setTeacherAttendanceStartTime] = useState(
+    bootstrap?.school.settings.teacherAttendanceStartTime ?? '08:00',
+  );
+  const [geofenceLatitude, setGeofenceLatitude] = useState(
+    bootstrap?.school.settings.teacherAttendanceGeofence?.latitude.toString() ?? '',
+  );
+  const [geofenceLongitude, setGeofenceLongitude] = useState(
+    bootstrap?.school.settings.teacherAttendanceGeofence?.longitude.toString() ?? '',
+  );
+  const [geofenceRadius, setGeofenceRadius] = useState(
+    bootstrap?.school.settings.teacherAttendanceGeofence?.radiusMeters.toString() ?? '100',
+  );
   const [uploadingCrest, setUploadingCrest] = useState(false);
   const [savingSchool, setSavingSchool] = useState(false);
   const [schoolSuccess, setSchoolSuccess] = useState(false);
@@ -59,6 +75,7 @@ export default function SettingsPage() {
   // --- Profile tab state ---
   const [firstName, setFirstName] = useState(bootstrap?.user.firstName ?? '');
   const [lastName, setLastName] = useState(bootstrap?.user.lastName ?? '');
+  const [phone, setPhone] = useState(bootstrap?.user.phone ?? '');
   const [photoUrl, setPhotoUrl] = useState(bootstrap?.user.photoUrl ?? '');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -85,8 +102,19 @@ export default function SettingsPage() {
       setCurrency(bootstrap.school.settings.currency ?? 'GHS');
       setTimezone(bootstrap.school.settings.timezone ?? 'Africa/Accra');
       setCalendarType(bootstrap.school.settings.academicCalendarType ?? 'terms');
+      setTeacherAttendanceStartTime(bootstrap.school.settings.teacherAttendanceStartTime ?? '08:00');
+      setGeofenceLatitude(
+        bootstrap.school.settings.teacherAttendanceGeofence?.latitude.toString() ?? '',
+      );
+      setGeofenceLongitude(
+        bootstrap.school.settings.teacherAttendanceGeofence?.longitude.toString() ?? '',
+      );
+      setGeofenceRadius(
+        bootstrap.school.settings.teacherAttendanceGeofence?.radiusMeters.toString() ?? '100',
+      );
       setFirstName(bootstrap.user.firstName ?? '');
       setLastName(bootstrap.user.lastName ?? '');
+      setPhone(bootstrap.user.phone ?? '');
       setPhotoUrl(bootstrap.user.photoUrl ?? '');
     });
   }, [bootstrap]);
@@ -123,6 +151,45 @@ export default function SettingsPage() {
       setSchoolError('School name is required.');
       return;
     }
+
+    const latitude = geofenceLatitude.trim();
+    const longitude = geofenceLongitude.trim();
+    if (Boolean(latitude) !== Boolean(longitude)) {
+      setSchoolError('Enter both geofence coordinates, or leave both blank to disable geofencing.');
+      return;
+    }
+
+    let teacherAttendanceGeofence: {
+      latitude: number;
+      longitude: number;
+      radiusMeters: number;
+    } | null = null;
+    if (latitude && longitude) {
+      const parsedLatitude = Number(latitude);
+      const parsedLongitude = Number(longitude);
+      const parsedRadius = Number(geofenceRadius);
+      if (
+        !Number.isFinite(parsedLatitude) ||
+        parsedLatitude < -90 ||
+        parsedLatitude > 90 ||
+        !Number.isFinite(parsedLongitude) ||
+        parsedLongitude < -180 ||
+        parsedLongitude > 180
+      ) {
+        setSchoolError('Enter valid latitude and longitude coordinates.');
+        return;
+      }
+      if (!Number.isFinite(parsedRadius) || parsedRadius < 1 || parsedRadius > 20000) {
+        setSchoolError('Geofence radius must be between 1 and 20,000 metres.');
+        return;
+      }
+      teacherAttendanceGeofence = {
+        latitude: parsedLatitude,
+        longitude: parsedLongitude,
+        radiusMeters: parsedRadius,
+      };
+    }
+
     setSchoolError(null);
     setSchoolSuccess(false);
     setSavingSchool(true);
@@ -138,6 +205,8 @@ export default function SettingsPage() {
           currency: currency.trim().toUpperCase(),
           timezone: timezone.trim(),
           academicCalendarType: calendarType,
+          teacherAttendanceStartTime,
+          teacherAttendanceGeofence,
         },
       });
       await refreshBootstrap();
@@ -189,6 +258,7 @@ export default function SettingsPage() {
       await updateProfile(token, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        phone: phone.trim() || null,
         photoUrl: photoUrl || null,
       });
       await refreshBootstrap();
@@ -258,7 +328,7 @@ export default function SettingsPage() {
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-lg transition cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-full transition cursor-pointer ${
               tab === id
                 ? 'bg-[var(--krakye-surface)] text-[var(--krakye-purple)] shadow-sm'
                 : 'text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]'
@@ -314,7 +384,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={uploadingCrest}
                   onClick={() => crestInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-sm font-medium hover:bg-purple-100 transition disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-sm font-medium hover:bg-purple-100 transition disabled:opacity-60 cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
                   {uploadingCrest ? 'Uploading...' : 'Upload crest'}
@@ -323,7 +393,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setCrestUrl('')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                     Remove
@@ -434,7 +504,7 @@ export default function SettingsPage() {
                 >
                   Academic Calendar
                 </label>
-                <select
+                <StyledSelect
                   id="calendarType"
                   value={calendarType}
                   onChange={(e) => setCalendarType(e.target.value as 'terms' | 'semesters')}
@@ -442,8 +512,108 @@ export default function SettingsPage() {
                 >
                   <option value="terms">Terms</option>
                   <option value="semesters">Semesters</option>
-                </select>
+                </StyledSelect>
               </div>
+            </div>
+
+            <div className="border-t border-[var(--krakye-border)]/70 pt-5 space-y-4">
+              <div>
+                <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide">
+                  Teacher Attendance
+                </p>
+                <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                  Attendance time uses the school timezone. Geofencing is optional.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="teacherAttendanceStartTime"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    Late after
+                  </label>
+                  <input
+                    id="teacherAttendanceStartTime"
+                    type="time"
+                    required
+                    value={teacherAttendanceStartTime}
+                    onChange={(e) => setTeacherAttendanceStartTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="geofenceRadius"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    Geofence radius (metres)
+                  </label>
+                  <input
+                    id="geofenceRadius"
+                    type="number"
+                    min="1"
+                    max="20000"
+                    step="1"
+                    value={geofenceRadius}
+                    onChange={(e) => setGeofenceRadius(e.target.value)}
+                    disabled={!geofenceLatitude.trim() && !geofenceLongitude.trim()}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition disabled:opacity-50"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-[var(--krakye-muted)]">
+                Check-ins after this time are marked late.
+              </p>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="geofenceLatitude"
+                    className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                  >
+                    School latitude
+                  </label>
+                  <input
+                    id="geofenceLatitude"
+                    type="number"
+                    min="-90"
+                    max="90"
+                    step="any"
+                    inputMode="decimal"
+                    value={geofenceLatitude}
+                    onChange={(e) => setGeofenceLatitude(e.target.value)}
+                    placeholder="e.g. 5.6037"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="geofenceLongitude"
+                    className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                  >
+                    School longitude
+                  </label>
+                  <input
+                    id="geofenceLongitude"
+                    type="number"
+                    min="-180"
+                    max="180"
+                    step="any"
+                    inputMode="decimal"
+                    value={geofenceLongitude}
+                    onChange={(e) => setGeofenceLongitude(e.target.value)}
+                    placeholder="e.g. -0.1870"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-[var(--krakye-muted)]">
+                Leave both coordinates blank to allow check-in without location verification.
+              </p>
             </div>
 
             {schoolError && (
@@ -463,7 +633,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={savingSchool || uploadingCrest}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
               >
                 <Save className="w-4 h-4" />
                 {savingSchool ? 'Saving...' : 'Save school details'}
@@ -513,7 +683,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={uploadingPhoto}
                   onClick={() => photoInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-sm font-medium hover:bg-purple-100 transition disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-sm font-medium hover:bg-purple-100 transition disabled:opacity-60 cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
                   {uploadingPhoto ? 'Uploading...' : 'Upload photo'}
@@ -522,7 +692,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setPhotoUrl('')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--krakye-muted)] hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                     Remove
@@ -575,6 +745,26 @@ export default function SettingsPage() {
             </div>
 
             <div>
+              <label
+                htmlFor="phone"
+                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+              >
+                Phone Number
+              </label>
+              <input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+              />
+              <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                Account phone number; it must not be assigned to another user.
+              </p>
+            </div>
+
+            <div>
               <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                 Email Address
               </label>
@@ -606,7 +796,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={savingProfile || uploadingPhoto}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
               >
                 <Save className="w-4 h-4" />
                 {savingProfile ? 'Saving...' : 'Save changes'}
@@ -727,7 +917,7 @@ export default function SettingsPage() {
             <button
               type="submit"
               disabled={savingPassword}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-sm font-semibold transition cursor-pointer shadow-sm shadow-purple-600/20"
             >
               <KeyRound className="w-4 h-4" />
               {savingPassword ? 'Updating...' : 'Update password'}
