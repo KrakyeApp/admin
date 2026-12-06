@@ -28,6 +28,7 @@ import {
   Wallet,
   CalendarOff,
   Settings,
+  ShieldCheck,
   CheckCheck,
   X,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { SubscriptionBanner } from '@/components/subscription-banner';
+import { PANEL_PAGE_MODULES } from '@/lib/admin-access';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getNotifications,
@@ -57,15 +59,20 @@ interface NavItem {
   href: string;
   icon: typeof Home;
   moduleKey?: string;
+  /** For staff with a role: the module that gives access to this item. */
+  accessKey?: string;
+  /** Only full administrators see it (school-wide or billing pages). */
+  adminOnly?: boolean;
   children?: SubNavItem[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Home', href: '/dashboard', icon: Home },
+  { label: 'Home', href: '/dashboard', icon: Home, adminOnly: true },
   {
     label: 'Academics',
     href: '/dashboard/academics-setup',
     icon: CalendarDays,
+    accessKey: 'directory',
     children: [
       { label: 'Academic Years', href: '/dashboard/academics-setup' },
       { label: 'Grade Levels', href: '/dashboard/academics-setup/grades' },
@@ -77,6 +84,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'People',
     href: '/dashboard/people',
     icon: Users,
+    accessKey: 'directory',
     children: [
       { label: 'Students', href: '/dashboard/people/students' },
       { label: 'Teachers', href: '/dashboard/people/teachers' },
@@ -97,9 +105,35 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Documents', href: '/dashboard/documents', icon: FileCheck2, moduleKey: 'documents' },
   { label: 'School Shop', href: '/dashboard/shop', icon: ShoppingBag, moduleKey: 'shop' },
   { label: 'Support', href: '/dashboard/support', icon: LifeBuoy, moduleKey: 'support' },
-  { label: 'Modules', href: '/dashboard/modules', icon: Layers },
-  { label: 'Billing', href: '/dashboard/billing', icon: Wallet },
+  { label: 'Users & Roles', href: '/dashboard/users', icon: ShieldCheck, adminOnly: true },
+  { label: 'Modules', href: '/dashboard/modules', icon: Layers, adminOnly: true },
+  { label: 'Billing', href: '/dashboard/billing', icon: Wallet, adminOnly: true },
 ];
+
+/** The nav a member sees: everything for administrators, only their role's modules otherwise. */
+function navFor(bootstrap: NonNullable<ReturnType<typeof useAdmin>['bootstrap']>): NavItem[] {
+  const enabledSet = new Set(bootstrap.school.enabledModules);
+  const isFullAdmin = bootstrap.user.role === 'school_admin';
+  const granted = new Set((bootstrap.access?.modules ?? []).map((grant) => grant.module));
+  return NAV_ITEMS.filter((item) => {
+    if (item.moduleKey && !enabledSet.has(item.moduleKey)) return false;
+    if (isFullAdmin) return true;
+    if (item.adminOnly) return false;
+    const key = item.accessKey ?? item.moduleKey;
+    return Boolean(key && granted.has(key));
+  });
+}
+
+/** Whether a staff member with a role may open this page. */
+function canOpenPage(bootstrap: NonNullable<ReturnType<typeof useAdmin>['bootstrap']>, pathname: string): boolean {
+  if (bootstrap.user.role === 'school_admin') return true;
+  if (pathname === '/dashboard/settings') return true;
+  const granted = new Set((bootstrap.access?.modules ?? []).map((grant) => grant.module));
+  const match = Object.keys(PANEL_PAGE_MODULES).find(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  return Boolean(match && granted.has(PANEL_PAGE_MODULES[match]));
+}
 
 function toTitleCase(input: string): string {
   return input
@@ -156,6 +190,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
       void Promise.resolve().then(() => loadNotifications());
     }
   }, [bootstrap, loadNotifications]);
+
+  // Staff with a role land on (and stay within) their own modules.
+  useEffect(() => {
+    if (!bootstrap || canOpenPage(bootstrap, pathname)) return;
+    const first = navFor(bootstrap)[0];
+    router.replace(first ? (first.children?.[0]?.href ?? first.href) : '/dashboard/settings?tab=profile');
+  }, [bootstrap, pathname, router]);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -285,8 +326,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const enabledSet = new Set(bootstrap.school.enabledModules);
-  const visibleNav = NAV_ITEMS.filter((item) => !item.moduleKey || enabledSet.has(item.moduleKey));
+  const isFullAdmin = bootstrap.user.role === 'school_admin';
+  const visibleNav = navFor(bootstrap);
   const initials = `${bootstrap.user.firstName[0] ?? ''}${bootstrap.user.lastName[0] ?? ''}`.toUpperCase();
   const formattedSchoolName = toTitleCase(bootstrap.school.name);
 
@@ -664,14 +705,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
                       {bootstrap.user.email}
                     </p>
                   </div>
-                  <Link
-                    href="/dashboard/settings?tab=school"
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--krakye-text)] hover:bg-[var(--krakye-tint)] transition"
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-[var(--krakye-muted)]" />
-                    School Settings
-                  </Link>
+                  {isFullAdmin && (
+                    <Link
+                      href="/dashboard/settings?tab=school"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--krakye-text)] hover:bg-[var(--krakye-tint)] transition"
+                    >
+                      <Building2 className="w-3.5 h-3.5 text-[var(--krakye-muted)]" />
+                      School Settings
+                    </Link>
+                  )}
                   <Link
                     href="/dashboard/settings?tab=profile"
                     onClick={() => setProfileMenuOpen(false)}
@@ -745,6 +788,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 Code: <span className="font-semibold text-[var(--krakye-text)]">{bootstrap.school.code}</span>
               </p>
 
+              {isFullAdmin && (
               <div className="mt-6 flex items-center justify-center gap-2.5 w-full">
                 <button
                   type="button"
@@ -770,6 +814,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   </button>
                 )}
               </div>
+              )}
             </div>
           </div>
         </div>

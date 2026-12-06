@@ -8,6 +8,7 @@ import {
   SUBSCRIPTION_REQUIRED_EVENT,
   type BootstrapResponse,
 } from '@/lib/api-client';
+import { adminAccessProblem } from '@/lib/admin-access';
 import { clearTokens, getAccessToken, saveAuthRedirectError } from '@/lib/auth-storage';
 
 function getBootstrapErrorMessage(error: unknown): string {
@@ -29,6 +30,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // A role can be removed or paused (e.g. a downgrade) while someone is signed in.
+  const rejectWithoutAccess = useCallback(
+    (data: BootstrapResponse): boolean => {
+      const problem = adminAccessProblem(data.access, data.user.role);
+      if (!problem) return false;
+      saveAuthRedirectError(problem);
+      clearTokens();
+      router.replace('/login?reason=workspace');
+      return true;
+    },
+    [router],
+  );
+
   const refreshBootstrap = useCallback(async () => {
     const token = getAccessToken();
     if (!token) {
@@ -37,6 +51,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
     try {
       const data = await getBootstrap(token);
+      if (rejectWithoutAccess(data)) return;
       setBootstrap(data);
     } catch (error) {
       saveAuthRedirectError(getBootstrapErrorMessage(error));
@@ -45,7 +60,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, rejectWithoutAccess]);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +71,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     }
     getBootstrap(token).then(
       (data) => {
-        if (!cancelled) setBootstrap(data);
+        if (cancelled || rejectWithoutAccess(data)) return;
+        setBootstrap(data);
       },
       (error) => {
         if (!cancelled) {
@@ -69,7 +85,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [router]);
+  }, [router, rejectWithoutAccess]);
 
   // A 402 from any page means the subscription just lapsed: reload status so the
   // shell's read-only banner appears without a page refresh.

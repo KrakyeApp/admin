@@ -33,7 +33,10 @@ type Tab = 'school' | 'profile' | 'security';
 
 export default function SettingsPage() {
   const { bootstrap, refreshBootstrap } = useAdmin();
+  const isFullAdmin = bootstrap?.user.role === 'school_admin';
   const [tab, setTab] = useState<Tab>('school');
+  // Staff with a role only manage their own profile here.
+  const activeTab: Tab = !isFullAdmin && tab === 'school' ? 'profile' : tab;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -323,13 +326,13 @@ export default function SettingsPage() {
             { id: 'profile', label: 'Profile', icon: User },
             { id: 'security', label: 'Security', icon: KeyRound },
           ] as { id: Tab; label: string; icon: typeof User }[]
-        ).map(({ id, label, icon: Icon }) => (
+        ).filter(({ id }) => isFullAdmin || id !== 'school').map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
             className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-full transition cursor-pointer ${
-              tab === id
+              activeTab === id
                 ? 'bg-[var(--krakye-surface)] text-[var(--krakye-purple)] shadow-sm'
                 : 'text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]'
             }`}
@@ -341,7 +344,7 @@ export default function SettingsPage() {
       </div>
 
       {/* School Tab */}
-      {tab === 'school' && (
+      {activeTab === 'school' && (
         <form
           onSubmit={handleSchoolSave}
           className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden"
@@ -644,7 +647,7 @@ export default function SettingsPage() {
       )}
 
       {/* Profile Tab */}
-      {tab === 'profile' && (
+      {activeTab === 'profile' && (
         <form
           onSubmit={handleProfileSave}
           className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden"
@@ -807,7 +810,7 @@ export default function SettingsPage() {
       )}
 
       {/* Security Tab */}
-      {tab === 'security' && (
+      {activeTab === 'security' && (
         <form
           onSubmit={handlePasswordSave}
           className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] p-6 space-y-4"
