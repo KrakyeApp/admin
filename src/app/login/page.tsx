@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { AuthBrandLogo } from '@/components/auth-brand-logo';
 import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
+import { adminAccessProblem } from '@/lib/admin-access';
 import { ApiClientError, login } from '@/lib/api-client';
 import {
   clearAuthRedirectError,
@@ -55,8 +56,9 @@ export default function LoginPage() {
         ...(schoolCode.trim() ? { schoolCode: schoolCode.trim().toUpperCase() } : {}),
       });
 
-      if (res.user.role !== 'school_admin') {
-        setError('This portal is for school administrators. Please use the Teacher or Parent app.');
+      const accessProblem = adminAccessProblem(res.access, res.user.role);
+      if (accessProblem) {
+        setError(accessProblem);
         setIsSubmitting(false);
         return;
       }
@@ -113,7 +115,7 @@ export default function LoginPage() {
           <div className="mb-7">
             <h2 className="text-2xl font-bold text-[var(--krakye-text)]">Welcome back</h2>
             <p className="text-sm text-[var(--krakye-muted)] mt-1">
-              Sign in to your school administrator account.
+              Sign in to your school account.
             </p>
           </div>
 

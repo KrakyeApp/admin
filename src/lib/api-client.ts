@@ -111,6 +111,22 @@ export interface LoginRequest {
   schoolCode?: string;
 }
 
+/** How a member may use the admin panel (Users & Roles). */
+export type AdminPanelAccess = 'full' | 'limited' | 'paused' | 'none';
+export type ModuleAccessLevel = 'view' | 'edit';
+
+export interface ModuleGrant {
+  module: string;
+  access: ModuleAccessLevel;
+}
+
+export interface MemberAccess {
+  adminPanel: AdminPanelAccess;
+  role: { id: string; name: string } | null;
+  /** The role's modules while it is in effect; empty for full administrators. */
+  modules: ModuleGrant[];
+}
+
 export interface AuthResponse {
   user: {
     id: string;
@@ -119,6 +135,8 @@ export interface AuthResponse {
     lastName: string;
     role: 'school_admin' | 'teacher' | 'parent' | 'staff';
   };
+  /** Present on login; register-school always makes a full administrator. */
+  access?: MemberAccess;
   school: {
     id: string;
     name: string;
@@ -140,6 +158,7 @@ export interface BootstrapResponse {
     role: string;
     permissions: string[];
   };
+  access?: MemberAccess;
   school: {
     id: string;
     name: string;
@@ -233,6 +252,141 @@ export function resetPassword(token: string, password: string): Promise<{ reset:
   return apiRequest<{ reset: boolean }>('/api/v1/auth/reset-password', {
     method: 'POST',
     body: JSON.stringify({ token, password }),
+  });
+}
+
+export function acceptInvite(
+  token: string,
+  password: string,
+): Promise<{ accepted: boolean; email?: string }> {
+  return apiRequest<{ accepted: boolean; email?: string }>('/api/v1/auth/accept-invite', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+// --- Users & Roles ---
+
+export type StaffType = 'teaching' | 'non_teaching';
+/** 'none' = no admin panel, 'admin' = Administrator, otherwise a role id. */
+export type AccessChoice = 'none' | 'admin' | (string & {});
+
+export interface AssignableModule {
+  key: string;
+  name: string;
+  description: string;
+  /** Switched on for the school (and in its plan). */
+  enabled: boolean;
+}
+
+export interface AccessRole {
+  id: string;
+  name: string;
+  description: string | null;
+  modules: ModuleGrant[];
+  memberCount: number;
+}
+
+export interface StaffPerson {
+  membershipId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  photoUrl: string | null;
+  staffType: StaffType | null;
+  isAdministrator: boolean;
+  accessRole: { id: string; name: string } | null;
+  status: 'active' | 'invited' | 'suspended';
+  invitePending: boolean;
+}
+
+export interface AccessRoleInput {
+  name: string;
+  description?: string | null;
+  modules: ModuleGrant[];
+}
+
+export interface CreateStaffPersonInput {
+  firstName: string;
+  lastName: string;
+  email?: string;
+  phone?: string;
+  staffType: StaffType;
+  access: AccessChoice;
+  sendInvite?: boolean;
+}
+
+export function getAssignableModules(accessToken: string): Promise<{ modules: AssignableModule[] }> {
+  return apiRequest('/api/v1/access/modules', { accessToken });
+}
+
+export function getAccessRoles(accessToken: string): Promise<{ roles: AccessRole[] }> {
+  return apiRequest('/api/v1/access/roles', { accessToken });
+}
+
+export function createAccessRole(
+  accessToken: string,
+  payload: AccessRoleInput,
+): Promise<{ role: AccessRole }> {
+  return apiRequest('/api/v1/access/roles', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAccessRole(
+  accessToken: string,
+  roleId: string,
+  payload: Partial<AccessRoleInput>,
+): Promise<{ role: AccessRole }> {
+  return apiRequest(`/api/v1/access/roles/${roleId}`, {
+    method: 'PATCH',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAccessRole(accessToken: string, roleId: string): Promise<{ deleted: boolean }> {
+  return apiRequest(`/api/v1/access/roles/${roleId}`, { method: 'DELETE', accessToken });
+}
+
+export function getStaffPeople(accessToken: string): Promise<{ people: StaffPerson[] }> {
+  return apiRequest('/api/v1/access/people', { accessToken });
+}
+
+export function createStaffPerson(
+  accessToken: string,
+  payload: CreateStaffPersonInput,
+): Promise<{ person: StaffPerson; inviteSent: boolean }> {
+  return apiRequest('/api/v1/access/people', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateStaffPerson(
+  accessToken: string,
+  membershipId: string,
+  payload: { access?: AccessChoice; staffType?: StaffType; status?: 'active' | 'suspended' },
+): Promise<{ person: StaffPerson; inviteSent: boolean }> {
+  return apiRequest(`/api/v1/access/people/${membershipId}`, {
+    method: 'PATCH',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function resendStaffInvite(
+  accessToken: string,
+  membershipId: string,
+): Promise<{ inviteSent: boolean }> {
+  return apiRequest(`/api/v1/access/people/${membershipId}/invite`, {
+    method: 'POST',
+    accessToken,
   });
 }
 
