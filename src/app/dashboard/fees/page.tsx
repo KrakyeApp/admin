@@ -40,6 +40,7 @@ import {
   getTerms,
   updateFeeStructure,
   type AcademicYear,
+  type PaymentSource,
   type FeeItem,
   type FeeScope,
   type FeeStructure,
@@ -51,6 +52,7 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { PaymentsTab } from '@/components/fees/payments-tab';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import {
   PAYMENT_METHOD_LABELS,
@@ -59,9 +61,9 @@ import {
   downloadPaymentReceiptPdf,
   formatDate,
   formatMoney,
-  getStudentName,
   type ReceiptTarget,
 } from '@/components/fees/student-fee-account';
+import { toast } from '@/lib/toast';
 
 type FeesTab = 'overview' | 'structures' | 'students' | 'payments';
 
@@ -77,7 +79,7 @@ export default function FeesPage() {
   const { bootstrap } = useAdmin();
   const [activeTab, setActiveTab] = useState<FeesTab>('overview');
   const [loading, setLoading] = useState(true);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const {
     classes,
     classSectionId,
@@ -105,9 +107,7 @@ export default function FeesPage() {
   const [studentSearchReloadKey, setStudentSearchReloadKey] = useState(0);
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [studentAccountRefreshKey, setStudentAccountRefreshKey] = useState(0);
-  const [recentPaymentsSearch, setRecentPaymentsSearch] = useState('');
-  const [recentPaymentsPageSize, setRecentPaymentsPageSize] = useState(10);
-  const [recentPaymentsPage, setRecentPaymentsPage] = useState(1);
+  const [initialPaymentSource, setInitialPaymentSource] = useState<PaymentSource>('all');
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
 
   // Modals
@@ -118,17 +118,24 @@ export default function FeesPage() {
   const [deleteStructureTarget, setDeleteStructureTarget] = useState<FeeStructure | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const showSuccess = (text: string) => {
-    setBanner({ type: 'success', text });
-    setTimeout(() => setBanner(null), 4000);
-  };
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') !== 'payments') return;
+    const source = params.get('source');
+    Promise.resolve().then(() => {
+      setActiveTab('payments');
+      if (source === 'online' || source === 'in_person') setInitialPaymentSource(source);
+    });
+  }, []);
+
+  const showSuccess = (text: string) => toast.success(text);
 
   const showError = (err: unknown) => {
     const msg =
       err instanceof ApiClientError || err instanceof Error
         ? err.message
         : 'Something went wrong';
-    setBanner({ type: 'error', text: msg });
+    toast.error(msg);
   };
 
   const loadAll = useCallback(async () => {
@@ -150,8 +157,9 @@ export default function FeesPage() {
       setYears(yrRes.academicYears);
       setTerms(trmRes.terms);
       setGrades(grdRes.gradeLevels);
+      setLoadError(null);
     } catch (err) {
-      showError(err);
+      setLoadError(err instanceof Error ? err.message : 'Could not load fees.');
     } finally {
       setLoading(false);
     }
@@ -237,37 +245,6 @@ export default function FeesPage() {
   }
 
 
-  const filteredRecentPayments = useMemo(() => {
-    const query = recentPaymentsSearch.trim().toLowerCase();
-    const payments = summary?.recentPayments ?? [];
-    if (!query) return payments;
-    return payments.filter((payment) => {
-      const { name, number } = getStudentName(payment.studentId);
-      return [
-        payment.receiptNumber,
-        payment.notes ?? '',
-        payment.reference ?? '',
-        PAYMENT_METHOD_LABELS[payment.method],
-        formatMoney(payment.amount, payment.currency),
-        formatDate(payment.paidAt),
-        name,
-        number,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query);
-    });
-  }, [recentPaymentsSearch, summary]);
-
-  const recentPaymentsPageCount = Math.max(
-    1,
-    Math.ceil(filteredRecentPayments.length / recentPaymentsPageSize),
-  );
-  const currentRecentPaymentsPage = Math.min(recentPaymentsPage, recentPaymentsPageCount);
-  const visibleRecentPayments = filteredRecentPayments.slice(
-    (currentRecentPaymentsPage - 1) * recentPaymentsPageSize,
-    currentRecentPaymentsPage * recentPaymentsPageSize,
-  );
 
   async function handleGenerateInvoices(structure: FeeStructure) {
     const token = getAccessToken();
@@ -471,16 +448,10 @@ export default function FeesPage() {
 </div>
 
       {/* Banner */}
-      {banner && (
-        <div
-          className={`flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium border ${
-            banner.type === 'success'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-red-50 text-red-700 border-red-200'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button onClick={() => setBanner(null)} className="opacity-70 hover:opacity-100">
+      {loadError && (
+        <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          <span>{loadError}</span>
+          <button onClick={() => setLoadError(null)} className="opacity-70 hover:opacity-100" aria-label="Dismiss">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -532,12 +503,7 @@ export default function FeesPage() {
               { id: 'overview', label: 'Overview', icon: BarChart3 },
               { id: 'structures', label: 'Fee Items', icon: Layers, count: structures.length },
               { id: 'students', label: 'Students', icon: Users },
-              {
-                id: 'payments',
-                label: 'Recent Payments',
-                icon: Wallet,
-                count: summary?.recentPayments.length ?? 0,
-              },
+              { id: 'payments', label: 'Payments', icon: Wallet },
             ] as Array<{ id: FeesTab; label: string; icon: typeof Layers; count?: number }>
           ).map((t) => {
             const Icon = t.icon;
@@ -1344,182 +1310,12 @@ export default function FeesPage() {
             </section>
           </div>
         ) : (
-          /* Recent Payments Tab */
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-4 py-4">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-800">Recent Payments</h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  Payments are recorded on the student account, not against individual bills.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('students')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--krakye-purple-deep)]"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                Select Student
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-4 py-4">
-              <label className="flex items-center gap-2 text-xs text-gray-600">
-                Show
-                <StyledSelect
-                  value={recentPaymentsPageSize}
-                  onChange={(event) => {
-                    setRecentPaymentsPageSize(Number(event.target.value));
-                    setRecentPaymentsPage(1);
-                  }}
-                  className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs"
-                  aria-label="Recent payments rows per page"
-                >
-                  {[10, 25, 50].map((size) => (
-                    <option key={size} value={size}>{size}</option>
-                  ))}
-                </StyledSelect>
-                entries
-              </label>
-              <label className="ml-auto flex items-center gap-2 text-xs text-gray-600">
-                Search:
-                <span className="relative">
-                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-                  <input
-                    value={recentPaymentsSearch}
-                    onChange={(event) => {
-                      setRecentPaymentsSearch(event.target.value);
-                      setRecentPaymentsPage(1);
-                    }}
-                    className="w-44 rounded-md border border-gray-300 py-1.5 pl-7 pr-2 text-xs"
-                    aria-label="Search recent payments"
-                  />
-                </span>
-              </label>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
-                <thead className="bg-gray-50 text-gray-700">
-                  <tr>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">No.</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Transaction Date</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Student</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Description</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Amount</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Payment Method</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Status</th>
-                    <th className="border border-gray-200 px-3 py-3 font-semibold">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRecentPayments.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="border border-gray-200 px-4 py-10 text-center text-gray-500">
-                        {filteredRecentPayments.length === 0 && (summary?.recentPayments.length ?? 0) > 0
-                          ? 'No payments match your search.'
-                          : 'No payments recorded yet.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    visibleRecentPayments.map((payment, index) => {
-                      const { name, number } = getStudentName(payment.studentId);
-                      const timestamp = new Date(payment.paidAt);
-                      return (
-                        <tr
-                          key={payment._id}
-                          className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50/70'}
-                        >
-                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
-                            {(currentRecentPaymentsPage - 1) * recentPaymentsPageSize + index + 1}
-                          </td>
-                          <td className="whitespace-nowrap border border-gray-200 px-3 py-3 text-gray-700">
-                            {timestamp.toLocaleString('en-GB', {
-                              day: 'numeric',
-                              month: 'numeric',
-                              year: 'numeric',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            })}
-                          </td>
-                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
-                            <span className="font-medium">{name}</span>
-                            {number && <span className="ml-1 text-gray-500">({number})</span>}
-                          </td>
-                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
-                            <span className="font-medium">{payment.notes || 'No description provided'}</span>
-                            <span className="mt-0.5 block text-[10px] text-gray-500">{payment.receiptNumber}</span>
-                          </td>
-                          <td className="whitespace-nowrap border border-gray-200 px-3 py-3 font-medium tabular-nums text-gray-800">
-                            {formatMoney(payment.amount, payment.currency)}
-                          </td>
-                          <td className="border border-gray-200 px-3 py-3 text-gray-700">
-                            {PAYMENT_METHOD_LABELS[payment.method]}
-                          </td>
-                          <td className="border border-gray-200 px-3 py-3">
-                            <span className="rounded bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">
-                              Success
-                            </span>
-                          </td>
-                          <td className="border border-gray-200 px-3 py-3">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReceiptTarget({
-                                  receiptNumber: payment.receiptNumber,
-                                  amount: payment.amount,
-                                  currency: payment.currency ?? 'GHS',
-                                  method: payment.method,
-                                  reference: payment.reference,
-                                  notes: payment.notes,
-                                  paidAt: payment.paidAt,
-                                  studentName: name,
-                                  studentNumber: number,
-                                })
-                              }
-                              className="whitespace-nowrap rounded-full bg-purple-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-purple-800"
-                            >
-                              <Receipt className="mr-1 inline h-3 w-3" />
-                              View Receipt
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-gray-600">
-              <span>
-                Showing {filteredRecentPayments.length === 0 ? 0 : (currentRecentPaymentsPage - 1) * recentPaymentsPageSize + 1}
-                {' '}to {Math.min(currentRecentPaymentsPage * recentPaymentsPageSize, filteredRecentPayments.length)}
-                {' '}of {filteredRecentPayments.length} entries
-              </span>
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  disabled={currentRecentPaymentsPage <= 1}
-                  onClick={() => setRecentPaymentsPage(currentRecentPaymentsPage - 1)}
-                  className="rounded-l-md border border-gray-200 px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-300"
-                >
-                  Previous
-                </button>
-                <span className="border-y border-gray-200 bg-purple-700 px-3 py-2 font-semibold text-white">
-                  {currentRecentPaymentsPage}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentRecentPaymentsPage >= recentPaymentsPageCount}
-                  onClick={() => setRecentPaymentsPage(currentRecentPaymentsPage + 1)}
-                  className="rounded-r-md border border-gray-200 px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-300"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          </div>
+          <PaymentsTab
+            key={initialPaymentSource}
+            initialSource={initialPaymentSource}
+            onSelectStudent={() => setActiveTab('students')}
+            onViewReceipt={setReceiptTarget}
+          />
         )}
 
       {/* Create Fee Structure Modal */}

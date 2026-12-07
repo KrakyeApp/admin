@@ -31,6 +31,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -129,7 +130,7 @@ export default function NewsDetailPage() {
       setPreviewMode(false);
       setEditing(false);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update news story');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update news story');
     } finally {
       setSaving(false);
     }
@@ -143,7 +144,7 @@ export default function NewsDetailPage() {
       await deleteAnnouncement(token, announcement._id);
       router.push('/dashboard/news');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete news story');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete news story');
       setConfirmDeleteOpen(false);
     } finally {
       setDeleting(false);

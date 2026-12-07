@@ -25,6 +25,7 @@ import {
   type TimetableSlot,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 function relatedId(value: string | { _id: string }): string {
   return typeof value === 'string' ? value : value._id;
@@ -195,7 +196,7 @@ export default function TimetablePage() {
     const token = getAccessToken();
     if (!token || !selectedYearId || !selectedTermId || !classSectionId || !subjectId) return;
     if (!selectedAssignment?.teacherUserId) {
-      setError('Assign a teacher to this subject for the selected class before scheduling it.');
+      toast.error('Assign a teacher to this subject for the selected class before scheduling it.');
       return;
     }
     setSaving(true);
@@ -217,7 +218,7 @@ export default function TimetablePage() {
       if (err instanceof ApiClientError && err.code === 'TIMETABLE_CONFLICT') {
         await loadYearSlots(selectedYearId);
       }
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add timetable slot');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to add timetable slot');
     } finally {
       setSaving(false);
     }
@@ -230,7 +231,7 @@ export default function TimetablePage() {
       await deleteTimetableSlot(token, slotId);
       setSlots((prev) => prev.filter((s) => s._id !== slotId));
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete slot');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete slot');
     }
   }
 

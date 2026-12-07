@@ -44,6 +44,7 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 const EVENT_CATEGORY_LABELS: Record<AcademicEventCategory, string> = {
   registration: 'Registration',
@@ -260,7 +261,7 @@ export default function AcademicYearsPage() {
       setOverviewTarget(null);
       await loadYears();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update year status.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update year status.');
     } finally {
       setClosingYear(false);
     }
@@ -286,7 +287,7 @@ export default function AcademicYearsPage() {
       setEventModalYearId(null);
       await loadTermsForYear(yId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to create key date.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to create key date.');
     } finally {
       setSavingEvent(false);
     }
@@ -299,7 +300,7 @@ export default function AcademicYearsPage() {
       await deleteAcademicEvent(token, eventId);
       await loadTermsForYear(yearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete key date.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete key date.');
     }
   }
 
@@ -333,7 +334,7 @@ export default function AcademicYearsPage() {
       setYearModalOpen(false);
       await loadYears();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingYearId
@@ -364,7 +365,7 @@ export default function AcademicYearsPage() {
         await loadTermsForYear(yearId);
       }
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : deleteTarget.kind === 'year'
@@ -433,7 +434,7 @@ export default function AcademicYearsPage() {
       setExpandedYearIds((prev) => ({ ...prev, [termYearId]: true }));
       await loadTermsForYear(termYearId);
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingTermId

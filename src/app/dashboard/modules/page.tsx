@@ -30,6 +30,7 @@ import {
   type ModuleDefinition,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 interface ModuleShowcaseMeta {
   icon: typeof Layers;
@@ -309,9 +310,9 @@ export default function ModulesPage() {
       setSelectedModule(null);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setModuleError(err.message);
+        toast.error(err.message);
       } else {
-        setModuleError('Failed to update modules.');
+        toast.error('Failed to update modules.');
       }
     } finally {
       setSavingKey(null);

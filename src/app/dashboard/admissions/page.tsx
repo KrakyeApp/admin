@@ -25,6 +25,7 @@ import {
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 const STATUS_BADGE: Record<EnrollmentStatus, string> = {
   enrolled: 'bg-emerald-50 text-emerald-700',
@@ -310,7 +311,7 @@ export default function AdmissionsPage() {
       );
       await loadYearData(selectedYearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to process promotion.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to process promotion.');
     } finally {
       setPromoting(false);
     }
@@ -358,7 +359,7 @@ export default function AdmissionsPage() {
       setEnrollModalOpen(false);
       await loadYearData(selectedYearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to enroll student.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to enroll student.');
     } finally {
       setSaving(false);
     }
@@ -381,7 +382,7 @@ export default function AdmissionsPage() {
       setEditingEnrollment(null);
       await loadYearData(selectedYearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update enrollment.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update enrollment.');
     } finally {
       setUpdating(false);
     }

@@ -21,6 +21,7 @@ import {
   type SchoolMember,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 const STATUS_BADGE: Record<LeaveStatus, string> = {
   pending: 'bg-amber-50 text-amber-700',
@@ -100,7 +101,7 @@ export default function LeavesPage() {
       setShowForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to submit leave');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to submit leave');
     }
   }
 
@@ -111,7 +112,7 @@ export default function LeavesPage() {
       await updateLeaveStatus(token, id, status);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update leave');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update leave');
     }
   }
 

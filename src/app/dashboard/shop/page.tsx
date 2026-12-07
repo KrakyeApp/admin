@@ -31,6 +31,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 export default function ShopPage() {
   const [tab, setTab] = useState<'items' | 'orders'>('items');
@@ -162,7 +163,7 @@ export default function ShopPage() {
       setShowItemForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add item');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to add item');
     } finally {
       setSavingItem(false);
     }
@@ -225,7 +226,7 @@ export default function ShopPage() {
       setShowOrderForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save purchase');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save purchase');
     } finally {
       setSavingOrder(false);
     }
@@ -240,7 +241,7 @@ export default function ShopPage() {
       setDeleteOrderTarget(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete purchase');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete purchase');
     } finally {
       setDeletingOrder(false);
     }

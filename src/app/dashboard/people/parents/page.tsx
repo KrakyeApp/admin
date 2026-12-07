@@ -34,6 +34,7 @@ import {
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 export default function ParentsPage() {
   const router = useRouter();
@@ -150,7 +151,7 @@ export default function ParentsPage() {
       setModalOpen(false);
       await loadData();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingParent
@@ -173,7 +174,7 @@ export default function ParentsPage() {
       await updateMember(token, parent.membershipId, { status: nextStatus });
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update parent status.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update parent status.');
     } finally {
       setTogglingId(null);
     }
@@ -192,7 +193,7 @@ export default function ParentsPage() {
       await loadData();
     } catch (err) {
       setConfirmDeleteParent(null);
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete parent.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete parent.');
     } finally {
       setDeleting(false);
     }

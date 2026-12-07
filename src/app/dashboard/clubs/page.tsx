@@ -35,6 +35,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 export default function ClubsPage() {
   const [clubs, setClubs] = useState<Club[]>([]);
@@ -183,7 +184,7 @@ export default function ClubsPage() {
       setShowClubForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save club');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save club');
     } finally {
       setSavingClub(false);
     }
@@ -202,7 +203,7 @@ export default function ClubsPage() {
       setShowMemberForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add member');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to add member');
     }
   }
 
@@ -213,7 +214,7 @@ export default function ClubsPage() {
       await deleteClub(token, targetClubId);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete club');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete club');
     }
   }
 

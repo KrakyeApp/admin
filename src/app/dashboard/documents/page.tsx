@@ -38,6 +38,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
+import { toast } from '@/lib/toast';
 
 const CATEGORIES = [
   'Birth Certificate',
@@ -93,7 +94,6 @@ export default function DocumentsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [uploadResult, setUploadResult] = useState<DocumentUploadResult | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<'idle' | 'uploading' | 'done'>('idle');
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -133,14 +133,12 @@ export default function DocumentsPage() {
     setFile(null);
     setUploadResult(null);
     setUploadProgress('idle');
-    setUploadError(null);
     setShowForm(false);
   }
 
   async function handleFileSelect(selected: File) {
     setFile(selected);
     setUploadResult(null);
-    setUploadError(null);
     setUploadProgress('uploading');
     setUploading(true);
 
@@ -157,7 +155,7 @@ export default function DocumentsPage() {
       setUploadResult(result);
       setUploadProgress('done');
     } catch (err) {
-      setUploadError(err instanceof ApiClientError ? err.message : 'Upload failed. Try again.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Upload failed. Try again.');
       setUploadProgress('idle');
       setFile(null);
     } finally {
@@ -196,7 +194,7 @@ export default function DocumentsPage() {
       resetForm();
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save document');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save document');
     } finally {
       setSubmitting(false);
     }
@@ -323,13 +321,6 @@ export default function DocumentsPage() {
                     </p>
                   </div>
                 )}
-              </div>
-            )}
-
-            {uploadError && (
-              <div className="mt-2 flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                {uploadError}
               </div>
             )}
           </div>

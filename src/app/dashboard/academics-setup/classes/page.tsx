@@ -33,6 +33,7 @@ import {
   type SubjectAssignment,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 export default function ClassesPage() {
   const [years, setYears] = useState<AcademicYear[]>([]);
@@ -218,7 +219,7 @@ export default function ClassesPage() {
       setModalOpen(false);
       await loadClasses(selectedYearId);
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingId
@@ -242,7 +243,7 @@ export default function ClassesPage() {
       setConfirmDeleteClass(null);
       await loadClasses(selectedYearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete class.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete class.');
       setConfirmDeleteClass(null);
     } finally {
       setDeleting(false);
@@ -298,7 +299,7 @@ export default function ClassesPage() {
       setBulkModalOpen(false);
       await loadClasses(selectedYearId);
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError ? err.message : 'Failed to generate classes from grades.',
       );
     } finally {
@@ -344,7 +345,7 @@ export default function ClassesPage() {
       }
       await loadClasses(selectedYearId);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update subject teacher.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update subject teacher.');
     } finally {
       setSavingAssignmentSubjectId(null);
     }

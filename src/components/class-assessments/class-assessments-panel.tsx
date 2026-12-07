@@ -19,6 +19,7 @@ import {
   type SubjectAssignment,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class test',
@@ -822,7 +823,6 @@ function AssessmentModal({
   const [maxScore, setMaxScore] = useState(String(assessment.maxScore));
   const [weight, setWeight] = useState(assessment.weight === undefined ? '' : String(assessment.weight));
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     const token = getAccessToken();
@@ -862,13 +862,13 @@ function AssessmentModal({
     const trimmed = name.trim();
     const max = Number(maxScore);
     const weightValue = weight.trim() === '' ? null : Number(weight);
-    if (!trimmed) return setSaveError('Enter a name.');
-    if (!Number.isFinite(max) || max <= 0) return setSaveError('The maximum score must be more than 0.');
+    if (!trimmed) return toast.error('Enter a name.');
+    if (!Number.isFinite(max) || max <= 0) return toast.error('The maximum score must be more than 0.');
     if (highestScore !== null && max < highestScore) {
-      return setSaveError(`A student already scored ${formatScore(highestScore)}. The maximum score cannot be lower than that.`);
+      return toast.error(`A student already scored ${formatScore(highestScore)}. The maximum score cannot be lower than that.`);
     }
     if (weightValue !== null && (!Number.isFinite(weightValue) || weightValue < 0 || weightValue > 100)) {
-      return setSaveError('The weight must be between 0 and 100.');
+      return toast.error('The weight must be between 0 and 100.');
     }
     const payload: { name?: string; maxScore?: number; weight?: number | null } = {};
     if (trimmed !== assessment.name) payload.name = trimmed;
@@ -879,13 +879,12 @@ function AssessmentModal({
       return;
     }
     setSaving(true);
-    setSaveError('');
     try {
       const res = await updateAssessment(token, assessment._id, payload);
       onSaved(res.assessment);
       setEditing(false);
     } catch (err) {
-      setSaveError(errorText(err, 'Could not save the assessment.'));
+      toast.error(errorText(err, 'Could not save the assessment.'));
     } finally {
       setSaving(false);
     }
@@ -994,13 +993,11 @@ function AssessmentModal({
                 ? `Grades keep their marks; percentages follow the new maximum. Highest score given: ${formatScore(highestScore)}.`
                 : 'No grades have been entered yet.'}
             </p>
-            {saveError ? <p className="text-xs text-red-600">{saveError}</p> : null}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setEditing(false);
-                  setSaveError('');
                   setName(assessment.name);
                   setMaxScore(String(assessment.maxScore));
                   setWeight(assessment.weight === undefined ? '' : String(assessment.weight));

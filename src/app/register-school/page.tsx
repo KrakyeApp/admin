@@ -21,6 +21,7 @@ import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { CountryPicker, getCountryLabel } from '@/components/country-picker';
 import { ApiClientError, registerSchool } from '@/lib/api-client';
 import { saveTokens } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 export default function RegisterSchoolPage() {
   const router = useRouter();
@@ -41,13 +42,11 @@ export default function RegisterSchoolPage() {
   // Step 3: Terms agreement
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
-  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   function goToStep2() {
-    setError(null);
     if (schoolName.trim().length < 2) {
-      setError('Please enter your school name.');
+      toast.error('Please enter your school name.');
       return;
     }
     setStep(2);
@@ -55,17 +54,16 @@ export default function RegisterSchoolPage() {
 
   function goToStep3(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     if (!firstName.trim() || !lastName.trim()) {
-      setError('Please enter your first and last name.');
+      toast.error('Please enter your first and last name.');
       return;
     }
     if (!email.trim()) {
-      setError('Please enter a valid email address.');
+      toast.error('Please enter a valid email address.');
       return;
     }
     if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      toast.error('Password must be at least 8 characters.');
       return;
     }
     setStep(3);
@@ -73,9 +71,8 @@ export default function RegisterSchoolPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     if (!agreedToTerms) {
-      setError('Please accept the Terms of Service and Privacy Policy to continue.');
+      toast.error('Please accept the Terms of Service and Privacy Policy to continue.');
       return;
     }
     setIsSubmitting(true);
@@ -101,9 +98,9 @@ export default function RegisterSchoolPage() {
       router.replace('/dashboard');
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message);
+        toast.error(err.message);
       } else {
-        setError('Unable to reach the Krakye API. Make sure the backend server is running.');
+        toast.error('Unable to reach the Krakye API. Make sure the backend server is running.');
       }
       setIsSubmitting(false);
     }
@@ -166,14 +163,6 @@ export default function RegisterSchoolPage() {
         {/* Right Form Panel */}
         <section className="md:col-span-8 p-8 sm:p-10 flex flex-col justify-between">
           <div>
-            {error && (
-              <div
-                role="alert"
-                className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
-              >
-                {error}
-              </div>
-            )}
 
             {step === 1 && (
               <div className="space-y-4">

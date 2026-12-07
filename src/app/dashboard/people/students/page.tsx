@@ -47,6 +47,7 @@ import {
   type StudentStatus,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 const STATUS_BADGE: Record<StudentStatus, string> = {
   active: 'bg-emerald-50 text-emerald-700',
@@ -181,7 +182,7 @@ export default function StudentsPage() {
       await updateStudent(token, target._id, { photoUrl: uploaded.url });
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
     } finally {
       setUploadingId(null);
     }
@@ -234,7 +235,7 @@ export default function StudentsPage() {
       setModalOpen(false);
       await loadData();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingStudent
@@ -258,7 +259,7 @@ export default function StudentsPage() {
       await loadData();
     } catch (err) {
       setConfirmDeleteStudent(null);
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete student.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete student.');
     } finally {
       setDeleting(false);
     }
@@ -281,7 +282,7 @@ export default function StudentsPage() {
       setGuardianStudent(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to link guardian.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to link guardian.');
     } finally {
       setLinkingGuardian(false);
     }

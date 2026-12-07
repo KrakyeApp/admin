@@ -44,6 +44,7 @@ import {
   type SchoolMember,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 export default function TeachersPage() {
   const router = useRouter();
@@ -154,7 +155,7 @@ export default function TeachersPage() {
       await updateMember(token, target.membershipId, { photoUrl: uploaded.url });
       await loadTeachers();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
     } finally {
       setUploadingId(null);
     }
@@ -197,7 +198,7 @@ export default function TeachersPage() {
       setModalOpen(false);
       await loadTeachers();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingTeacher
@@ -220,7 +221,7 @@ export default function TeachersPage() {
       await updateMember(token, teacher.membershipId, { status: nextStatus });
       await loadTeachers();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError ? err.message : 'Failed to update teacher status.',
       );
     } finally {
@@ -241,7 +242,7 @@ export default function TeachersPage() {
       await loadTeachers();
     } catch (err) {
       setConfirmDeleteTeacher(null);
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete teacher.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete teacher.');
     } finally {
       setDeleting(false);
     }

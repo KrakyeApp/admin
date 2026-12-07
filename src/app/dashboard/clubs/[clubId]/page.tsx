@@ -42,6 +42,7 @@ import {
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 function getStudentId(membership: ClubMembership): string {
   return typeof membership.studentId === 'string'
@@ -57,7 +58,6 @@ export default function ClubDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [savingMember, setSavingMember] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [studentViewMode, setStudentViewMode] = useState<'grid' | 'list'>('grid');
   const [showAddMember, setShowAddMember] = useState(false);
@@ -83,7 +83,7 @@ export default function ClubDetailsPage() {
   const loadClub = useCallback(async () => {
     const token = getAccessToken();
     if (!token || !clubId) {
-      setError('Sign in again to view this club.');
+      toast.error('Sign in again to view this club.');
       setLoading(false);
       return;
     }
@@ -145,7 +145,6 @@ export default function ClubDetailsPage() {
     if (!token || !club || !editName.trim()) return;
     setSavingClub(true);
     setError(null);
-    setNotice(null);
     try {
       const uploadedUrl = editImage ? (await uploadImage(token, editImage)).url : undefined;
       await updateClub(token, club._id, {
@@ -157,9 +156,9 @@ export default function ClubDetailsPage() {
       });
       setShowEditModal(false);
       await loadClub();
-      setNotice('Club details updated.');
+      toast.success('Club details updated.');
     } catch (saveError) {
-      setError(
+      toast.error(
         saveError instanceof ApiClientError ? saveError.message : 'Failed to update club.',
       );
     } finally {
@@ -215,7 +214,7 @@ export default function ClubDetailsPage() {
 
     const token = getAccessToken();
     if (!token) {
-      setError('Sign in again to search for students.');
+      toast.error('Sign in again to search for students.');
       return;
     }
 
@@ -243,7 +242,6 @@ export default function ClubDetailsPage() {
 
     setSavingMember(true);
     setError(null);
-    setNotice(null);
     try {
       await addClubMembership(token, { clubId: club._id, studentId, role });
       setStudentId('');
@@ -251,9 +249,9 @@ export default function ClubDetailsPage() {
       setRole('member');
       setShowAddMember(false);
       await loadClub();
-      setNotice('Student added to the club.');
+      toast.success('Student added to the club.');
     } catch (addError) {
-      setError(
+      toast.error(
         addError instanceof ApiClientError ? addError.message : 'Failed to add student to club.',
       );
     } finally {
@@ -265,13 +263,12 @@ export default function ClubDetailsPage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     try {
       await removeClubMembership(token, membershipId);
       await loadClub();
-      setNotice('Student removed from the club.');
+      toast.success('Student removed from the club.');
     } catch (removeError) {
-      setError(
+      toast.error(
         removeError instanceof ApiClientError
           ? removeError.message
           : 'Failed to remove student from club.',
@@ -304,11 +301,6 @@ export default function ClubDetailsPage() {
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {notice}
         </div>
       )}
 

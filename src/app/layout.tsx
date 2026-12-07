@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { PwaRegistration } from "@/components/pwa-registration";
+import { Toaster } from "@/components/toaster";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full bg-[var(--krakye-bg)] text-[var(--krakye-text)] font-sans">
         <PwaRegistration />
         {children}
+        <Toaster />
       </body>
     </html>
   );

@@ -7,7 +7,6 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import {
   ArrowLeft,
   Briefcase,
-  CheckCircle2,
   GraduationCap,
   Save,
   ShieldAlert,
@@ -31,6 +30,7 @@ import {
   type StaffRecord,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 export default function StaffHrDetailPage() {
   const params = useParams<{ userId: string }>();
@@ -40,7 +40,6 @@ export default function StaffHrDetailPage() {
   const [member, setMember] = useState<SchoolMember | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Profile fields
   const [firstName, setFirstName] = useState('');
@@ -103,7 +102,6 @@ export default function StaffHrDetailPage() {
     if (!token || !member) return;
     setSavingProfile(true);
     setError(null);
-    setNotice(null);
     try {
       const { member: updated } = await updateMember(token, member.membershipId, {
         firstName: firstName.trim(),
@@ -112,9 +110,9 @@ export default function StaffHrDetailPage() {
         phone: phone.trim() || null,
       });
       setMember(updated);
-      setNotice('Profile details saved.');
+      toast.success('Profile details saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update profile');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update profile');
     } finally {
       setSavingProfile(false);
     }
@@ -126,7 +124,6 @@ export default function StaffHrDetailPage() {
     if (!token || !member) return;
     setSavingHr(true);
     setError(null);
-    setNotice(null);
     try {
       await upsertStaffRecord(token, member.userId, {
         department: department.trim() || undefined,
@@ -136,9 +133,9 @@ export default function StaffHrDetailPage() {
         hireDate: hireDate || undefined,
         qualifications: qualifications.trim() || undefined,
       });
-      setNotice('HR & employment record saved.');
+      toast.success('HR & employment record saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save HR record');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save HR record');
     } finally {
       setSavingHr(false);
     }
@@ -149,16 +146,15 @@ export default function StaffHrDetailPage() {
     if (!token || !member) return;
     setTogglingStatus(true);
     setError(null);
-    setNotice(null);
     const nextStatus = member.status === 'suspended' ? 'active' : 'suspended';
     try {
       const { member: updated } = await updateMember(token, member.membershipId, {
         status: nextStatus,
       });
       setMember(updated);
-      setNotice(`Account ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`);
+      toast.success(`Account ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update status');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update status');
     } finally {
       setTogglingStatus(false);
     }
@@ -173,7 +169,7 @@ export default function StaffHrDetailPage() {
       await deleteMember(token, member.membershipId);
       router.push('/dashboard/hr');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to remove staff member');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to remove staff member');
     }
   }
 
@@ -290,13 +286,6 @@ export default function StaffHrDetailPage() {
       {error && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
         </div>
       )}
 

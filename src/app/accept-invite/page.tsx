@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AuthBrandLogo } from '@/components/auth-brand-logo';
 import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { acceptInvite, ApiClientError } from '@/lib/api-client';
+import { toast } from '@/lib/toast';
 
 export default function AcceptInvitePage() {
   const [token, setToken] = useState('');
@@ -13,7 +14,6 @@ export default function AcceptInvitePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [acceptedEmail, setAcceptedEmail] = useState<string | null>(null);
 
@@ -26,20 +26,19 @@ export default function AcceptInvitePage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
 
     if (!token) {
-      setError('This page needs the link from your invite email. Open the email and use its button.');
+      toast.error('This page needs the link from your invite email. Open the email and use its button.');
       return;
     }
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      toast.error('Password must be at least 8 characters long.');
       return;
     }
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      toast.error('Passwords do not match.');
       return;
     }
 
@@ -51,9 +50,9 @@ export default function AcceptInvitePage() {
       setSuccess(true);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message);
+        toast.error(err.message);
       } else {
-        setError('Unable to reach the Krakye API. Please try again.');
+        toast.error('Unable to reach the Krakye API. Please try again.');
       }
     } finally {
       setIsSubmitting(false);
@@ -99,15 +98,6 @@ export default function AcceptInvitePage() {
               Use at least 8 characters. You&apos;ll sign in with your email and this password.
             </p>
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
-            >
-              {error}
-            </div>
-          )}
 
           {success ? (
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 space-y-3">

@@ -25,6 +25,7 @@ import {
   type GradeLevel,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 interface GradeTemplateItem {
   name: string;
@@ -169,7 +170,7 @@ export default function GradeLevelsPage() {
       setModalOpen(false);
       await loadGrades();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingId
@@ -193,7 +194,7 @@ export default function GradeLevelsPage() {
       setConfirmDeleteGrade(null);
       await loadGrades();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete grade level.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete grade level.');
       setConfirmDeleteGrade(null);
     } finally {
       setDeleting(false);
@@ -216,7 +217,7 @@ export default function GradeLevelsPage() {
       setTemplateModalOpen(false);
       await loadGrades();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to apply grade template.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to apply grade template.');
     } finally {
       setApplyingTemplateId(null);
     }

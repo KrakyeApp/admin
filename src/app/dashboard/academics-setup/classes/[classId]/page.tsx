@@ -10,7 +10,6 @@ import {
   BookOpen,
   CalendarCheck,
   Check,
-  CheckCircle2,
   ChevronRight,
   ClipboardCheck,
   Clock,
@@ -67,6 +66,7 @@ import {
   type TimetableSlot,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 function getRefId(val: string | { _id: string } | null): string {
   return val ? (typeof val === 'string' ? val : val._id) : '';
@@ -103,7 +103,6 @@ export default function ClassWorkspacePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Students tab state
   const [studentSearch, setStudentSearch] = useState('');
@@ -301,7 +300,6 @@ export default function ClassWorkspacePage() {
     if (!token || !overview || !enrollStudentId) return;
     setEnrolling(true);
     setError(null);
-    setNotice(null);
     try {
       await createEnrollment(token, {
         studentId: enrollStudentId,
@@ -313,9 +311,9 @@ export default function ClassWorkspacePage() {
       setEnrollSearch('');
       setShowEnrollForm(false);
       await loadWorkspace();
-      setNotice('Student added to class.');
+      toast.success('Student added to class.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to enroll student');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to enroll student');
     } finally {
       setEnrolling(false);
     }
@@ -325,14 +323,13 @@ export default function ClassWorkspacePage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     setReenrollingId(enrollmentId);
     try {
       await updateEnrollment(token, enrollmentId, { status: 'enrolled' });
       await loadWorkspace();
-      setNotice('Student enrolled in this class again.');
+      toast.success('Student enrolled in this class again.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to enroll the student again');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to enroll the student again');
     } finally {
       setReenrollingId(null);
     }
@@ -342,14 +339,13 @@ export default function ClassWorkspacePage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     setWithdrawing(true);
     try {
       await updateEnrollment(token, enrollmentId, { status: 'withdrawn' });
       await loadWorkspace();
-      setNotice('Student enrollment marked as withdrawn.');
+      toast.success('Student enrollment marked as withdrawn.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update enrollment');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update enrollment');
     } finally {
       setWithdrawing(false);
       setWithdrawTarget(null);
@@ -362,7 +358,6 @@ export default function ClassWorkspacePage() {
     if (!token || !overview || !assignSubjectId || !assignTeacherId) return;
     setAssigning(true);
     setError(null);
-    setNotice(null);
     try {
       await upsertSubjectAssignment(token, {
         classSectionId: overview.classSection._id,
@@ -373,9 +368,9 @@ export default function ClassWorkspacePage() {
       setAssignTeacherId('');
       setShowAssignForm(false);
       await loadWorkspace();
-      setNotice('Subject & teacher assigned.');
+      toast.success('Subject & teacher assigned.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to assign subject');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to assign subject');
     } finally {
       setAssigning(false);
     }
@@ -385,13 +380,12 @@ export default function ClassWorkspacePage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     try {
       await unassignSubjectTeacher(token, assignmentId);
       await loadWorkspace();
-      setNotice('Teacher unassigned; the subject remains linked to this class.');
+      toast.success('Teacher unassigned; the subject remains linked to this class.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to unassign teacher');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to unassign teacher');
     }
   }
 
@@ -400,7 +394,6 @@ export default function ClassWorkspacePage() {
     if (!token || !overview) return;
     setSavingAssignment(true);
     setError(null);
-    setNotice(null);
     try {
       if (editAssignmentTeacherId) {
         await upsertSubjectAssignment(token, {
@@ -414,13 +407,13 @@ export default function ClassWorkspacePage() {
       setEditingAssignmentId(null);
       setEditAssignmentTeacherId('');
       await loadWorkspace();
-      setNotice(
+      toast.success(
         editAssignmentTeacherId
           ? 'Subject teacher updated.'
           : 'Teacher unassigned; the subject remains linked to this class.',
       );
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update subject teacher');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update subject teacher');
     } finally {
       setSavingAssignment(false);
     }
@@ -430,15 +423,14 @@ export default function ClassWorkspacePage() {
     const token = getAccessToken();
     if (!token || !overview) return;
     setError(null);
-    setNotice(null);
     try {
       await updateClassSection(token, overview.classSection._id, {
         homeroomTeacherId: nextTeacherId || null,
       });
       await loadWorkspace();
-      setNotice('Class teacher updated.');
+      toast.success('Class teacher updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update class teacher');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update class teacher');
     }
   }
 
@@ -448,7 +440,6 @@ export default function ClassWorkspacePage() {
     if (!token || !overview) return;
     setSavingSettings(true);
     setError(null);
-    setNotice(null);
     try {
       await updateClassSection(token, overview.classSection._id, {
         name: editName.trim(),
@@ -458,9 +449,9 @@ export default function ClassWorkspacePage() {
         homeroomTeacherId: editHomeroomId || null,
       });
       await loadWorkspace();
-      setNotice('Class settings saved.');
+      toast.success('Class settings saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save class settings');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save class settings');
     } finally {
       setSavingSettings(false);
     }
@@ -475,7 +466,7 @@ export default function ClassWorkspacePage() {
       await deleteClassSection(token, overview.classSection._id);
       router.push(`/dashboard/academics-setup/classes?yearId=${overview.academicYear._id}`);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete class');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete class');
       setConfirmDeleteOpen(false);
     } finally {
       setDeletingClass(false);
@@ -643,12 +634,6 @@ export default function ClassWorkspacePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -705,7 +690,6 @@ export default function ClassWorkspacePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
