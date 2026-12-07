@@ -38,9 +38,10 @@ import {
   type StaffType,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { Loader } from '@/components/loader';
+import { toast } from '@/lib/toast';
 
 type Tab = 'people' | 'roles';
-type Notice = { kind: 'success' | 'error'; text: string } | null;
 
 const INPUT_CLASS =
   'w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)]';
@@ -73,7 +74,8 @@ export default function UsersAndRolesPage() {
   const [modules, setModules] = useState<AssignableModule[]>([]);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  /** Shown on the page when Users & Roles can't be loaded; other messages are toasts. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -102,7 +104,7 @@ export default function UsersAndRolesPage() {
       if (error instanceof ApiClientError && error.code === 'PLAN_UPGRADE_REQUIRED') {
         setLocked(true);
       } else {
-        setNotice({ kind: 'error', text: errorText(error, 'Users & Roles could not be loaded.') });
+        setLoadError(errorText(error, 'Users & Roles could not be loaded.'));
       }
     } finally {
       setLoading(false);
@@ -145,16 +147,12 @@ export default function UsersAndRolesPage() {
     const token = getAccessToken();
     if (!token) return;
     setBusyId(person.membershipId);
-    setNotice(null);
     try {
       const res = await updateStaffPerson(token, person.membershipId, payload);
-      setNotice({
-        kind: 'success',
-        text: res.inviteSent ? `${successText} An invite email is on its way.` : successText,
-      });
+      toast.success(res.inviteSent ? `${successText} An invite email is on its way.` : successText);
       await load();
     } catch (error) {
-      setNotice({ kind: 'error', text: errorText(error, 'That change could not be saved.') });
+      toast.error(errorText(error, 'That change could not be saved.'));
     } finally {
       setBusyId(null);
     }
@@ -164,12 +162,11 @@ export default function UsersAndRolesPage() {
     const token = getAccessToken();
     if (!token) return;
     setBusyId(person.membershipId);
-    setNotice(null);
     try {
       await resendStaffInvite(token, person.membershipId);
-      setNotice({ kind: 'success', text: `Invite sent again to ${person.email}.` });
+      toast.success(`Invite sent again to ${person.email}.`);
     } catch (error) {
-      setNotice({ kind: 'error', text: errorText(error, 'The invite could not be sent.') });
+      toast.error(errorText(error, 'The invite could not be sent.'));
     } finally {
       setBusyId(null);
     }
@@ -181,11 +178,11 @@ export default function UsersAndRolesPage() {
     setDeletingRole(true);
     try {
       await deleteAccessRole(token, roleToDelete.id);
-      setNotice({ kind: 'success', text: `${roleToDelete.name} deleted.` });
+      toast.success(`${roleToDelete.name} deleted.`);
       setRoleToDelete(null);
       await load();
     } catch (error) {
-      setNotice({ kind: 'error', text: errorText(error, 'The role could not be deleted.') });
+      toast.error(errorText(error, 'The role could not be deleted.'));
       setRoleToDelete(null);
     } finally {
       setDeletingRole(false);
@@ -223,16 +220,9 @@ export default function UsersAndRolesPage() {
         <BrandBannerIllustration />
       </div>
 
-      {notice && (
-        <div
-          role={notice.kind === 'error' ? 'alert' : 'status'}
-          className={`rounded-2xl px-4 py-3 text-sm border ${
-            notice.kind === 'error'
-              ? 'bg-red-50 border-red-200 text-red-700'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-          }`}
-        >
-          {notice.text}
+      {loadError && (
+        <div role="alert" className="rounded-2xl px-4 py-3 text-sm border bg-red-50 border-red-200 text-red-700">
+          {loadError}
         </div>
       )}
 
@@ -273,7 +263,7 @@ export default function UsersAndRolesPage() {
           </div>
 
           {loading ? (
-            <p className="text-sm text-[var(--krakye-muted)]">Loading...</p>
+            <Loader block />
           ) : tab === 'people' ? (
             <section className="bg-[var(--krakye-surface)] rounded-3xl p-5 sm:p-6 border border-[var(--krakye-border)]/70 shadow-sm space-y-4">
               <div className="relative max-w-sm">
@@ -464,7 +454,7 @@ export default function UsersAndRolesPage() {
           onClose={() => setPersonModalOpen(false)}
           onSaved={async (text) => {
             setPersonModalOpen(false);
-            setNotice({ kind: 'success', text });
+            toast.success(text);
             await load();
           }}
         />
@@ -477,7 +467,7 @@ export default function UsersAndRolesPage() {
           onClose={() => setRoleEditor(null)}
           onSaved={async (text) => {
             setRoleEditor(null);
-            setNotice({ kind: 'success', text });
+            toast.success(text);
             await load();
           }}
         />
@@ -572,7 +562,6 @@ function AddPersonModal({
   const [access, setAccess] = useState<AccessChoice>('none');
   const [sendInvite, setSendInvite] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const emailRequired = staffType === 'teaching' || access !== 'none';
 
@@ -581,7 +570,7 @@ function AddPersonModal({
     const token = getAccessToken();
     if (!token) return;
     if (emailRequired && !email.trim()) {
-      setError(
+      toast.error(
         access !== 'none'
           ? 'An email is needed so they can sign in to the admin panel.'
           : 'Teaching staff need an email to sign in to the Teacher app.',
@@ -589,7 +578,6 @@ function AddPersonModal({
       return;
     }
     setSaving(true);
-    setError(null);
     try {
       const res = await createStaffPerson(token, {
         firstName: firstName.trim(),
@@ -603,18 +591,13 @@ function AddPersonModal({
       const name = `${res.person.firstName} ${res.person.lastName}`;
       await onSaved(res.inviteSent ? `${name} was added and an invite email is on its way.` : `${name} was added.`);
     } catch (err) {
-      setError(errorText(err, 'This person could not be added.'));
+      toast.error(errorText(err, 'This person could not be added.'));
       setSaving(false);
     }
   }
 
   return (
     <ModalFrame title="Add Person" onClose={onClose} onSubmit={handleSubmit}>
-      {error && (
-        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
 
       <div className="flex gap-1 p-1 bg-gray-50 rounded-full border border-gray-100 w-fit">
         {(
@@ -738,7 +721,6 @@ function RoleEditorModal({
     Object.fromEntries((role?.modules ?? []).map((grant) => [grant.module, grant.access])),
   );
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Modules the school uses first; the rest stay pickable for when they are switched on.
   const ordered = useMemo(
@@ -754,11 +736,10 @@ function RoleEditorModal({
       .filter((entry): entry is [string, ModuleAccessLevel] => entry[1] !== 'none')
       .map(([module, access]) => ({ module, access }));
     if (grants.length === 0) {
-      setError('Give the role at least one module.');
+      toast.error('Give the role at least one module.');
       return;
     }
     setSaving(true);
-    setError(null);
     const payload = { name: name.trim(), description: description.trim() || null, modules: grants };
     try {
       if (role) {
@@ -769,18 +750,13 @@ function RoleEditorModal({
         await onSaved(`${payload.name} was created.`);
       }
     } catch (err) {
-      setError(errorText(err, 'The role could not be saved.'));
+      toast.error(errorText(err, 'The role could not be saved.'));
       setSaving(false);
     }
   }
 
   return (
     <ModalFrame title={role ? `Edit ${role.name}` : 'New Role'} onClose={onClose} onSubmit={handleSubmit}>
-      {error && (
-        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label className="block">

@@ -38,6 +38,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
+import { toast } from '@/lib/toast';
 
 export default function LibraryPage() {
   const [tab, setTab] = useState<'books' | 'loans'>('books');
@@ -204,7 +205,7 @@ export default function LibraryPage() {
       setShowBookForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save book');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save book');
     } finally {
       setSavingBook(false);
     }
@@ -227,7 +228,7 @@ export default function LibraryPage() {
       setShowBorrowForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to borrow book');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to borrow book');
     }
   }
 
@@ -238,7 +239,7 @@ export default function LibraryPage() {
       await returnLibraryBook(token, loanId);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to return book');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to return book');
     }
   }
 
@@ -249,7 +250,7 @@ export default function LibraryPage() {
       await deleteLibraryBook(token, bookId);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete book');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete book');
     }
   }
 

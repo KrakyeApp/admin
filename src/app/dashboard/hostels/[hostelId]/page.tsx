@@ -31,6 +31,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 export default function HostelDetailPage() {
   const params = useParams<{ hostelId: string }>();
@@ -41,7 +42,6 @@ export default function HostelDetailPage() {
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [tab, setTab] = useState<'overview' | 'students'>('students');
   const [studentSearch, setStudentSearch] = useState('');
@@ -74,7 +74,7 @@ export default function HostelDetailPage() {
   const loadHostel = useCallback(async () => {
     const token = getAccessToken();
     if (!token || !hostelId) {
-      setError('Sign in again to view this hostel.');
+      toast.error('Sign in again to view this hostel.');
       setLoading(false);
       return;
     }
@@ -148,7 +148,6 @@ export default function HostelDetailPage() {
     if (!token || !hostel || !editName.trim()) return;
     setSavingHostel(true);
     setError(null);
-    setNotice(null);
     try {
       await updateHostel(token, hostel._id, {
         name: editName.trim(),
@@ -159,9 +158,9 @@ export default function HostelDetailPage() {
       });
       setShowEditModal(false);
       await loadHostel();
-      setNotice('Hostel details updated.');
+      toast.success('Hostel details updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update hostel.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update hostel.');
     } finally {
       setSavingHostel(false);
     }
@@ -173,7 +172,6 @@ export default function HostelDetailPage() {
     if (!token || !hostel || !allocationClassId || !allocStudentId || !roomNumber.trim()) return;
     setSavingAlloc(true);
     setError(null);
-    setNotice(null);
     try {
       await allocateHostelRoom(token, {
         hostelId: hostel._id,
@@ -186,9 +184,9 @@ export default function HostelDetailPage() {
       setBedNumber('');
       setShowAllocModal(false);
       await loadHostel();
-      setNotice('Student allocated to room.');
+      toast.success('Student allocated to room.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to allocate room.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to allocate room.');
     } finally {
       setSavingAlloc(false);
     }
@@ -198,13 +196,12 @@ export default function HostelDetailPage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     try {
       await vacateHostelAllocation(token, allocationId);
       await loadHostel();
-      setNotice('Student vacated from room.');
+      toast.success('Student vacated from room.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to vacate bed.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to vacate bed.');
     }
   }
 
@@ -243,11 +240,6 @@ export default function HostelDetailPage() {
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {notice}
         </div>
       )}
 

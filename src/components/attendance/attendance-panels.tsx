@@ -40,6 +40,8 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { Loader } from '@/components/loader';
+import { toast } from '@/lib/toast';
 
 
 const STATUS_OPTIONS: {
@@ -652,7 +654,6 @@ export function StudentAttendanceTab({
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
   const {
     holiday,
     loadingEvents,
@@ -886,7 +887,6 @@ export function StudentAttendanceTab({
     if (!token) return;
     setSaving(true);
     setError(null);
-    setSuccess(false);
     try {
       await markClassAttendance(token, selectedClassId, {
         date,
@@ -903,10 +903,9 @@ export function StudentAttendanceTab({
       }
       setSavedSummary(counts);
       void loadTrend();
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      toast.success('Attendance saved.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save attendance');
+      toast.error(e instanceof Error ? e.message : 'Failed to save attendance');
     } finally {
       setSaving(false);
     }
@@ -1260,10 +1259,7 @@ export function StudentAttendanceTab({
         {rows.length > 0 && !holiday && (
           <div className="flex items-center justify-between px-5 py-4 border-t border-gray-100 bg-gray-50/40">
             {error && <p className="text-xs text-red-500">{error}</p>}
-            {success && (
-              <p className="text-xs text-emerald-600 font-semibold">✓ Attendance saved!</p>
-            )}
-            {!error && !success && <span />}
+            {!error && <span />}
             <button
               type="button"
               onClick={handleSave}
@@ -1347,7 +1343,6 @@ export function TeacherAttendanceTab({
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
   const {
     holiday,
     loadingEvents,
@@ -1519,7 +1514,6 @@ export function TeacherAttendanceTab({
     if (!token) return;
     setSaving(true);
     setError(null);
-    setSuccess(false);
     try {
       await markTeacherAttendance(token, {
         date,
@@ -1536,10 +1530,9 @@ export function TeacherAttendanceTab({
       }
       setSavedSummary(counts);
       void loadTrend();
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      toast.success('Attendance saved.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save attendance');
+      toast.error(e instanceof Error ? e.message : 'Failed to save attendance');
     } finally {
       setSaving(false);
     }
@@ -1648,7 +1641,7 @@ export function TeacherAttendanceTab({
           <div className="flex items-center gap-2.5 flex-wrap">
             <h3 className="text-sm font-semibold text-[var(--krakye-text)]">
               {loading
-                ? 'Loading…'
+                ? <Loader size="sm" />
                 : isMarkable
                   ? `${rows.length} teacher${rows.length !== 1 ? 's' : ''}`
                   : `${historyRows.length} attendance record${historyRows.length !== 1 ? 's' : ''}`}
@@ -1829,10 +1822,7 @@ export function TeacherAttendanceTab({
         {rows.length > 0 && !holiday && (
           <div className="flex items-center justify-between px-5 py-4 border-t border-gray-100 bg-gray-50/40">
             {error && <p className="text-xs text-red-500">{error}</p>}
-            {success && (
-              <p className="text-xs text-emerald-600 font-semibold">✓ Attendance saved!</p>
-            )}
-            {!error && !success && <span />}
+            {!error && <span />}
             <button
               type="button"
               onClick={handleSave}

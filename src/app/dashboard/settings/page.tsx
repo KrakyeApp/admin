@@ -5,8 +5,8 @@ import { StyledSelect } from '@/components/styled-select';
 import {
   Building2,
   Camera,
-  CheckCircle2,
   Clock,
+  CreditCard,
   Eye,
   EyeOff,
   KeyRound,
@@ -16,8 +16,10 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CountryPicker } from '@/components/country-picker';
+import { OnlinePaymentsSettings } from '@/components/fees/online-payments-settings';
 import { useAdmin } from '@/lib/admin-context';
 import {
   ApiClientError,
@@ -28,25 +30,35 @@ import {
   uploadSchoolCrest,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
-type Tab = 'school' | 'profile' | 'security';
+type Tab = 'school' | 'payments' | 'profile' | 'security';
+
+function isTab(value: string | null): value is Tab {
+  return value === 'school' || value === 'payments' || value === 'profile' || value === 'security';
+}
 
 export default function SettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsContent />
+    </Suspense>
+  );
+}
+
+function SettingsContent() {
   const { bootstrap, refreshBootstrap } = useAdmin();
   const isFullAdmin = bootstrap?.user.role === 'school_admin';
-  const [tab, setTab] = useState<Tab>('school');
+  // The tab follows ?tab= in the address, also when a link changes it while Settings is open.
+  const searchTab = useSearchParams().get('tab');
+  const [tab, setTab] = useState<Tab>(isTab(searchTab) ? searchTab : 'school');
+  const [seenSearchTab, setSeenSearchTab] = useState(searchTab);
+  if (searchTab !== seenSearchTab) {
+    setSeenSearchTab(searchTab);
+    setTab(isTab(searchTab) ? searchTab : 'school');
+  }
   // Staff with a role only manage their own profile here.
-  const activeTab: Tab = !isFullAdmin && tab === 'school' ? 'profile' : tab;
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get('tab');
-    if (t === 'school' || t === 'profile' || t === 'security') {
-      Promise.resolve().then(() => {
-        setTab(t);
-      });
-    }
-  }, []);
+  const activeTab: Tab = !isFullAdmin && (tab === 'school' || tab === 'payments') ? 'profile' : tab;
 
   // --- School tab state ---
   const [schoolName, setSchoolName] = useState(bootstrap?.school.name ?? '');
@@ -71,8 +83,6 @@ export default function SettingsPage() {
   );
   const [uploadingCrest, setUploadingCrest] = useState(false);
   const [savingSchool, setSavingSchool] = useState(false);
-  const [schoolSuccess, setSchoolSuccess] = useState(false);
-  const [schoolError, setSchoolError] = useState<string | null>(null);
   const crestInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- Profile tab state ---
@@ -82,8 +92,6 @@ export default function SettingsPage() {
   const [photoUrl, setPhotoUrl] = useState(bootstrap?.user.photoUrl ?? '');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileSuccess, setProfileSuccess] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- Security tab state ---
@@ -93,8 +101,6 @@ export default function SettingsPage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!bootstrap) return;
@@ -105,7 +111,9 @@ export default function SettingsPage() {
       setCurrency(bootstrap.school.settings.currency ?? 'GHS');
       setTimezone(bootstrap.school.settings.timezone ?? 'Africa/Accra');
       setCalendarType(bootstrap.school.settings.academicCalendarType ?? 'terms');
-      setTeacherAttendanceStartTime(bootstrap.school.settings.teacherAttendanceStartTime ?? '08:00');
+      setTeacherAttendanceStartTime(
+        bootstrap.school.settings.teacherAttendanceStartTime ?? '08:00',
+      );
       setGeofenceLatitude(
         bootstrap.school.settings.teacherAttendanceGeofence?.latitude.toString() ?? '',
       );
@@ -134,7 +142,6 @@ export default function SettingsPage() {
     if (!token) return;
 
     setUploadingCrest(true);
-    setSchoolError(null);
     try {
       const result = await uploadSchoolCrest(token, file);
       if (result.crestUrl) {
@@ -142,7 +149,9 @@ export default function SettingsPage() {
       }
       await refreshBootstrap();
     } catch (err) {
-      setSchoolError(err instanceof ApiClientError ? err.message : 'Failed to upload school crest.');
+      toast.error(
+        err instanceof ApiClientError ? err.message : 'Failed to upload school crest.',
+      );
     } finally {
       setUploadingCrest(false);
     }
@@ -151,14 +160,14 @@ export default function SettingsPage() {
   async function handleSchoolSave(e: FormEvent) {
     e.preventDefault();
     if (!schoolName.trim()) {
-      setSchoolError('School name is required.');
+      toast.error('School name is required.');
       return;
     }
 
     const latitude = geofenceLatitude.trim();
     const longitude = geofenceLongitude.trim();
     if (Boolean(latitude) !== Boolean(longitude)) {
-      setSchoolError('Enter both geofence coordinates, or leave both blank to disable geofencing.');
+      toast.error('Enter both geofence coordinates, or leave both blank to disable geofencing.');
       return;
     }
 
@@ -179,11 +188,11 @@ export default function SettingsPage() {
         parsedLongitude < -180 ||
         parsedLongitude > 180
       ) {
-        setSchoolError('Enter valid latitude and longitude coordinates.');
+        toast.error('Enter valid latitude and longitude coordinates.');
         return;
       }
       if (!Number.isFinite(parsedRadius) || parsedRadius < 1 || parsedRadius > 20000) {
-        setSchoolError('Geofence radius must be between 1 and 20,000 metres.');
+        toast.error('Geofence radius must be between 1 and 20,000 metres.');
         return;
       }
       teacherAttendanceGeofence = {
@@ -193,8 +202,6 @@ export default function SettingsPage() {
       };
     }
 
-    setSchoolError(null);
-    setSchoolSuccess(false);
     setSavingSchool(true);
     const token = getAccessToken();
     if (!token) return;
@@ -213,10 +220,11 @@ export default function SettingsPage() {
         },
       });
       await refreshBootstrap();
-      setSchoolSuccess(true);
-      setTimeout(() => setSchoolSuccess(false), 3000);
+      toast.success('School settings updated.');
     } catch (err) {
-      setSchoolError(err instanceof ApiClientError ? err.message : 'Failed to save school settings.');
+      toast.error(
+        err instanceof ApiClientError ? err.message : 'Failed to save school settings.',
+      );
     } finally {
       setSavingSchool(false);
     }
@@ -230,16 +238,14 @@ export default function SettingsPage() {
     if (!token) return;
 
     setUploadingPhoto(true);
-    setProfileError(null);
     try {
       const result = await uploadImage(token, file);
       setPhotoUrl(result.url);
       await updateProfile(token, { photoUrl: result.url });
       await refreshBootstrap();
-      setProfileSuccess(true);
-      setTimeout(() => setProfileSuccess(false), 3000);
+      toast.success('Profile updated.');
     } catch (err) {
-      setProfileError(err instanceof ApiClientError ? err.message : 'Failed to upload photo.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload photo.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -248,11 +254,9 @@ export default function SettingsPage() {
   async function handleProfileSave(e: FormEvent) {
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim()) {
-      setProfileError('First name and last name are required.');
+      toast.error('First name and last name are required.');
       return;
     }
-    setProfileError(null);
-    setProfileSuccess(false);
     setSavingProfile(true);
     const token = getAccessToken();
     if (!token) return;
@@ -265,10 +269,9 @@ export default function SettingsPage() {
         photoUrl: photoUrl || null,
       });
       await refreshBootstrap();
-      setProfileSuccess(true);
-      setTimeout(() => setProfileSuccess(false), 3000);
+      toast.success('Profile updated.');
     } catch (err) {
-      setProfileError(err instanceof ApiClientError ? err.message : 'Failed to save profile.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save profile.');
     } finally {
       setSavingProfile(false);
     }
@@ -276,15 +279,13 @@ export default function SettingsPage() {
 
   async function handlePasswordSave(e: FormEvent) {
     e.preventDefault();
-    setPasswordError(null);
-    setPasswordSuccess(false);
 
     if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters.');
+      toast.error('New password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('Passwords do not match.');
+      toast.error('Passwords do not match.');
       return;
     }
 
@@ -294,22 +295,19 @@ export default function SettingsPage() {
 
     try {
       await changePassword(token, currentPassword, newPassword);
-      setPasswordSuccess(true);
+      toast.success('Password changed. Use it next time you sign in.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setTimeout(() => setPasswordSuccess(false), 4000);
     } catch (err) {
-      setPasswordError(
-        err instanceof ApiClientError ? err.message : 'Failed to change password.',
-      );
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to change password.');
     } finally {
       setSavingPassword(false);
     }
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Page heading */}
       <div>
         <h1 className="text-2xl font-bold text-[var(--krakye-text)]">Settings</h1>
@@ -319,42 +317,45 @@ export default function SettingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 bg-[var(--krakye-bg)] rounded-xl border border-[var(--krakye-border)]">
+      <div className="flex w-fit max-w-full gap-1 p-1 overflow-x-auto bg-[var(--krakye-bg)] rounded-xl border border-[var(--krakye-border)]">
         {(
           [
             { id: 'school', label: 'School', icon: Building2 },
+            { id: 'payments', label: 'Online Payments', icon: CreditCard },
             { id: 'profile', label: 'Profile', icon: User },
             { id: 'security', label: 'Security', icon: KeyRound },
           ] as { id: Tab; label: string; icon: typeof User }[]
-        ).filter(({ id }) => isFullAdmin || id !== 'school').map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-full transition cursor-pointer ${
-              activeTab === id
-                ? 'bg-[var(--krakye-surface)] text-[var(--krakye-purple)] shadow-sm'
-                : 'text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]'
-            }`}
-          >
-            <Icon className="w-4 h-4" />
-            {label}
-          </button>
-        ))}
+        )
+          .filter(({ id }) => isFullAdmin || (id !== 'school' && id !== 'payments'))
+          .map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`shrink-0 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-full transition cursor-pointer ${
+                activeTab === id
+                  ? 'bg-[var(--krakye-surface)] text-[var(--krakye-purple)] shadow-sm'
+                  : 'text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
       </div>
 
       {/* School Tab */}
       {activeTab === 'school' && (
         <form
           onSubmit={handleSchoolSave}
-          className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden"
+          className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"
         >
           {/* School Crest section */}
-          <div className="p-6 border-b border-[var(--krakye-border)]/70">
-            <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide mb-4">
+          <div className="p-6 border-b lg:border-b-0 lg:border-r border-[var(--krakye-border)]/70 lg:flex lg:flex-col lg:items-center lg:justify-center lg:text-center">
+            <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-4">
               School Crest
             </p>
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-5 lg:flex-col">
               <div className="relative">
                 <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)]/50 text-[var(--krakye-purple)] text-2xl font-bold flex items-center justify-center shrink-0 p-1">
                   {crestUrl ? (
@@ -365,7 +366,7 @@ export default function SettingsPage() {
                       className="w-full h-full object-contain rounded-full"
                     />
                   ) : (
-                    schoolName[0]?.toUpperCase() ?? 'K'
+                    (schoolName[0]?.toUpperCase() ?? 'K')
                   )}
                 </div>
                 {uploadingCrest && (
@@ -375,7 +376,7 @@ export default function SettingsPage() {
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 lg:flex lg:flex-col lg:items-center">
                 <input
                   ref={crestInputRef}
                   type="file"
@@ -409,28 +410,27 @@ export default function SettingsPage() {
 
           {/* School Details section */}
           <div className="p-6 space-y-4">
-            <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-2">
               School Details
             </p>
 
-            <div>
-              <label
-                htmlFor="schoolName"
-                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-              >
-                School Name
-              </label>
-              <input
-                id="schoolName"
-                type="text"
-                required
-                value={schoolName}
-                onChange={(e) => setSchoolName(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="schoolName"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  School Name
+                </label>
+                <input
+                  id="schoolName"
+                  type="text"
+                  required
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                   School Code
@@ -455,7 +455,7 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <div>
                 <label
                   htmlFor="country"
@@ -481,9 +481,6 @@ export default function SettingsPage() {
                   className="w-full px-3.5 py-2.5 text-sm uppercase rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label
                   htmlFor="timezone"
@@ -521,7 +518,7 @@ export default function SettingsPage() {
 
             <div className="border-t border-[var(--krakye-border)]/70 pt-5 space-y-4">
               <div>
-                <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide">
+                <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide">
                   Teacher Attendance
                 </p>
                 <p className="text-xs text-[var(--krakye-muted)] mt-1">
@@ -529,14 +526,14 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div>
                   <label
                     htmlFor="teacherAttendanceStartTime"
                     className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    Late after
+                    Late After
                   </label>
                   <input
                     id="teacherAttendanceStartTime"
@@ -553,7 +550,7 @@ export default function SettingsPage() {
                     className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
                   >
                     <MapPin className="w-3.5 h-3.5" />
-                    Geofence radius (metres)
+                    Geofence Radius (Metres)
                   </label>
                   <input
                     id="geofenceRadius"
@@ -567,18 +564,12 @@ export default function SettingsPage() {
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition disabled:opacity-50"
                   />
                 </div>
-              </div>
-              <p className="text-xs text-[var(--krakye-muted)]">
-                Check-ins after this time are marked late.
-              </p>
-
-              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="geofenceLatitude"
                     className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
                   >
-                    School latitude
+                    School Latitude
                   </label>
                   <input
                     id="geofenceLatitude"
@@ -598,7 +589,7 @@ export default function SettingsPage() {
                     htmlFor="geofenceLongitude"
                     className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
                   >
-                    School longitude
+                    School Longitude
                   </label>
                   <input
                     id="geofenceLongitude"
@@ -615,22 +606,10 @@ export default function SettingsPage() {
                 </div>
               </div>
               <p className="text-xs text-[var(--krakye-muted)]">
-                Leave both coordinates blank to allow check-in without location verification.
+                Check-ins after the Late After time are marked late. Leave both coordinates blank to
+                allow check-in without location verification.
               </p>
             </div>
-
-            {schoolError && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-                {schoolError}
-              </div>
-            )}
-
-            {schoolSuccess && (
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                School settings updated successfully.
-              </div>
-            )}
 
             <div className="flex justify-end pt-1">
               <button
@@ -650,19 +629,23 @@ export default function SettingsPage() {
       {activeTab === 'profile' && (
         <form
           onSubmit={handleProfileSave}
-          className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden"
+          className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"
         >
           {/* Photo section */}
-          <div className="p-6 border-b border-[var(--krakye-border)]/70">
-            <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide mb-4">
+          <div className="p-6 border-b lg:border-b-0 lg:border-r border-[var(--krakye-border)]/70 lg:flex lg:flex-col lg:items-center lg:justify-center lg:text-center">
+            <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-4">
               Profile Photo
             </p>
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-5 lg:flex-col">
               <div className="relative">
                 <div className="w-20 h-20 rounded-full overflow-hidden bg-[var(--krakye-purple)] text-white text-2xl font-bold flex items-center justify-center shrink-0">
                   {photoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={photoUrl} alt="Profile photo" className="w-full h-full object-cover" />
+                    <img
+                      src={photoUrl}
+                      alt="Profile photo"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     initials
                   )}
@@ -674,7 +657,7 @@ export default function SettingsPage() {
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 lg:flex lg:flex-col lg:items-center">
                 <input
                   ref={photoInputRef}
                   type="file"
@@ -708,11 +691,11 @@ export default function SettingsPage() {
 
           {/* Name section */}
           <div className="p-6 space-y-4">
-            <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-2">
               Personal Information
             </p>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <div>
                 <label
                   htmlFor="firstName"
@@ -745,55 +728,41 @@ export default function SettingsPage() {
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                 />
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="phone"
-                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-              >
-                Phone Number
-              </label>
-              <input
-                id="phone"
-                type="tel"
-                autoComplete="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-              />
-              <p className="text-xs text-[var(--krakye-muted)] mt-1">
-                Account phone number; it must not be assigned to another user.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
-                Email Address
-              </label>
-              <input
-                type="email"
-                disabled
-                value={bootstrap.user.email}
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-bg)] text-[var(--krakye-muted)] cursor-not-allowed"
-              />
-              <p className="text-xs text-[var(--krakye-muted)] mt-1">
-                Email address cannot be changed here.
-              </p>
-            </div>
-
-            {profileError && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-                {profileError}
+              <div>
+                <label
+                  htmlFor="phone"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  Phone Number
+                </label>
+                <input
+                  id="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+                <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                  Account phone number; it must not be assigned to another user.
+                </p>
               </div>
-            )}
 
-            {profileSuccess && (
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                Profile updated successfully.
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  disabled
+                  value={bootstrap.user.email}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-bg)] text-[var(--krakye-muted)] cursor-not-allowed"
+                />
+                <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                  Email address cannot be changed here.
+                </p>
               </div>
-            )}
+            </div>
 
             <div className="flex justify-end pt-1">
               <button
@@ -809,112 +778,103 @@ export default function SettingsPage() {
         </form>
       )}
 
+      {activeTab === 'payments' && <OnlinePaymentsSettings />}
+
       {/* Security Tab */}
       {activeTab === 'security' && (
         <form
           onSubmit={handlePasswordSave}
           className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] p-6 space-y-4"
         >
-          <p className="text-xs font-semibold text-[var(--krakye-text)] uppercase tracking-wide mb-2">
+          <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-2">
             Change Password
           </p>
 
-          <div>
-            <label
-              htmlFor="currentPassword"
-              className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-            >
-              Current Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="currentPassword"
-                type={showCurrent ? 'text' : 'password'}
-                required
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current password"
-                className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent((v) => !v)}
-                aria-label={showCurrent ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]"
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="currentPassword"
+                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
               >
-                {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+                Current Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="currentPassword"
+                  type={showCurrent ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent((v) => !v)}
+                  aria-label={showCurrent ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]"
+                >
+                  {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="newPassword"
-              className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-            >
-              New Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="newPassword"
-                type={showNew ? 'text' : 'password'}
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNew((v) => !v)}
-                aria-label={showNew ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]"
+            <div>
+              <label
+                htmlFor="newPassword"
+                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
               >
-                {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+                New Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="newPassword"
+                  type={showNew ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNew((v) => !v)}
+                  aria-label={showNew ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--krakye-muted)] hover:text-[var(--krakye-text)]"
+                >
+                  {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="confirmPassword"
+                className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+              >
+                Confirm New Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="confirmPassword"
+                  type={showNew ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
             </div>
           </div>
-
-          <div>
-            <label
-              htmlFor="confirmPassword"
-              className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-            >
-              Confirm New Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="confirmPassword"
-                type={showNew ? 'text' : 'password'}
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-              />
-            </div>
-          </div>
-
-          {passwordError && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-              {passwordError}
-            </div>
-          )}
-
-          {passwordSuccess && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              Password changed successfully. Use it on your next sign in.
-            </div>
-          )}
 
           <div className="flex justify-end pt-1">
             <button

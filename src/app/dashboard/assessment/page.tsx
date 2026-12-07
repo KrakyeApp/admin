@@ -48,6 +48,7 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
 
@@ -84,10 +85,14 @@ function getInSessionTermId(terms: Term[]): string {
   })?._id ?? '';
 }
 
+function errorText(err: unknown) {
+  return err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong';
+}
+
 export default function AssessmentPage() {
   const [activeTab, setActiveTab] = useState<AssessmentTab>('assessments');
   const [loading, setLoading] = useState(true);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Reference data
   const [years, setYears] = useState<AcademicYear[]>([]);
@@ -133,16 +138,12 @@ export default function AssessmentPage() {
   const classSubjectsLoading = Boolean(filterClassId && selectedYearId)
     && classSubjectsLoadedFor !== classSubjectsKey;
 
-  const showSuccess = (text: string) => {
-    setBanner({ type: 'success', text });
-    setTimeout(() => setBanner(null), 4000);
-  };
+  const showSuccess = (text: string) => toast.success(text);
 
-  const showError = useCallback((err: unknown) => {
-    const msg =
-      err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong';
-    setBanner({ type: 'error', text: msg });
-  }, []);
+  /** A load that failed: shown inline, above the page. */
+  const showError = useCallback((err: unknown) => setLoadError(errorText(err)), []);
+  /** An action that failed: a toast. */
+  const showActionError = (err: unknown) => toast.error(errorText(err));
 
   const loadReferenceData = useCallback(async () => {
     const token = getAccessToken();
@@ -438,7 +439,7 @@ export default function AssessmentPage() {
       showSuccess(`${workflow.className} approved and marked pending release.`);
       await loadGradeWorkflows();
     } catch (err) {
-      showError(err);
+      showActionError(err);
     } finally {
       setSignoffBusyClassId('');
     }
@@ -456,7 +457,7 @@ export default function AssessmentPage() {
       showSuccess(`${workflow.className} results released.`);
       await loadGradeWorkflows();
     } catch (err) {
-      showError(err);
+      showActionError(err);
     } finally {
       setSignoffBusyClassId('');
     }
@@ -603,16 +604,10 @@ export default function AssessmentPage() {
       )}
 
       {/* Banner */}
-        {banner && (
-          <div
-            className={`flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium border ${
-              banner.type === 'success'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-red-50 text-red-700 border-red-200'
-            }`}
-          >
-            <span>{banner.text}</span>
-            <button onClick={() => setBanner(null)} className="opacity-70 hover:opacity-100">
+        {loadError && (
+          <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            <span>{loadError}</span>
+            <button onClick={() => setLoadError(null)} className="opacity-70 hover:opacity-100" aria-label="Dismiss">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -1403,7 +1398,7 @@ export default function AssessmentPage() {
             showSuccess('Assessment created.');
             await loadAssessmentData();
           }}
-          onError={showError}
+          onError={showActionError}
         />
       )}
 

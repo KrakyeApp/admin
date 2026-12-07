@@ -20,6 +20,7 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 /** A payment receipt to show or download, with whose it is. */
 export type ReceiptTarget = {
@@ -149,7 +150,7 @@ export function addPdfHeader(
   pdf.text(pdf.splitTextToSize(schoolName, 88), 45, 20);
   pdf.setFontSize(10);
   pdf.setTextColor(...PDF_COLORS.primary);
-  pdf.text(title.toUpperCase(), pageWidth - 16, 20, { align: 'right' });
+  pdf.text(title, pageWidth - 16, 20, { align: 'right' });
   pdf.setDrawColor(...PDF_COLORS.line);
   pdf.line(16, 42, pageWidth - 16, 42);
 }
@@ -165,7 +166,7 @@ export function addPdfSectionTitle(pdf: jsPDF, title: string, y: number): number
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(...PDF_COLORS.primary);
-  pdf.text(title.toUpperCase(), 20, y + 6);
+  pdf.text(title, 20, y + 6);
   return y + 14;
 }
 
@@ -301,7 +302,7 @@ export async function downloadStudentBillPdf({
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(...PDF_COLORS.muted);
-  pdf.text('TOTAL AMOUNT DUE', 21, 81);
+  pdf.text('Total Amount Due', 21, 81);
   pdf.setFontSize(13);
   pdf.setTextColor(...PDF_COLORS.primary);
   pdf.text(formatMoney(totalOwed, bill.currency), 21, 88);
@@ -313,7 +314,7 @@ export async function downloadStudentBillPdf({
   if (totalOwed <= 0) {
     pdf.setTextColor(...PDF_COLORS.success);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('PAID', pageWidth - 21, 89, { align: 'right' });
+    pdf.text('Paid', pageWidth - 21, 89, { align: 'right' });
   }
 
   let y = addPdfSectionTitle(pdf, 'Current Academic Year Charges', 101);
@@ -333,12 +334,12 @@ export async function downloadStudentBillPdf({
     });
   }
   y += 3;
-  y = addPdfTotalRow(pdf, 'Subtotal', formatMoney(bill.totalAmount, bill.currency), y);
+  y = addPdfTotalRow(pdf, 'Sub Total', formatMoney(bill.totalAmount, bill.currency), y);
   if (bill.discount > 0) {
     y = addPdfTotalRow(pdf, 'Waivers / Discounts', `-${formatMoney(bill.discount, bill.currency)}`, y);
   }
-  y = addPdfTotalRow(pdf, 'Paid toward current year', formatMoney(bill.amountPaid, bill.currency), y);
-  y = addPdfTotalRow(pdf, 'Current-year balance', formatMoney(bill.currentBalance, bill.currency), y);
+  y = addPdfTotalRow(pdf, 'Paid Toward Current Year', formatMoney(bill.amountPaid, bill.currency), y);
+  y = addPdfTotalRow(pdf, 'Current-Year Balance', formatMoney(bill.currentBalance, bill.currency), y);
 
   y += 4;
   if (bill.arrearsByYear.length > 0 || bill.otherYearBalance > 0) {
@@ -349,14 +350,14 @@ export async function downloadStudentBillPdf({
     if (bill.otherYearBalance > 0) {
       y = addPdfTotalRow(
         pdf,
-        'Other academic year balance',
+        'Other Academic Year Balance',
         formatMoney(bill.otherYearBalance, bill.currency),
         y,
       );
     }
   }
   y += 2;
-  addPdfTotalRow(pdf, 'Total amount due', formatMoney(totalOwed, bill.currency), y, true);
+  addPdfTotalRow(pdf, 'Total Amount Due', formatMoney(totalOwed, bill.currency), y, true);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(8);
@@ -408,10 +409,10 @@ export async function downloadInvoiceBillPdf({
   const summaryTop = 76;
   const summaryWidth = (pageWidth - 32) / 4;
   const summaryItems: Array<[string, string, boolean]> = [
-    ['BILL NUMBER', invoice.invoiceNumber, false],
-    ['ISSUED DATE', formatDate(invoice.issuedAt), false],
-    ['BILL STATUS', invoice.status === 'cancelled' ? 'Cancelled' : 'Issued', false],
-    ['TOTAL AMOUNT', formatMoney(totalAmount, invoice.currency), false],
+    ['Bill Number', invoice.invoiceNumber, false],
+    ['Issued Date', formatDate(invoice.issuedAt), false],
+    ['Bill Status', invoice.status === 'cancelled' ? 'Cancelled' : 'Issued', false],
+    ['Total Amount', formatMoney(totalAmount, invoice.currency), false],
   ];
   pdf.setDrawColor(...PDF_COLORS.line);
   pdf.line(16, summaryTop, pageWidth - 16, summaryTop);
@@ -458,7 +459,7 @@ export async function downloadInvoiceBillPdf({
   y = addPdfTotalRow(pdf, 'Total Amount', formatMoney(totalAmount, invoice.currency), y, true);
   y = addPdfTotalRow(
     pdf,
-    'Bill balance before account payments',
+    'Bill Balance Before Account Payments',
     formatMoney(invoice.balance, invoice.currency),
     y,
   );
@@ -511,10 +512,10 @@ export async function downloadPaymentReceiptPdf({
   const summaryTop = 72;
   const summaryWidth = (pageWidth - 32) / 4;
   const summaryItems: Array<[string, string, boolean]> = [
-    ['ORDER NUMBER', payment.receiptNumber, false],
-    ['TRANSACTION DATE', formatDateTime(payment.paidAt), false],
-    ['PAYMENT STATUS', 'Success', true],
-    ['TOTAL AMOUNT', formatMoney(payment.amount, payment.currency), false],
+    ['Order Number', payment.receiptNumber, false],
+    ['Transaction Date', formatDateTime(payment.paidAt), false],
+    ['Payment Status', 'Success', true],
+    ['Total Amount', formatMoney(payment.amount, payment.currency), false],
   ];
   pdf.setDrawColor(...PDF_COLORS.line);
   pdf.line(16, summaryTop, pageWidth - 16, summaryTop);
@@ -619,18 +620,11 @@ export function StudentFeeAccount({
   const [detailTarget, setDetailTarget] = useState<Invoice | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<ReceiptTarget | null>(null);
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const showSuccess = (text: string) => {
-    setBanner({ type: 'success', text });
-    setTimeout(() => setBanner(null), 4000);
-  };
-  const showError = (err: unknown) => {
-    const text =
-      err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong.';
-    setBanner({ type: 'error', text });
-    setTimeout(() => setBanner(null), 6000);
-  };
+  const showSuccess = (text: string) => toast.success(text);
+  const showError = (err: unknown) =>
+    toast.error(
+      err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong.',
+    );
 
   useEffect(() => {
     let active = true;
@@ -937,17 +931,6 @@ export function StudentFeeAccount({
 
   return (
     <>
-      {banner && (
-        <div
-          className={`mb-4 rounded-2xl border px-4 py-3 text-xs font-semibold ${
-            banner.type === 'success'
-              ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
-              : 'border-red-100 bg-red-50 text-red-700'
-          }`}
-        >
-          {banner.text}
-        </div>
-      )}
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -1625,13 +1608,13 @@ export function StudentAccountBillPreview({
 
             <section className="grid gap-5 border-b border-dashed border-gray-200 py-6 sm:grid-cols-2">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Student</p>
+                <p className="text-xs font-bold tracking-wide text-gray-400">Student</p>
                 <p className="mt-2 text-base font-semibold text-gray-900">{target.studentName}</p>
                 <p className="mt-1 text-sm text-gray-500">Student ID: {target.studentNumber || '—'}</p>
                 <p className="mt-1 text-sm text-gray-500">Academic Year: {target.academicYearName}</p>
               </div>
               <div className="sm:text-right">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Generated</p>
+                <p className="text-xs font-bold tracking-wide text-gray-400">Generated</p>
                 <p className="mt-2 text-sm font-semibold text-gray-800">
                   {new Date().toLocaleDateString('en-GB')}
                 </p>
@@ -1640,13 +1623,13 @@ export function StudentAccountBillPreview({
 
             <section className="my-6 flex flex-wrap items-center justify-between gap-4 rounded-lg bg-purple-50 px-5 py-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-purple-700">Total Amount Due</p>
+                <p className="text-xs font-bold tracking-wide text-purple-700">Total Amount Due</p>
                 <p className="mt-1 text-xl font-bold text-purple-900">
                   {formatMoney(totalOwed, bill.currency)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Account Status</p>
+                <p className="text-xs font-bold tracking-wide text-gray-500">Account Status</p>
                 <p className={`mt-1 text-sm font-bold ${totalOwed <= 0 ? 'text-emerald-700' : 'text-purple-800'}`}>
                   {totalOwed <= 0 ? 'Paid' : 'Outstanding'}
                 </p>
@@ -1654,7 +1637,7 @@ export function StudentAccountBillPreview({
             </section>
 
             <section>
-              <h3 className="mb-3 rounded-md bg-purple-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-purple-700">
+              <h3 className="mb-3 rounded-md bg-purple-50 px-4 py-2.5 text-xs font-bold tracking-wide text-purple-700">
                 Current Academic Year Charges
               </h3>
               <div className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 bg-gray-100 px-4 py-3 text-xs font-bold text-gray-700">
@@ -1692,11 +1675,11 @@ export function StudentAccountBillPreview({
                   </div>
                 )}
                 <div className="flex justify-between gap-4 text-gray-600">
-                  <span>Paid toward current year</span>
+                  <span>Paid Toward Current Year</span>
                   <span className="tabular-nums">{formatMoney(bill.amountPaid, bill.currency)}</span>
                 </div>
                 <div className="flex justify-between gap-4 border-t border-gray-200 pt-3 font-semibold text-gray-800">
-                  <span>Current-year balance</span>
+                  <span>Current-Year Balance</span>
                   <span className="tabular-nums">{formatMoney(bill.currentBalance, bill.currency)}</span>
                 </div>
               </div>
@@ -1704,7 +1687,7 @@ export function StudentAccountBillPreview({
 
             {(bill.arrearsByYear.length > 0 || bill.otherYearBalance > 0) && (
               <section className="mt-8">
-                <h3 className="mb-2 rounded-md bg-purple-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-purple-700">
+                <h3 className="mb-2 rounded-md bg-purple-50 px-4 py-2.5 text-xs font-bold tracking-wide text-purple-700">
                   Previous-Year Arrears
                 </h3>
                 <div className="space-y-3">
@@ -1822,7 +1805,7 @@ export function InvoiceDetailModal({
             </header>
 
             <section className="border-b border-dashed border-gray-200 py-6">
-              <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Student</p>
+              <p className="text-xs font-bold tracking-wide text-gray-400">Student</p>
               <p className="mt-2 text-base font-semibold text-gray-900">{name}</p>
               <p className="mt-1 text-sm text-gray-500">Student ID: {number || '—'}</p>
               <p className="mt-1 text-sm text-gray-500">
@@ -1835,15 +1818,15 @@ export function InvoiceDetailModal({
 
             <section className="grid grid-cols-2 gap-4 border-b border-dashed border-gray-200 py-6 sm:grid-cols-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Bill Number</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Bill Number</p>
                 <p className="mt-2 break-all text-sm font-semibold text-gray-900">{invoice.invoiceNumber}</p>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Issued Date</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Issued Date</p>
                 <p className="mt-2 text-sm font-semibold text-gray-900">{formatDate(invoice.issuedAt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Bill Status</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Bill Status</p>
                 <span className={`mt-2 inline-flex rounded-md px-2 py-1 text-xs font-semibold ${
                   invoice.status === 'cancelled'
                     ? 'bg-red-50 text-red-700'
@@ -1853,7 +1836,7 @@ export function InvoiceDetailModal({
                 </span>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Total Amount</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Total Amount</p>
                 <p className="mt-2 text-sm font-bold text-gray-900">{formatMoney(totalAmount, invoice.currency)}</p>
               </div>
             </section>
@@ -2001,7 +1984,7 @@ export function StudentPaymentReceiptModal({
 
             <section className="border-b border-dashed border-gray-200 py-6">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-400">Student</p>
+                <p className="text-xs font-bold tracking-wide text-gray-400">Student</p>
                 <p className="mt-2 text-base font-semibold text-gray-900">{studentName}</p>
                 <p className="mt-1 text-sm text-gray-500">Student ID: {studentNumber || '—'}</p>
               </div>
@@ -2009,21 +1992,21 @@ export function StudentPaymentReceiptModal({
 
             <section className="grid grid-cols-2 gap-4 border-b border-dashed border-gray-200 py-6 sm:grid-cols-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Order Number</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Order Number</p>
                 <p className="mt-2 break-all text-sm font-semibold text-gray-900">{payment.receiptNumber}</p>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Transaction Date</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Transaction Date</p>
                 <p className="mt-2 text-sm font-semibold text-gray-900">{formatDateTime(payment.paidAt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Payment Status</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Payment Status</p>
                 <span className="mt-2 inline-flex rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
                   Success
                 </span>
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Total Amount</p>
+                <p className="text-[11px] font-bold tracking-wide text-gray-400">Total Amount</p>
                 <p className="mt-2 text-sm font-bold text-gray-900">
                   {formatMoney(payment.amount, payment.currency)}
                 </p>
@@ -2056,7 +2039,7 @@ export function StudentPaymentReceiptModal({
             </section>
 
             <section className="mt-8 border-t border-gray-200 pt-6">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-purple-700">Payment Details</h3>
+              <h3 className="text-xs font-bold tracking-wide text-purple-700">Payment Details</h3>
               <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-gray-500">Payment Method</dt>

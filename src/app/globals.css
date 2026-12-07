@@ -125,3 +125,78 @@ body {
 .krakye-brand-banner:not(.krakye-home-banner) > .krakye-banner-illustration {
   display: none;
 }
+
+/* First load: the Krakye cap is tossed, lands, rests, and goes again (BootLoader). */
+.boot-cap {
+  transform-origin: 50% 80%;
+  animation: boot-cap-toss 1.8s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
+}
+.boot-tassel {
+  transform-box: view-box;
+  transform-origin: 52px 20.5px;
+  animation: boot-tassel-swing 1.8s ease-in-out infinite;
+}
+.boot-shadow {
+  animation: boot-shadow 1.8s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
+}
+.boot-logo {
+  animation: boot-fade-in 0.4s ease-out both;
+}
+@keyframes boot-cap-toss {
+  0% { transform: translateY(0) rotate(0deg); }
+  17% { transform: translateY(-16px) rotate(-200deg); }
+  30% { transform: translateY(-18px) rotate(-360deg); }
+  43% { transform: translateY(1px) rotate(-366deg); }
+  50% { transform: translateY(-2px) rotate(-358deg); }
+  56%, 100% { transform: translateY(0) rotate(-360deg); }
+}
+@keyframes boot-tassel-swing {
+  0%, 40%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(26deg); }
+  60% { transform: rotate(-20deg); }
+  70% { transform: rotate(12deg); }
+  80% { transform: rotate(-5deg); }
+}
+@keyframes boot-shadow {
+  0%, 56%, 100% { transform: scaleX(1); opacity: 1; }
+  25% { transform: scaleX(0.55); opacity: 0.5; }
+}
+@keyframes boot-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-cap, .boot-tassel, .boot-shadow {
+    animation: none;
+  }
+}
+
+/* Toasts slide in from the right (Toaster). */
+.toast-in {
+  animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in { animation: none; }
+}
+
+/* Admin sidebar: the brand pattern, white and faint, behind the nav. */
+.krakye-sidebar {
+  isolation: isolate;
+}
+.krakye-sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url('/images/brand/krakye-banner-pattern.png');
+  background-repeat: repeat;
+  background-size: 560px auto;
+  background-position: -20px 0;
+  filter: brightness(0) invert(1);
+  opacity: 0.06;
+}

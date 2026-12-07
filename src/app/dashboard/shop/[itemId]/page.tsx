@@ -30,6 +30,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 export default function ShopItemDetailPage() {
   const params = useParams<{ itemId: string }>();
@@ -40,7 +41,6 @@ export default function ShopItemDetailPage() {
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Edit modal
   const [showEditModal, setShowEditModal] = useState(false);
@@ -71,7 +71,7 @@ export default function ShopItemDetailPage() {
   const loadItem = useCallback(async () => {
     const token = getAccessToken();
     if (!token || !itemId) {
-      setError('Sign in again to view this item.');
+      toast.error('Sign in again to view this item.');
       setLoading(false);
       return;
     }
@@ -129,7 +129,6 @@ export default function ShopItemDetailPage() {
     if (!token || !item || !editName.trim()) return;
     setSaving(true);
     setError(null);
-    setNotice(null);
     try {
       const uploadedUrl = editImage ? (await uploadImage(token, editImage)).url : undefined;
       await updateShopItem(token, item._id, {
@@ -143,9 +142,9 @@ export default function ShopItemDetailPage() {
       });
       setShowEditModal(false);
       await loadItem();
-      setNotice('Shop item updated.');
+      toast.success('Shop item updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update shop item.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update shop item.');
     } finally {
       setSaving(false);
     }
@@ -159,7 +158,7 @@ export default function ShopItemDetailPage() {
       await deleteShopItem(token, item._id);
       router.push('/dashboard/shop');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete item.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete item.');
       setDeleting(false);
       setConfirmDeleteOpen(false);
     }
@@ -178,7 +177,6 @@ export default function ShopItemDetailPage() {
     if (!token || !editingOrder) return;
     setSavingOrder(true);
     setError(null);
-    setNotice(null);
     try {
       await updateShopOrder(token, editingOrder._id, {
         quantity: orderQty,
@@ -187,9 +185,9 @@ export default function ShopItemDetailPage() {
       });
       setEditingOrder(null);
       await loadItem();
-      setNotice('Purchase updated.');
+      toast.success('Purchase updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update purchase.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update purchase.');
     } finally {
       setSavingOrder(false);
     }
@@ -200,14 +198,13 @@ export default function ShopItemDetailPage() {
     if (!token || !deleteOrderTarget) return;
     setDeletingOrder(true);
     setError(null);
-    setNotice(null);
     try {
       await deleteShopOrder(token, deleteOrderTarget._id);
       setDeleteOrderTarget(null);
       await loadItem();
-      setNotice('Purchase deleted and stock restored.');
+      toast.success('Purchase deleted and stock restored.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete purchase.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete purchase.');
     } finally {
       setDeletingOrder(false);
     }
@@ -248,11 +245,6 @@ export default function ShopItemDetailPage() {
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {notice}
         </div>
       )}
 

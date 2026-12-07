@@ -4,7 +4,6 @@ import {
   BadgeCheck,
   CalendarClock,
   Check,
-  CircleCheck,
   Clock3,
   Crown,
   Loader2,
@@ -32,8 +31,8 @@ import {
   type SubscriptionPlan,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
-type Notice = { tone: 'success' | 'info' | 'error'; message: string };
 
 const STATUS_LABELS: Record<SubscriptionInfo['status'], { label: string; className: string }> = {
   trialing: { label: 'Free trial', className: 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)]' },
@@ -97,7 +96,8 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
   const [payingKey, setPayingKey] = useState<PlanKey | null>(null);
   const [verifying, setVerifying] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Shown on the page when billing can't be loaded; payment results are toasts. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const verifyStarted = useRef(false);
 
   const loadBilling = useCallback(async () => {
@@ -115,11 +115,7 @@ export default function BillingPage() {
       setQuotes(subRes.quotes);
       setPayments(paymentsRes.payments);
     } catch (error) {
-      setNotice({
-        tone: 'error',
-        message:
-          error instanceof ApiClientError ? error.message : 'Billing details could not be loaded.',
-      });
+      setLoadError(error instanceof ApiClientError ? error.message : 'Billing details could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -135,37 +131,23 @@ export default function BillingPage() {
         for (let attempt = 0; attempt < PENDING_RECHECK_ATTEMPTS; attempt += 1) {
           const result = await verifyBillingPayment(token, reference);
           if (result.payment.status === 'paid') {
-            setNotice({
-              tone: 'success',
-              message: `Payment received. ${result.payment.planName} is active until ${formatDate(
+            toast.success(`Payment received. ${result.payment.planName} is active until ${formatDate(
                 result.subscription?.currentPeriodEnd ?? result.payment.periodEnd,
-              )}.`,
-            });
+              )}.`);
             await refreshBootstrap();
             return;
           }
           if (result.payment.status === 'failed') {
-            setNotice({
-              tone: 'error',
-              message: 'The payment did not go through, and you were not charged. Please try again.',
-            });
+            toast.error('The payment did not go through, and you were not charged. Please try again.');
             return;
           }
           await sleep(PENDING_RECHECK_MS);
         }
-        setNotice({
-          tone: 'info',
-          message:
-            'Paystack has not confirmed your payment yet. If you completed it, your plan will update automatically within a few minutes.',
-        });
+        toast.info('Paystack has not confirmed your payment yet. If you completed it, your plan will update automatically within a few minutes.');
       } catch (error) {
-        setNotice({
-          tone: 'error',
-          message:
-            error instanceof ApiClientError
+        toast.error(error instanceof ApiClientError
               ? error.message
-              : 'We could not confirm your payment. Refresh this page to try again.',
-        });
+              : 'We could not confirm your payment. Refresh this page to try again.');
       } finally {
         setVerifying(false);
         await loadBilling();
@@ -189,17 +171,12 @@ export default function BillingPage() {
   async function handlePay(planKey: PlanKey) {
     const token = getAccessToken();
     if (!token || payingKey) return;
-    setNotice(null);
     setPayingKey(planKey);
     try {
       const { authorizationUrl } = await startBillingCheckout(token, planKey);
       window.location.assign(authorizationUrl);
     } catch (error) {
-      setNotice({
-        tone: 'error',
-        message:
-          error instanceof ApiClientError ? error.message : 'Could not start the payment. Please try again.',
-      });
+      toast.error(error instanceof ApiClientError ? error.message : 'Could not start the payment. Please try again.');
       setPayingKey(null);
     }
   }
@@ -237,27 +214,19 @@ export default function BillingPage() {
         <BrandBannerIllustration />
       </div>
 
-      {(notice || verifying) && (
+      {verifying && (
         <div
-          role={notice?.tone === 'error' ? 'alert' : 'status'}
-          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
-            verifying
-              ? 'bg-[var(--krakye-tint)] border-purple-100 text-[var(--krakye-text)]'
-              : notice?.tone === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : notice?.tone === 'info'
-                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : 'bg-red-50 border-red-200 text-red-700'
-          }`}
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm bg-[var(--krakye-tint)] border-purple-100 text-[var(--krakye-text)]"
         >
-          {verifying ? (
-            <Loader2 className="w-4 h-4 mt-0.5 shrink-0 animate-spin text-[var(--krakye-purple)]" />
-          ) : notice?.tone === 'success' ? (
-            <CircleCheck className="w-4 h-4 mt-0.5 shrink-0" />
-          ) : (
-            <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" />
-          )}
-          <p>{verifying ? 'Confirming your payment with Paystack…' : notice?.message}</p>
+          <Loader2 className="w-4 h-4 mt-0.5 shrink-0 animate-spin text-[var(--krakye-purple)]" />
+          <p>Confirming your payment with Paystack…</p>
+        </div>
+      )}
+      {loadError && !verifying && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm bg-red-50 border-red-200 text-red-700">
+          <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" />
+          <p>{loadError}</p>
         </div>
       )}
 

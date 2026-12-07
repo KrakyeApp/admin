@@ -7,7 +7,6 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import {
   ArrowLeft,
   ArrowUpRight,
-  CheckCircle2,
   CreditCard,
   Mail,
   Pencil,
@@ -51,6 +50,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { StudentFeeAccount } from '@/components/fees/student-fee-account';
+import { toast } from '@/lib/toast';
 
 type ParentTab = 'overview' | 'personal' | 'students' | 'financials' | 'account';
 
@@ -80,7 +80,6 @@ export default function ParentProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Personal Info edit
   const [editingInfo, setEditingInfo] = useState(false);
@@ -327,7 +326,6 @@ export default function ParentProfilePage() {
     if (!token || !parent) return;
     setSavingInfo(true);
     setError(null);
-    setNotice(null);
     try {
       const { member } = await updateMember(token, parent.membershipId, {
         firstName: firstName.trim(),
@@ -337,9 +335,9 @@ export default function ParentProfilePage() {
       });
       setParent(member);
       setEditingInfo(false);
-      setNotice('Guardian details updated.');
+      toast.success('Guardian details updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update guardian');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update guardian');
     } finally {
       setSavingInfo(false);
     }
@@ -351,7 +349,6 @@ export default function ParentProfilePage() {
     if (!token || !linkStudentId) return;
     setLinking(true);
     setError(null);
-    setNotice(null);
     try {
       await linkStudentGuardian(token, linkStudentId, {
         userId: parentUserId,
@@ -363,9 +360,9 @@ export default function ParentProfilePage() {
       setLinkStudentSearchOpen(false);
       setShowLinkForm(false);
       await loadProfile();
-      setNotice('Student linked to guardian.');
+      toast.success('Student linked to guardian.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to link student');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to link student');
     } finally {
       setLinking(false);
     }
@@ -374,13 +371,12 @@ export default function ParentProfilePage() {
   async function handleSaveRelationship(studentId: string) {
     const token = getAccessToken();
     if (!token) {
-      setError('Your session has expired. Please sign in again.');
+      toast.error('Your session has expired. Please sign in again.');
       return;
     }
 
     setSavingRelationship(true);
     setError(null);
-    setNotice(null);
     try {
       const { student: updated } = await updateStudentGuardian(
         token,
@@ -390,9 +386,9 @@ export default function ParentProfilePage() {
       );
       setStudents((current) => current.map((item) => item._id === updated._id ? updated : item));
       setEditingRelationshipStudentId(null);
-      setNotice('Guardian relationship updated.');
+      toast.success('Guardian relationship updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update guardian relationship');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update guardian relationship');
     } finally {
       setSavingRelationship(false);
     }
@@ -401,21 +397,20 @@ export default function ParentProfilePage() {
   async function handleUnlinkStudent() {
     const token = getAccessToken();
     if (!token || !unlinkTarget) {
-      if (!token) setError('Your session has expired. Please sign in again.');
+      if (!token) toast.error('Your session has expired. Please sign in again.');
       return;
     }
 
     setUnlinking(true);
     setError(null);
-    setNotice(null);
     try {
       await unlinkStudentGuardian(token, unlinkTarget.studentId, parentUserId);
       setUnlinkTarget(null);
       setEditingRelationshipStudentId(null);
       await loadProfile();
-      setNotice('Student unlinked from guardian.');
+      toast.success('Student unlinked from guardian.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to unlink student');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to unlink student');
     } finally {
       setUnlinking(false);
     }
@@ -426,20 +421,19 @@ export default function ParentProfilePage() {
     if (!token || !parent) return;
     setTogglingAccount(true);
     setError(null);
-    setNotice(null);
     const nextStatus = parent.status === 'suspended' ? 'active' : 'suspended';
     try {
       const { member } = await updateMember(token, parent.membershipId, {
         status: nextStatus,
       });
       setParent(member);
-      setNotice(
+      toast.success(
         nextStatus === 'active'
           ? 'Portal account activated.'
           : 'Portal account deactivated.',
       );
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update portal account');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update portal account');
     } finally {
       setTogglingAccount(false);
     }
@@ -559,12 +553,6 @@ export default function ParentProfilePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -618,7 +606,6 @@ export default function ParentProfilePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id

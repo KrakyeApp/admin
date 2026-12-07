@@ -32,6 +32,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
+import { toast } from '@/lib/toast';
 
 export default function HostelsPage() {
   const [hostels, setHostels] = useState<Hostel[]>([]);
@@ -151,7 +152,7 @@ export default function HostelsPage() {
       setShowHostelForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save hostel');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save hostel');
     }
   }
 
@@ -174,7 +175,7 @@ export default function HostelsPage() {
       setShowAllocForm(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to allocate room');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to allocate room');
     }
   }
 

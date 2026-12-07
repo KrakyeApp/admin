@@ -14,6 +14,7 @@ import {
   saveTokens,
   subscribeToAuthRedirectError,
 } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 function getLoginRedirectError(): string | null {
   if (typeof window === 'undefined') return null;
@@ -29,7 +30,6 @@ export default function LoginPage() {
   const [schoolCode, setSchoolCode] = useState('');
   const [showSchoolCode, setShowSchoolCode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const redirectError = useSyncExternalStore(
     subscribeToAuthRedirectError,
@@ -46,7 +46,6 @@ export default function LoginPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     clearAuthRedirectError();
-    setError(null);
     setIsSubmitting(true);
 
     try {
@@ -58,7 +57,7 @@ export default function LoginPage() {
 
       const accessProblem = adminAccessProblem(res.access, res.user.role);
       if (accessProblem) {
-        setError(accessProblem);
+        toast.error(accessProblem);
         setIsSubmitting(false);
         return;
       }
@@ -73,12 +72,12 @@ export default function LoginPage() {
       if (err instanceof ApiClientError) {
         if (err.code === 'SCHOOL_CODE_REQUIRED') {
           setShowSchoolCode(true);
-          setError('Your email belongs to multiple schools. Please enter your School Code.');
+          toast.error('Your email belongs to multiple schools. Please enter your School Code.');
         } else {
-          setError(err.message);
+          toast.error(err.message);
         }
       } else {
-        setError('Unable to reach the Krakye API. Make sure the backend server is running.');
+        toast.error('Unable to reach the Krakye API. Make sure the backend server is running.');
       }
       setIsSubmitting(false);
     }
@@ -119,12 +118,12 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {(error || redirectError) && (
+          {redirectError && (
             <div
               role="alert"
               className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
             >
-              {error || redirectError}
+              {redirectError}
             </div>
           )}
 

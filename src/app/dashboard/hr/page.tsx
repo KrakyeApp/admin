@@ -30,6 +30,7 @@ import {
   type StaffRecord,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type HrTab = 'teaching' | 'non-teaching';
 
@@ -155,7 +156,7 @@ export default function HrPage() {
       setActiveTab(staffGroup);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add staff member');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to add staff member');
     } finally {
       setSaving(false);
     }
@@ -179,7 +180,7 @@ export default function HrPage() {
       setEditMember(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update HR record');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update HR record');
     } finally {
       setSaving(false);
     }

@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
-  CheckCircle2,
   ClipboardCheck,
   GraduationCap,
   Plus,
@@ -54,6 +53,7 @@ import {
   type TimetableSlot,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type SubjectTab = 'overview' | 'assignments' | 'assessments' | 'performance' | 'timetable' | 'settings';
 
@@ -90,7 +90,6 @@ export default function SubjectProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Add assignment form
   const [showAssignForm, setShowAssignForm] = useState(false);
@@ -263,7 +262,6 @@ export default function SubjectProfilePage() {
 
     setAssigning(true);
     setError(null);
-    setNotice(null);
     try {
       await upsertSubjectAssignment(token, {
         classSectionId: assignClassId,
@@ -274,9 +272,9 @@ export default function SubjectProfilePage() {
       setAssignTeacherId('');
       setShowAssignForm(false);
       await loadYearContext(selectedYearId);
-      setNotice('Teaching assignment saved.');
+      toast.success('Teaching assignment saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save assignment');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save assignment');
     } finally {
       setAssigning(false);
     }
@@ -286,13 +284,12 @@ export default function SubjectProfilePage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     try {
       await unassignSubjectTeacher(token, assignmentId);
       await loadYearContext(selectedYearId);
-      setNotice('Teacher unassigned; the subject remains linked to the class.');
+      toast.success('Teacher unassigned; the subject remains linked to the class.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
     }
   }
 
@@ -302,7 +299,6 @@ export default function SubjectProfilePage() {
     if (!token || !subject) return;
     setSavingSettings(true);
     setError(null);
-    setNotice(null);
     try {
       const { subject: updated } = await updateSubject(token, subject._id, {
         name: editName.trim(),
@@ -310,9 +306,9 @@ export default function SubjectProfilePage() {
         description: editDescription.trim() || null,
       });
       setSubject(updated);
-      setNotice('Subject details updated.');
+      toast.success('Subject details updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update subject');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update subject');
     } finally {
       setSavingSettings(false);
     }
@@ -327,7 +323,7 @@ export default function SubjectProfilePage() {
       await deleteSubject(token, subject._id);
       router.push('/dashboard/academics-setup/subjects');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete subject');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete subject');
       setConfirmDeleteOpen(false);
     } finally {
       setDeleting(false);
@@ -443,12 +439,6 @@ export default function SubjectProfilePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -502,7 +492,6 @@ export default function SubjectProfilePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id

@@ -37,6 +37,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { SubscriptionBanner } from '@/components/subscription-banner';
 import { PANEL_PAGE_MODULES } from '@/lib/admin-access';
+import { BootLoader } from '@/components/boot-loader';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getNotifications,
@@ -63,6 +64,8 @@ interface NavItem {
   accessKey?: string;
   /** Only full administrators see it (school-wide or billing pages). */
   adminOnly?: boolean;
+  /** Everyone sees it: staff with a role get their own profile there. */
+  everyone?: boolean;
   children?: SubNavItem[];
 }
 
@@ -108,6 +111,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Users & Roles', href: '/dashboard/users', icon: ShieldCheck, adminOnly: true },
   { label: 'Modules', href: '/dashboard/modules', icon: Layers, adminOnly: true },
   { label: 'Billing', href: '/dashboard/billing', icon: Wallet, adminOnly: true },
+  { label: 'Settings', href: '/dashboard/settings', icon: Settings, everyone: true },
 ];
 
 /** The nav a member sees: everything for administrators, only their role's modules otherwise. */
@@ -117,7 +121,7 @@ function navFor(bootstrap: NonNullable<ReturnType<typeof useAdmin>['bootstrap']>
   const granted = new Set((bootstrap.access?.modules ?? []).map((grant) => grant.module));
   return NAV_ITEMS.filter((item) => {
     if (item.moduleKey && !enabledSet.has(item.moduleKey)) return false;
-    if (isFullAdmin) return true;
+    if (isFullAdmin || item.everyone) return true;
     if (item.adminOnly) return false;
     const key = item.accessKey ?? item.moduleKey;
     return Boolean(key && granted.has(key));
@@ -320,9 +324,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   if (loading || !bootstrap) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[var(--krakye-bg)] text-sm text-[var(--krakye-muted)]">
-        Loading Krakye workspace...
-      </main>
+      <BootLoader />
     );
   }
 
@@ -341,21 +343,21 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside
         className={`${
           collapsed ? 'w-20' : 'w-64'
-        } relative shrink-0 bg-[var(--krakye-surface)] border-r border-[var(--krakye-border)]/70 flex flex-col justify-between pb-5 transition-all duration-200`}
+        } krakye-sidebar relative z-40 shrink-0 bg-[#3d0fa8] bg-gradient-to-b from-[#4510b8] to-[#26075f] text-white flex flex-col justify-between pb-5 transition-all duration-200`}
       >
         {/* Edge Collapse Handle (vertical middle, attached to sidebar right edge) */}
         <button
           type="button"
           onClick={() => setCollapsed((prev) => !prev)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full border border-[var(--krakye-border)] bg-[var(--krakye-surface)] shadow-sm flex items-center justify-center text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] hover:border-purple-200 transition cursor-pointer"
+          className="absolute -right-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full border border-white/25 bg-[#350c92] shadow-md shadow-black/20 flex items-center justify-center text-white/80 hover:text-white hover:bg-[#4a14c4] hover:border-white/40 transition cursor-pointer"
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
 
         <div>
           {/* Top School Header (Compact Crest & Name) */}
-          <div className="px-3.5 py-3.5 mb-2 border-b border-[var(--krakye-border)]/70">
+          <div className="px-3.5 py-3.5 mb-2 border-b border-white/15">
             <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
               <input
                 ref={crestInputRef}
@@ -376,17 +378,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   <img
                     src={bootstrap.school.crestUrl}
                     alt={`${formattedSchoolName} crest`}
-                    className="w-9 h-9 rounded-full object-contain border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)]/30 p-0.5"
+                    className="w-9 h-9 rounded-full object-contain border-2 border-white/50 bg-white p-0.5"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-[var(--krakye-tint)]/50 border-2 border-[var(--krakye-purple)]/40 flex items-center justify-center group-hover:border-[var(--krakye-purple)]/70 transition">
-                    <span className="text-xs font-bold text-[var(--krakye-purple)]">
+                  <div className="w-9 h-9 rounded-full bg-white/15 border-2 border-white/40 flex items-center justify-center group-hover:border-white/70 transition">
+                    <span className="text-xs font-bold text-white">
                       {uploadingCrest ? '...' : formattedSchoolName[0] ?? 'K'}
                     </span>
                   </div>
                 )}
                 {!collapsed && (
-                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[var(--krakye-purple)] text-white border border-white flex items-center justify-center shadow-xs opacity-0 group-hover:opacity-100 transition">
+                  <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white text-[var(--krakye-purple-deep)] border border-[var(--krakye-purple-deep)] flex items-center justify-center shadow-xs opacity-0 group-hover:opacity-100 transition">
                     <Camera className="w-2.5 h-2.5" />
                   </span>
                 )}
@@ -396,13 +398,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <div className="min-w-0 flex-1">
                   <p
                     title={formattedSchoolName}
-                    className="text-xs font-bold text-[var(--krakye-text)] leading-tight truncate"
+                    className="text-xs font-bold text-white leading-tight truncate"
                   >
                     {formattedSchoolName}
                   </p>
-                  <p className="text-[10px] text-[var(--krakye-muted)] truncate mt-0.5">
+                  <p className="text-[10px] text-white/60 truncate mt-0.5">
                     Code:{' '}
-                    <span className="font-semibold text-[var(--krakye-text)]">
+                    <span className="font-semibold text-white">
                       {bootstrap.school.code}
                     </span>
                   </p>
@@ -412,7 +414,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
 
           {/* Navigation */}
-          <nav className="space-y-1 px-3">
+          <nav className="space-y-0.5 px-3">
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const hasChildren = Boolean(item.children?.length);
@@ -439,14 +441,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       onClick={() => toggleGroup(item.label, isOpen)}
-                      className={`w-full relative flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
+                      className={`w-full relative flex items-center justify-between px-3 py-1.5 rounded-lg text-[15px] font-medium transition cursor-pointer ${
                         isGroupActive
-                          ? 'text-[var(--krakye-purple)] font-semibold'
-                          : 'text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)]/60 hover:text-[var(--krakye-text)]'
+                          ? 'text-white font-semibold'
+                          : 'text-white/70 hover:bg-white/10 hover:text-white'
                       }`}
                     >
-                      <span className="flex items-center gap-3">
-                        <Icon className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
                         <span>{item.label}</span>
                       </span>
                       {isOpen ? (
@@ -457,21 +459,21 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     </button>
 
                     {isOpen && (
-                      <div className="ml-5 pl-3 border-l border-[var(--krakye-border)] space-y-0.5 my-1">
+                      <div className="ml-[18px] pl-3 border-l border-white/15 space-y-px my-0.5">
                         {item.children!.map((sub) => {
                           const subActive = isSubActive(sub.href);
                           return (
                             <Link
                               key={sub.href}
                               href={sub.href}
-                              className={`relative block px-3 py-2 rounded-xl text-sm font-medium transition ${
+                              className={`relative block px-3 py-1.5 rounded-lg text-[15px] font-medium transition ${
                                 subActive
-                                  ? 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)] font-semibold'
-                                  : 'text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)]/50 hover:text-[var(--krakye-text)]'
+                                  ? 'bg-white/15 text-white font-semibold'
+                                  : 'text-white/65 hover:bg-white/10 hover:text-white'
                               }`}
                             >
                               {subActive && (
-                                <span className="absolute -left-[13px] top-1.5 bottom-1.5 w-[3px] rounded-full bg-[var(--krakye-purple)]" />
+                                <span className="absolute -left-[13px] top-1 bottom-1 w-[3px] rounded-full bg-[#f5a623]" />
                               )}
                               {sub.label}
                             </Link>
@@ -489,23 +491,24 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   aria-label={collapsed ? item.label : undefined}
                   className={`relative flex items-center ${
-                    collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-                  } py-2.5 rounded-xl text-sm font-medium transition group ${
+                    collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                  } py-1.5 rounded-lg text-[15px] font-medium transition group ${
                     isGroupActive
-                      ? 'bg-[var(--krakye-tint)] text-[var(--krakye-purple)] font-semibold'
-                      : 'text-[var(--krakye-muted)] hover:bg-[var(--krakye-tint)]/60 hover:text-[var(--krakye-text)]'
+                      ? 'bg-white/15 text-white font-semibold'
+                      : 'text-white/70 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {isGroupActive && (
-                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[var(--krakye-purple)]" />
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#f5a623]" />
                   )}
-                  <Icon className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+                  <Icon className="w-[17px] h-[17px] shrink-0" strokeWidth={1.8} />
                   {!collapsed && <span>{item.label}</span>}
                   {collapsed && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--krakye-purple)] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 transition-opacity duration-75 group-hover:opacity-100 group-focus-visible:opacity-100"
+                      className="pointer-events-none absolute left-full top-1/2 z-50 ml-4 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-lg border border-white/10 bg-[#2b0873] px-3 py-1.5 text-[13px] font-semibold text-white opacity-0 shadow-lg shadow-purple-950/30 transition duration-100 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
                     >
+                      <span className="absolute -left-1 top-1/2 h-2 w-2 -translate-y-1/2 rotate-45 border-b border-l border-white/10 bg-[#2b0873]" />
                       {item.label}
                     </span>
                   )}
@@ -713,6 +716,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     >
                       <Building2 className="w-3.5 h-3.5 text-[var(--krakye-muted)]" />
                       School Settings
+                    </Link>
+                  )}
+                  {isFullAdmin && (
+                    <Link
+                      href="/dashboard/settings?tab=payments"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-[var(--krakye-text)] hover:bg-[var(--krakye-tint)] transition"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-[var(--krakye-muted)]" />
+                      Online Payments
                     </Link>
                   )}
                   <Link

@@ -11,7 +11,6 @@ import {
   Building2,
   Camera,
   CalendarCheck,
-  CheckCircle2,
   Clock,
   GraduationCap,
   Loader2,
@@ -68,6 +67,7 @@ import {
   type TimetableSlot,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type TeacherTab = 'overview' | 'personal' | 'assignments' | 'duties' | 'history' | 'account';
 
@@ -95,7 +95,6 @@ export default function TeacherProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Edit Personal Details
   const [editingInfo, setEditingInfo] = useState(false);
@@ -213,7 +212,6 @@ export default function TeacherProfilePage() {
     if (!token || !teacher) return;
     setSavingInfo(true);
     setError(null);
-    setNotice(null);
     try {
       const { member } = await updateMember(token, teacher.membershipId, {
         firstName: firstName.trim(),
@@ -223,9 +221,9 @@ export default function TeacherProfilePage() {
       });
       setTeacher(member);
       setEditingInfo(false);
-      setNotice('Teacher details updated.');
+      toast.success('Teacher details updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update teacher');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update teacher');
     } finally {
       setSavingInfo(false);
     }
@@ -238,22 +236,21 @@ export default function TeacherProfilePage() {
 
     const token = getAccessToken();
     if (!token) {
-      setError('Your session has expired. Please sign in again.');
+      toast.error('Your session has expired. Please sign in again.');
       return;
     }
 
     setUploadingPhoto(true);
     setError(null);
-    setNotice(null);
     try {
       const uploaded = await uploadImage(token, file);
       const { member } = await updateMember(token, teacher.membershipId, {
         photoUrl: uploaded.url,
       });
       setTeacher(member);
-      setNotice('Teacher photo updated.');
+      toast.success('Teacher photo updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -265,7 +262,6 @@ export default function TeacherProfilePage() {
     if (!token || !assignClassId || !assignSubjectId) return;
     setAssigning(true);
     setError(null);
-    setNotice(null);
     try {
       await upsertSubjectAssignment(token, {
         classSectionId: assignClassId,
@@ -276,9 +272,9 @@ export default function TeacherProfilePage() {
       setAssignSubjectId('');
       setShowAssignForm(false);
       await loadProfile();
-      setNotice('Teaching assignment saved.');
+      toast.success('Teaching assignment saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save assignment');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to save assignment');
     } finally {
       setAssigning(false);
     }
@@ -288,13 +284,12 @@ export default function TeacherProfilePage() {
     const token = getAccessToken();
     if (!token) return;
     setError(null);
-    setNotice(null);
     try {
       await deleteSubjectAssignment(token, assignmentId);
       await loadProfile();
-      setNotice('Teaching assignment removed.');
+      toast.success('Teaching assignment removed.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to remove assignment');
     }
   }
 
@@ -303,18 +298,17 @@ export default function TeacherProfilePage() {
     if (!token || !teacher) return;
     setTogglingAccount(true);
     setError(null);
-    setNotice(null);
     const nextStatus = teacher.status === 'suspended' ? 'active' : 'suspended';
     try {
       const { member } = await updateMember(token, teacher.membershipId, {
         status: nextStatus,
       });
       setTeacher(member);
-      setNotice(
+      toast.success(
         nextStatus === 'active' ? 'Teacher account activated.' : 'Teacher account deactivated.',
       );
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update account status');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update account status');
     } finally {
       setTogglingAccount(false);
     }
@@ -493,12 +487,6 @@ export default function TeacherProfilePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -553,7 +541,6 @@ export default function TeacherProfilePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id

@@ -34,6 +34,7 @@ import {
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { toast } from '@/lib/toast';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -173,7 +174,7 @@ export default function MessagingPage() {
       setEditingAnnouncement(null);
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to publish news update');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to publish news update');
     } finally {
       setSaving(false);
     }
@@ -189,7 +190,7 @@ export default function MessagingPage() {
       setAnnouncements((prev) => prev.filter((a) => a._id !== deleteTarget._id));
       setDeleteTarget(null);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete news update');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete news update');
       setDeleteTarget(null);
     } finally {
       setDeleting(false);

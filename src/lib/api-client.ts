@@ -265,6 +265,85 @@ export function acceptInvite(
   });
 }
 
+// --- Online fee payments ---
+
+export type PayoutAccountType = 'bank' | 'mobile_money';
+
+export interface PayoutAccount {
+  id: string;
+  /** New online payments go into the active account; exactly one is active while payments are on. */
+  active: boolean;
+  type: PayoutAccountType;
+  bankCode: string;
+  bankName: string;
+  accountNumberLast4: string;
+  accountName: string | null;
+  connectedAt: string;
+}
+
+export interface OnlinePaymentCharges {
+  paystackFeePercent: number;
+  commissionPercent: number;
+  /** What a parent pays for GHS 1,000 of fees. */
+  example: { currency: string; amount: number; serviceCharge: number; total: number };
+}
+
+export interface PayoutAccountsResponse {
+  accounts: PayoutAccount[];
+  /** How many accounts a school may keep. */
+  limit: number;
+}
+
+export function getPayoutAccounts(
+  accessToken: string,
+): Promise<PayoutAccountsResponse & { charges: OnlinePaymentCharges }> {
+  return apiRequest('/api/v1/fees/online/payout-accounts', { accessToken });
+}
+
+export function getPayoutBanks(
+  accessToken: string,
+  type: PayoutAccountType,
+): Promise<{ banks: { name: string; code: string }[] }> {
+  return apiRequest(`/api/v1/fees/online/payout-banks?type=${type}`, { accessToken });
+}
+
+/** Connects another account. Needs the administrator's password. */
+export function addPayoutAccount(
+  accessToken: string,
+  payload: { type: PayoutAccountType; bankCode: string; accountNumber: string; password: string },
+): Promise<PayoutAccountsResponse> {
+  return apiRequest('/api/v1/fees/online/payout-accounts', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Makes this the account new online payments go into. Needs the administrator's password. */
+export function activatePayoutAccount(
+  accessToken: string,
+  accountId: string,
+  password: string,
+): Promise<PayoutAccountsResponse> {
+  return apiRequest(`/api/v1/fees/online/payout-accounts/${accountId}/activate`, {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ password }),
+  });
+}
+
+/**
+ * Removes an account. Needs the administrator's password. The active one can only go when it is
+ * the last (online payments then stop).
+ */
+export function removePayoutAccount(accessToken: string, accountId: string, password: string): Promise<PayoutAccountsResponse> {
+  return apiRequest(`/api/v1/fees/online/payout-accounts/${accountId}`, {
+    method: 'DELETE',
+    accessToken,
+    body: JSON.stringify({ password }),
+  });
+}
+
 // --- Users & Roles ---
 
 export type StaffType = 'teaching' | 'non_teaching';
@@ -1870,6 +1949,46 @@ export interface SchoolFeeSummary {
     waivedCount: number;
   };
   recentPayments: Payment[];
+}
+
+export type PaymentSource = 'all' | 'online' | 'in_person';
+
+export interface PaymentListItem extends Payment {
+  isOnline: boolean;
+  /** Paystack details for payments a parent made online. */
+  online: {
+    reference: string;
+    serviceCharge: number;
+    parentPaid: number;
+    channel: string | null;
+    disputed: boolean;
+    /** The payout account it went into. */
+    paidInto: { bankName: string; accountNumberLast4: string } | null;
+  } | null;
+}
+
+export interface PaymentListResponse {
+  payments: PaymentListItem[];
+  page: number;
+  limit: number;
+  total: number;
+  /** Totals for the whole filter (not just this page), per currency. */
+  totals: { currency: string; amount: number; count: number; onlineAmount: number; onlineCount: number }[];
+  /** Online payments taken back by Paystack, and ones a parent is disputing. Null for In Person. */
+  online: { reversedCount: number; reversedAmount: number; disputedCount: number } | null;
+}
+
+export function getPayments(
+  accessToken: string,
+  params: { source: PaymentSource; search?: string; page: number; limit: number },
+): Promise<PaymentListResponse> {
+  const query = new URLSearchParams({
+    source: params.source,
+    page: String(params.page),
+    limit: String(params.limit),
+    ...(params.search ? { search: params.search } : {}),
+  });
+  return apiRequest<PaymentListResponse>(`/api/v1/fees/payments?${query.toString()}`, { accessToken });
 }
 
 export function getFeeSummary(

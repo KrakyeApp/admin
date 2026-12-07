@@ -15,6 +15,7 @@ import {
   type Subject,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 interface SubjectTemplateItem {
   name: string;
@@ -183,7 +184,7 @@ export default function SubjectsPage() {
       setModalOpen(false);
       await loadSubjects();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiClientError
           ? err.message
           : editingId
@@ -208,7 +209,7 @@ export default function SubjectsPage() {
       await loadSubjects();
     } catch (err) {
       setConfirmDeleteSubject(null);
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete subject.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete subject.');
     } finally {
       setDeleting(false);
     }
@@ -237,7 +238,7 @@ export default function SubjectsPage() {
       setTemplateModalOpen(false);
       await loadSubjects();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to import curriculum.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to import curriculum.');
     } finally {
       setImportingId(null);
     }

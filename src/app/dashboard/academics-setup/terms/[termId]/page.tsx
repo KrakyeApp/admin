@@ -57,6 +57,7 @@ import {
   type TermStatus,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type WorkspaceTab = 'overview' | 'calendar' | 'performance' | 'settings';
 
@@ -272,7 +273,6 @@ export default function TermWorkspacePage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Calendar event form
   const [showEventForm, setShowEventForm] = useState(false);
@@ -396,9 +396,9 @@ export default function TermWorkspacePage() {
       setEvDescription('');
       setShowEventForm(false);
       setReadiness((await getTermReadiness(token, overview.term._id)).readiness);
-      setNotice('Key date added to term calendar.');
+      toast.success('Key date added to term calendar.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add key date');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to add key date');
     } finally {
       setSavingEvent(false);
     }
@@ -424,7 +424,7 @@ export default function TermWorkspacePage() {
         setReadiness((await getTermReadiness(token, overview.term._id)).readiness);
       }
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete key date');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete key date');
     } finally {
       setDeletingEventId(null);
     }
@@ -437,7 +437,6 @@ export default function TermWorkspacePage() {
 
     setSavingSettings(true);
     setError(null);
-    setNotice(null);
     try {
       await updateTerm(token, overview.term._id, {
         name: termName.trim(),
@@ -449,9 +448,9 @@ export default function TermWorkspacePage() {
         isCurrent: termIsCurrent,
       });
       await loadWorkspace();
-      setNotice('Term settings saved.');
+      toast.success('Term settings saved.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update term settings');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update term settings');
     } finally {
       setSavingSettings(false);
     }
@@ -465,16 +464,15 @@ export default function TermWorkspacePage() {
     if (!token || !overview) return;
     setSavingSettings(true);
     setError(null);
-    setNotice(null);
     try {
       await updateTerm(token, overview.term._id, {
         status: nextStatus,
         ...(nextIsCurrent !== undefined ? { isCurrent: nextIsCurrent } : {}),
       });
       await loadWorkspace();
-      setNotice(`Term marked as ${TERM_STATUS_LABELS[nextStatus].toLowerCase()}.`);
+      toast.success(`Term marked as ${TERM_STATUS_LABELS[nextStatus].toLowerCase()}.`);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update term status');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update term status');
     } finally {
       setSavingSettings(false);
     }
@@ -485,13 +483,12 @@ export default function TermWorkspacePage() {
       if (!token || !overview || !readiness?.canClose) return;
       setSavingSettings(true);
       setError(null);
-      setNotice(null);
       try {
         await closeTerm(token, overview.term._id);
         await loadWorkspace();
-        setNotice('Term closed. The lifecycle action has been recorded.');
+        toast.success('Term closed. The lifecycle action has been recorded.');
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Failed to close term');
+        toast.error(err instanceof ApiClientError ? err.message : 'Failed to close term');
         if (err instanceof ApiClientError && err.details && typeof err.details === 'object') {
           const details = err.details as { readiness?: TermReadiness };
           if (details.readiness) setReadiness(details.readiness);
@@ -507,15 +504,14 @@ export default function TermWorkspacePage() {
       if (!token || !overview || !reopenReason.trim()) return;
       setSavingSettings(true);
       setError(null);
-      setNotice(null);
       try {
         await reopenTerm(token, overview.term._id, reopenReason.trim());
         setReopenReason('');
         setShowReopenForm(false);
         await loadWorkspace();
-        setNotice('Term reopened for an audited admin correction window.');
+        toast.success('Term reopened for an audited admin correction window.');
       } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'Failed to reopen term');
+        toast.error(err instanceof ApiClientError ? err.message : 'Failed to reopen term');
       } finally {
         setSavingSettings(false);
       }
@@ -529,7 +525,6 @@ export default function TermWorkspacePage() {
     const enabled = !overview.termAccess.adminOverrideActive;
     setSavingSettings(true);
     setError(null);
-    setNotice(null);
     try {
       await updateTermWriteOverride(token, overview.term._id, {
         enabled,
@@ -538,13 +533,13 @@ export default function TermWorkspacePage() {
       setWriteOverrideReason('');
       setShowWriteOverrideForm(false);
       await loadWorkspace();
-      setNotice(
+      toast.success(
         enabled
           ? 'Audited admin-only academic record override enabled.'
           : 'Audited admin-only academic record override disabled.',
       );
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update the write override');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update the write override');
     } finally {
       setSavingSettings(false);
     }
@@ -747,12 +742,6 @@ export default function TermWorkspacePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
       {termHasNotStarted ? (
         <p role="status" className="text-xs text-[var(--krakye-muted)]">
           This term has not started.
@@ -877,7 +866,6 @@ export default function TermWorkspacePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
               tab === item.id

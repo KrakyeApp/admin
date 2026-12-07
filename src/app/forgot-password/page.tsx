@@ -6,16 +6,15 @@ import { useState, type FormEvent } from 'react';
 import { AuthBrandLogo } from '@/components/auth-brand-logo';
 import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { ApiClientError, forgotPassword } from '@/lib/api-client';
+import { toast } from '@/lib/toast';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
     setIsSubmitting(true);
 
     try {
@@ -23,9 +22,9 @@ export default function ForgotPasswordPage() {
       setSent(true);
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message);
+        toast.error(err.message);
       } else {
-        setError('Unable to reach the Krakye API. Please try again.');
+        toast.error('Unable to reach the Krakye API. Please try again.');
       }
     } finally {
       setIsSubmitting(false);
@@ -71,15 +70,6 @@ export default function ForgotPasswordPage() {
               We will email instructions to reset your password.
             </p>
           </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
-            >
-              {error}
-            </div>
-          )}
 
           {sent ? (
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 space-y-3">

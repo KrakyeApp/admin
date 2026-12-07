@@ -10,7 +10,6 @@ import {
   Building2,
   Camera,
   CalendarCheck,
-  CheckCircle2,
   CreditCard,
   GraduationCap,
   Loader2,
@@ -80,6 +79,7 @@ import {
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { toast } from '@/lib/toast';
 
 type ProfileTab =
   | 'overview'
@@ -176,7 +176,6 @@ export default function StudentProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Edit Personal Info state
   const [editingInfo, setEditingInfo] = useState(false);
@@ -505,7 +504,6 @@ export default function StudentProfilePage() {
     if (!token || !student) return;
     setSavingInfo(true);
     setError(null);
-    setNotice(null);
     try {
       const { student: updated } = await updateStudent(token, student._id, {
         firstName: firstName.trim(),
@@ -516,9 +514,9 @@ export default function StudentProfilePage() {
       });
       setStudent(updated);
       setEditingInfo(false);
-      setNotice('Personal information updated.');
+      toast.success('Personal information updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update student');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update student');
     } finally {
       setSavingInfo(false);
     }
@@ -531,22 +529,21 @@ export default function StudentProfilePage() {
 
     const token = getAccessToken();
     if (!token) {
-      setError('Your session has expired. Please sign in again.');
+      toast.error('Your session has expired. Please sign in again.');
       return;
     }
 
     setUploadingPhoto(true);
     setError(null);
-    setNotice(null);
     try {
       const uploaded = await uploadImage(token, file);
       const { student: updated } = await updateStudent(token, student._id, {
         photoUrl: uploaded.url,
       });
       setStudent(updated);
-      setNotice('Student photo updated.');
+      toast.success('Student photo updated.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -558,7 +555,6 @@ export default function StudentProfilePage() {
     if (!token || !student || !guardianUserId) return;
     setLinkingGuardian(true);
     setError(null);
-    setNotice(null);
     try {
       const { student: updated } = await linkStudentGuardian(token, student._id, {
         userId: guardianUserId,
@@ -568,9 +564,9 @@ export default function StudentProfilePage() {
       setStudent(updated);
       setGuardianUserId('');
       setShowLinkGuardian(false);
-      setNotice('Guardian linked to student.');
+      toast.success('Guardian linked to student.');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to link guardian');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to link guardian');
     } finally {
       setLinkingGuardian(false);
     }
@@ -581,15 +577,14 @@ export default function StudentProfilePage() {
     if (!token || !student) return;
     setSavingStatus(true);
     setError(null);
-    setNotice(null);
     try {
       const { student: updated } = await updateStudent(token, student._id, { status: nextStatus });
       setStudent(updated);
       setSelectedStatus(updated.status);
       setConfirmStatusOpen(false);
-      setNotice(`Student status updated to ${nextStatus}.`);
+      toast.success(`Student status updated to ${nextStatus}.`);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update status');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to update status');
       setConfirmStatusOpen(false);
     } finally {
       setSavingStatus(false);
@@ -605,7 +600,7 @@ export default function StudentProfilePage() {
       await deleteStudent(token, student._id);
       router.push('/dashboard/people/students');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to delete student');
+      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete student');
       setConfirmDeleteOpen(false);
     } finally {
       setDeleting(false);
@@ -771,12 +766,6 @@ export default function StudentProfilePage() {
           {error}
         </div>
       )}
-      {notice && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -841,7 +830,6 @@ export default function StudentProfilePage() {
             type="button"
             onClick={() => {
               setTab(item.id);
-              setNotice(null);
             }}
             className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
               tab === item.id
