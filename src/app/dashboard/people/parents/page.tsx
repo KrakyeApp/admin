@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
+import { AvatarStack } from '@/components/avatar-stack';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
@@ -349,13 +350,17 @@ export default function ParentsPage() {
                       >
                         {parent.firstName} {parent.lastName}
                       </Link>
-                      <p className="text-[11px] text-gray-500 truncate">
-                        {isDeactivated
-                          ? 'Deactivated'
-                          : parent.mustSetPassword
-                            ? 'Pending setup'
-                            : `${children.length} linked ward${children.length === 1 ? '' : 's'}`}
-                      </p>
+                      <div className="mt-1 flex items-center gap-2 min-w-0">
+                        <AvatarStack
+                          items={children.map((c) => ({ id: c._id, name: `${c.firstName} ${c.lastName}`, photoUrl: c.photoUrl }))}
+                          emptyLabel="No wards linked"
+                        />
+                        {isDeactivated || parent.mustSetPassword ? (
+                          <span className="text-[11px] text-gray-500 truncate">
+                            {isDeactivated ? 'Deactivated' : 'Pending setup'}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                   <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[var(--krakye-purple)] group-hover:translate-x-0.5 shrink-0 transition" />

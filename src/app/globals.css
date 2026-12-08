@@ -70,7 +70,9 @@ body {
     overflow: visible;
   }
 
-  .krakye-brand-banner:not(.krakye-home-banner):has(> :first-child > :last-child button),
+  /* Action buttons at the end of a banner sit just below it. A block holding a profile photo's
+     camera button (.krakye-photo-button) is the profile itself, so it stays in the banner. */
+  .krakye-brand-banner:not(.krakye-home-banner):has(> :first-child > :last-child button:not(.krakye-photo-button)),
   .krakye-brand-banner:not(.krakye-home-banner):has(> :first-child > :last-child:is(button)),
   .krakye-brand-banner:not(.krakye-home-banner):has(.krakye-banner-action) {
     margin-bottom: 4.75rem;
@@ -100,7 +102,7 @@ body {
     border-radius: 0 1.5rem 1.5rem 0;
   }
 
-  .krakye-brand-banner:not(.krakye-home-banner) > :first-child > :last-child:has(button):not(:has(.krakye-banner-action)),
+  .krakye-brand-banner:not(.krakye-home-banner) > :first-child > :last-child:has(button):not(:has(.krakye-banner-action)):not(:has(.krakye-photo-button)),
   .krakye-brand-banner:not(.krakye-home-banner) > :first-child .krakye-banner-action {
     position: absolute;
     top: calc(100% + 0.75rem);

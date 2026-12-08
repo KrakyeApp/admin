@@ -24,6 +24,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import { KpiCard } from '@/components/kpi-card';
 import {
   ApiClientError,
@@ -92,8 +94,6 @@ export default function ParentProfilePage() {
   // Link Student form
   const [showLinkForm, setShowLinkForm] = useState(false);
   const [linkStudentId, setLinkStudentId] = useState('');
-  const [linkStudentQuery, setLinkStudentQuery] = useState('');
-  const [linkStudentSearchOpen, setLinkStudentSearchOpen] = useState(false);
   const [linkRel, setLinkRel] = useState<GuardianRelationship>('mother');
   const [linkPrimary, setLinkPrimary] = useState(true);
   const [linking, setLinking] = useState(false);
@@ -203,16 +203,6 @@ export default function ParentProfilePage() {
     const linkedIds = new Set(linkedStudents.map((x) => x.student._id));
     return students.filter((s) => !linkedIds.has(s._id));
   }, [students, linkedStudents]);
-  const matchingUnlinkedStudents = useMemo(() => {
-    const query = linkStudentQuery.trim().toLowerCase();
-    if (!query) return unlinkedStudents;
-    return unlinkedStudents.filter((student) =>
-      `${student.firstName} ${student.middleName ?? ''} ${student.lastName} ${student.studentNumber}`
-        .toLowerCase()
-        .includes(query),
-    );
-  }, [linkStudentQuery, unlinkedStudents]);
-
   function getStudentClassLabel(studentId: string): string {
     const enrollment =
       (currentYear
@@ -356,8 +346,6 @@ export default function ParentProfilePage() {
         isPrimary: linkPrimary,
       });
       setLinkStudentId('');
-      setLinkStudentQuery('');
-      setLinkStudentSearchOpen(false);
       setShowLinkForm(false);
       await loadProfile();
       toast.success('Student linked to guardian.');
@@ -741,96 +729,104 @@ export default function ParentProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setEditingInfo((v) => !v)}
+              onClick={() => setEditingInfo(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              {editingInfo ? 'Cancel' : 'Edit Details'}
+              Edit Details
             </button>
           </div>
 
-          {editingInfo ? (
-            <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  First Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Last Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Email Address (Optional)
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-                <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
-                  This updates the account email across its school memberships.
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Phone Number
-                </label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2 flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  {savingInfo ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Phone Number</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {parent.phone ?? '—'}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Email Address</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {parent.email ?? '—'}
-                </p>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
             </div>
-          )}
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Phone Number</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {parent.phone ?? '—'}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Email Address</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {parent.email ?? '—'}
+              </p>
+            </div>
+          </div>
+
+          <Modal
+            open={editingInfo}
+            onClose={() => setEditingInfo(false)}
+            busy={savingInfo}
+            icon={Pencil}
+            size="lg"
+            title={`Edit ${fullName}`}
+            subtitle="Update the details, then save."
+          >
+              <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Email Address (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
+                    This updates the account email across its school memberships.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Phone Number
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingInfo}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingInfo ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+          </Modal>
         </div>
       )}
 
@@ -849,147 +845,64 @@ export default function ParentProfilePage() {
             <button
               type="button"
               onClick={() => {
-                const nextOpen = !showLinkForm;
-                setShowLinkForm(nextOpen);
-                if (!nextOpen) {
-                  setLinkStudentId('');
-                  setLinkStudentQuery('');
-                  setLinkStudentSearchOpen(false);
-                }
+                setLinkStudentId('');
+                setShowLinkForm(true);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              {showLinkForm ? 'Close' : 'Link Student'}
+              Link Student
             </button>
           </div>
 
-          {showLinkForm && (
-            <form
-              onSubmit={handleLinkStudent}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-            >
-              <div
-                className="relative sm:col-span-3"
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                    setLinkStudentSearchOpen(false);
-                  }
-                }}
-              >
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Search student
-                </label>
-                <input
-                  id="linkStudentSearch"
-                  type="search"
-                  role="combobox"
-                  value={linkStudentQuery}
-                  onChange={(e) => {
-                    setLinkStudentQuery(e.target.value);
-                    setLinkStudentId('');
-                    setLinkStudentSearchOpen(true);
-                  }}
-                  onFocus={() => setLinkStudentSearchOpen(true)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setLinkStudentSearchOpen(false);
-                  }}
-                  aria-label="Search students by name or student ID"
-                  aria-autocomplete="list"
-                  aria-haspopup="listbox"
-                  aria-expanded={linkStudentSearchOpen && !linkStudentId}
-                  aria-controls="unlinked-student-options"
-                  placeholder="Search by student name or ID..."
-                  autoComplete="off"
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                />
-                {linkStudentSearchOpen && !linkStudentId && (
-                  <div
-                    id="unlinked-student-options"
-                    role="listbox"
-                    aria-label="Unlinked students"
-                    className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[var(--krakye-border)] bg-white p-1.5 shadow-lg"
-                  >
-                    {matchingUnlinkedStudents.length ? (
-                      <>
-                        {matchingUnlinkedStudents.slice(0, 8).map((student) => (
-                          <button
-                            key={student._id}
-                            type="button"
-                            role="option"
-                            aria-selected={false}
-                            onClick={() => {
-                              setLinkStudentId(student._id);
-                              setLinkStudentQuery(
-                                `${student.firstName} ${student.middleName ? `${student.middleName} ` : ''}${student.lastName} (${student.studentNumber})`,
-                              );
-                              setLinkStudentSearchOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-[var(--krakye-tint)]"
-                          >
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-medium text-[var(--krakye-text)]">
-                                {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
-                              </span>
-                              <span className="block text-xs text-[var(--krakye-muted)]">
-                                {student.studentNumber}
-                              </span>
-                            </span>
-                            <span className="shrink-0 text-xs text-[var(--krakye-muted)]">
-                              {getStudentClassLabel(student._id)}
-                            </span>
-                          </button>
-                        ))}
-                        {matchingUnlinkedStudents.length > 8 && (
-                          <p className="px-3 py-2 text-xs text-[var(--krakye-muted)]">
-                            Showing 8 matches. Type more to narrow the results.
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      <p className="px-3 py-2 text-sm text-[var(--krakye-muted)]">
-                        {linkStudentQuery.trim()
-                          ? 'No unlinked students match your search.'
-                          : 'No unlinked students available.'}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Relationship
-                </label>
-                <StyledSelect
-                  value={linkRel}
-                  onChange={(e) => setLinkRel(e.target.value as GuardianRelationship)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="mother">Mother</option>
-                  <option value="father">Father</option>
-                  <option value="guardian">Guardian</option>
-                  <option value="other">Other</option>
-                </StyledSelect>
-              </div>
-              <div className="flex items-center justify-between gap-2 sm:col-span-2">
-                <label className="flex items-center gap-1.5 text-xs text-[var(--krakye-text)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={linkPrimary}
-                    onChange={(e) => setLinkPrimary(e.target.checked)}
-                  />
-                  Primary
-                </label>
-                <button
-                  type="submit"
-                  disabled={linking || !linkStudentId}
-                  className="px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {linking ? 'Linking...' : 'Link'}
-                </button>
-              </div>
-            </form>
-          )}
+          <Modal
+            open={showLinkForm}
+            onClose={() => setShowLinkForm(false)}
+            busy={linking}
+            onSubmit={handleLinkStudent}
+            icon={Users}
+            title={`Link a student to ${fullName}`}
+            subtitle="Choose a student, then how they are related."
+            footerNote={`${unlinkedStudents.length} students not linked yet`}
+            footer={
+              <>
+                <ModalCancel onClick={() => setShowLinkForm(false)} disabled={linking} />
+                <ModalAction disabled={linking || !linkStudentId}>{linking ? 'Linking...' : 'Link Student'}</ModalAction>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <PickList
+                label="Students"
+                items={unlinkedStudents.map((student) => ({
+                  id: student._id,
+                  title: `${student.firstName} ${student.middleName ? `${student.middleName} ` : ''}${student.lastName}`,
+                  subtitle: [student.studentNumber, getStudentClassLabel(student._id)].filter(Boolean).join(' · '),
+                  photoUrl: student.photoUrl,
+                  keywords: student.studentNumber,
+                }))}
+                selected={linkStudentId ? [linkStudentId] : []}
+                onChange={(ids) => setLinkStudentId(ids[0] ?? '')}
+                searchPlaceholder="Search by name or student ID"
+                emptyText="Every student is already linked to this parent."
+              />
+              <ChoiceChips
+                label="Relationship"
+                value={linkRel}
+                onChange={setLinkRel}
+                options={[
+                  { value: 'mother', label: 'Mother' },
+                  { value: 'father', label: 'Father' },
+                  { value: 'guardian', label: 'Guardian' },
+                  { value: 'other', label: 'Other' },
+                ]}
+              />
+              <label className="flex items-center gap-2 text-xs text-[var(--krakye-text)] cursor-pointer">
+                <input type="checkbox" checked={linkPrimary} onChange={(e) => setLinkPrimary(e.target.checked)} />
+                Primary contact for this student
+              </label>
+            </div>
+          </Modal>
 
           {linkedStudents.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">

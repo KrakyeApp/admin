@@ -28,6 +28,8 @@ import {
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { KpiCard } from '@/components/kpi-card';
+import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import {
   useCallback,
   useEffect,
@@ -109,8 +111,11 @@ export default function TeacherProfilePage() {
   // Assign Class & Subject form
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [assignClassId, setAssignClassId] = useState('');
-  const [assignSubjectId, setAssignSubjectId] = useState('');
+  const [assignSubjectIds, setAssignSubjectIds] = useState<string[]>([]);
   const [assigning, setAssigning] = useState(false);
+  // Every teacher's assignments in the chosen class, so the modal offers only subjects without a teacher.
+  const [classAssignments, setClassAssignments] = useState<SubjectAssignment[]>([]);
+  const [loadingClassAssignments, setLoadingClassAssignments] = useState(false);
 
   // Account status toggle
   const [togglingAccount, setTogglingAccount] = useState(false);
@@ -256,23 +261,61 @@ export default function TeacherProfilePage() {
     }
   }
 
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!showAssignForm || !assignClassId || !token) return;
+    let cancelled = false;
+    void Promise.resolve()
+      .then(() => {
+        setLoadingClassAssignments(true);
+        return getSubjectAssignments(token, { classSectionId: assignClassId });
+      })
+      .then((res) => {
+        if (!cancelled) setClassAssignments(res.assignments);
+      })
+      .catch((err) => {
+        if (!cancelled) toast.error(err instanceof ApiClientError ? err.message : 'Could not load the class subjects');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingClassAssignments(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showAssignForm, assignClassId]);
+
+  /** Active subjects that nobody teaches in the chosen class yet (no assignment, or one without a teacher). */
+  const unassignedSubjectsForClass = useMemo(() => {
+    const taught = new Set(
+      classAssignments
+        .filter((a) => getRefId(a.classSectionId) === assignClassId && a.teacherUserId)
+        .map((a) => getRefId(a.subjectId)),
+    );
+    return subjects
+      .filter((s) => s.isActive && !taught.has(s._id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [classAssignments, assignClassId, subjects]);
+
   async function handleAddAssignment(e: FormEvent) {
     e.preventDefault();
     const token = getAccessToken();
-    if (!token || !assignClassId || !assignSubjectId) return;
+    if (!token || !assignClassId || assignSubjectIds.length === 0) return;
     setAssigning(true);
     setError(null);
     try {
-      await upsertSubjectAssignment(token, {
-        classSectionId: assignClassId,
-        subjectId: assignSubjectId,
-        teacherUserId,
-      });
+      for (const subjectId of assignSubjectIds) {
+        await upsertSubjectAssignment(token, {
+          classSectionId: assignClassId,
+          subjectId,
+          teacherUserId,
+        });
+      }
+      const count = assignSubjectIds.length;
       setAssignClassId('');
-      setAssignSubjectId('');
+      setAssignSubjectIds([]);
       setShowAssignForm(false);
       await loadProfile();
-      toast.success('Teaching assignment saved.');
+      toast.success(count === 1 ? 'Teaching assignment saved.' : `${count} teaching assignments saved.`);
     } catch (err) {
       toast.error(err instanceof ApiClientError ? err.message : 'Failed to save assignment');
     } finally {
@@ -413,7 +456,7 @@ export default function TeacherProfilePage() {
                 title="Change teacher photo"
                 disabled={uploadingPhoto}
                 onClick={() => photoInputRef.current?.click()}
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
+                className="krakye-photo-button absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
               >
                 {uploadingPhoto ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -687,97 +730,105 @@ export default function TeacherProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setEditingInfo((v) => !v)}
+              onClick={() => setEditingInfo(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              {editingInfo ? 'Cancel' : 'Edit Details'}
+              Edit Details
             </button>
           </div>
 
-          {editingInfo ? (
-            <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  First Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Last Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-                <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
-                  This updates the account email across its school memberships.
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Phone Number
-                </label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2 flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  {savingInfo ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Email</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {teacher.email ?? '—'}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Phone</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {teacher.phone ?? '—'}
-                </p>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
             </div>
-          )}
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Email</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {teacher.email ?? '—'}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Phone</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {teacher.phone ?? '—'}
+              </p>
+            </div>
+          </div>
+
+          <Modal
+            open={editingInfo}
+            onClose={() => setEditingInfo(false)}
+            busy={savingInfo}
+            icon={Pencil}
+            size="lg"
+            title={`Edit ${fullName}`}
+            subtitle="Update the details, then save."
+          >
+              <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
+                    This updates the account email across its school memberships.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Phone Number
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingInfo}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingInfo ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+          </Modal>
         </div>
       )}
 
@@ -821,64 +872,88 @@ export default function TeacherProfilePage() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAssignForm((v) => !v)}
+                onClick={() => {
+                  setAssignClassId('');
+                  setAssignSubjectIds([]);
+                  setClassAssignments([]);
+                  setShowAssignForm(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                {showAssignForm ? 'Close' : 'Assign Class & Subject'}
+                Assign Class & Subject
               </button>
             </div>
 
-            {showAssignForm && (
-              <form
-                onSubmit={handleAddAssignment}
-                className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-              >
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Class
-                  </label>
-                  <StyledSelect
-                    required
+            <Modal
+              open={showAssignForm}
+              onClose={() => setShowAssignForm(false)}
+              busy={assigning}
+              onSubmit={handleAddAssignment}
+              icon={BookOpen}
+              size="lg"
+              title={`Assign classes and subjects to ${fullName}`}
+              subtitle={`${selectedYear?.name ?? 'This year'} · choose a class, then the subjects ${teacher?.firstName ?? 'they'} will teach.`}
+              footerNote={
+                assignClassId && assignSubjectIds.length
+                  ? `${assignSubjectIds.length} subject${assignSubjectIds.length === 1 ? '' : 's'} selected`
+                  : undefined
+              }
+              footer={
+                <>
+                  <ModalCancel onClick={() => setShowAssignForm(false)} disabled={assigning} />
+                  <ModalAction disabled={assigning || !assignClassId || assignSubjectIds.length === 0}>
+                    {assigning ? 'Saving...' : 'Assign'}
+                  </ModalAction>
+                </>
+              }
+            >
+              <div className="space-y-5">
+                {yearClasses.length === 0 ? (
+                  <p className="rounded-2xl bg-[var(--krakye-bg)] px-4 py-6 text-center text-xs text-[var(--krakye-muted)]">
+                    There are no classes in {selectedYear?.name ?? 'this year'} yet.
+                  </p>
+                ) : (
+                  <ChoiceChips
+                    label="Class"
                     value={assignClassId}
-                    onChange={(e) => setAssignClassId(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                  >
-                    <option value="">Choose class...</option>
-                    {yearClasses.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Subject
-                  </label>
-                  <StyledSelect
-                    required
-                    value={assignSubjectId}
-                    onChange={(e) => setAssignSubjectId(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                  >
-                    <option value="">Choose subject...</option>
-                    {subjects.map((s) => (
-                      <option key={s._id} value={s._id}>
-                        {s.name} ({s.code})
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-                <button
-                  type="submit"
-                  disabled={assigning || !assignClassId || !assignSubjectId}
-                  className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {assigning ? 'Saving...' : 'Save Assignment'}
-                </button>
-              </form>
-            )}
+                    onChange={(id) => {
+                      setAssignClassId(id);
+                      setAssignSubjectIds([]);
+                    }}
+                    options={yearClasses.map((c) => ({ value: c._id, label: c.name }))}
+                  />
+                )}
+                {assignClassId ? (
+                  <div>
+                    <p className="mb-1.5 text-xs font-semibold text-[var(--krakye-text)]">
+                      Subjects without a teacher in {classById.get(assignClassId)?.name ?? 'this class'}
+                    </p>
+                    {loadingClassAssignments ? (
+                      <p className="rounded-2xl border border-gray-200/70 bg-white px-4 py-8 text-center text-xs text-[var(--krakye-muted)]">
+                        Loading subjects...
+                      </p>
+                    ) : (
+                      <PickList
+                        label="Subjects"
+                        multiple
+                        items={unassignedSubjectsForClass.map((s) => ({
+                          id: s._id,
+                          title: s.name,
+                          subtitle: s.code,
+                          icon: <BookOpen className="h-4 w-4" />,
+                          keywords: s.code,
+                        }))}
+                        selected={assignSubjectIds}
+                        onChange={setAssignSubjectIds}
+                        searchPlaceholder="Search subjects"
+                        emptyText="Every subject in this class already has a teacher."
+                      />
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </Modal>
 
             {assignmentsForYear.length === 0 ? (
               <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-8 text-center text-xs text-[var(--krakye-muted)]">
