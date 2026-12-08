@@ -36,6 +36,8 @@ import { ClassAttendanceWorkspace } from '@/components/attendance/attendance-pan
 import { ClassAssessmentsPanel } from '@/components/class-assessments/class-assessments-panel';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { KpiCard } from '@/components/kpi-card';
+import { Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import {
   ApiClientError,
   createEnrollment,
@@ -224,9 +226,14 @@ export default function ClassWorkspacePage() {
   const studentById = useMemo(() => new Map(students.map((s) => [s._id, s])), [students]);
   const teacherById = useMemo(() => new Map(teachers.map((t) => [t.userId, t])), [teachers]);
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s._id, s])), [subjects]);
+  /** Active subjects with no teacher in this class yet: never offered, or left without a teacher. */
   const availableSubjects = useMemo(() => {
-    const assignedSubjectIds = new Set(assignments.map((assignment) => getRefId(assignment.subjectId)));
-    return subjects.filter((subject) => !assignedSubjectIds.has(subject._id));
+    const taughtSubjectIds = new Set(
+      assignments.filter((assignment) => assignment.teacherUserId).map((assignment) => getRefId(assignment.subjectId)),
+    );
+    return subjects
+      .filter((subject) => subject.isActive && !taughtSubjectIds.has(subject._id))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [assignments, subjects]);
 
   // Withdrawn, transferred and graduated students keep their enrollment (and its history) but
@@ -1246,70 +1253,72 @@ export default function ClassWorkspacePage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowAssignForm((v) => !v)}
+              onClick={() => {
+                setAssignSubjectId('');
+                setAssignTeacherId('');
+                setShowAssignForm(true);
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              {showAssignForm ? 'Close' : 'Assign Subject'}
+              Assign Subject
             </button>
           </div>
 
-          {showAssignForm && (
-            <form
-              onSubmit={handleAssignSubject}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-            >
+          <Modal
+            open={showAssignForm}
+            onClose={() => setShowAssignForm(false)}
+            busy={assigning}
+            onSubmit={handleAssignSubject}
+            icon={BookOpen}
+            size="lg"
+            title={`Assign a subject to ${classSection.name}`}
+            subtitle="Choose a subject that has no teacher yet, then who will teach it."
+            footer={
+              <>
+                <ModalCancel onClick={() => setShowAssignForm(false)} disabled={assigning} />
+                <ModalAction disabled={assigning || !assignSubjectId || !assignTeacherId}>
+                  {assigning ? 'Saving...' : 'Assign Subject'}
+                </ModalAction>
+              </>
+            }
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Subject
-                </label>
-                <StyledSelect
-                  required
-                  value={assignSubjectId}
-                  onChange={(e) => setAssignSubjectId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">
-                    {!subjects.length
-                      ? 'No subjects available'
-                      : availableSubjects.length
-                        ? 'Choose subject...'
-                        : 'All subjects are already assigned'}
-                  </option>
-                  {availableSubjects.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </StyledSelect>
+                <p className="mb-1.5 text-xs font-semibold text-[var(--krakye-text)]">Subject</p>
+                <PickList
+                  label="Subjects"
+                  items={availableSubjects.map((s) => ({
+                    id: s._id,
+                    title: s.name,
+                    subtitle: s.code,
+                    icon: <BookOpen className="h-4 w-4" />,
+                    keywords: s.code,
+                  }))}
+                  selected={assignSubjectId ? [assignSubjectId] : []}
+                  onChange={(ids) => setAssignSubjectId(ids[0] ?? '')}
+                  searchPlaceholder="Search subjects"
+                  emptyText={subjects.length ? 'Every subject in this class already has a teacher.' : 'No subjects have been set up yet.'}
+                />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Teacher
-                </label>
-                <StyledSelect
-                  required
-                  value={assignTeacherId}
-                  onChange={(e) => setAssignTeacherId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose teacher...</option>
-                  {teachers.map((t) => (
-                    <option key={t.userId} value={t.userId}>
-                      {t.firstName} {t.lastName}
-                    </option>
-                  ))}
-                </StyledSelect>
+                <p className="mb-1.5 text-xs font-semibold text-[var(--krakye-text)]">Teacher</p>
+                <PickList
+                  label="Teachers"
+                  items={teachers.map((t) => ({
+                    id: t.userId,
+                    title: `${t.firstName} ${t.lastName}`,
+                    subtitle: t.email ?? t.phone,
+                    photoUrl: t.photoUrl,
+                  }))}
+                  selected={assignTeacherId ? [assignTeacherId] : []}
+                  onChange={(ids) => setAssignTeacherId(ids[0] ?? '')}
+                  searchPlaceholder="Search teachers"
+                  emptyText="No teachers have been added yet."
+                />
               </div>
-              <button
-                type="submit"
-                disabled={assigning || !assignSubjectId || !assignTeacherId}
-                className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {assigning ? 'Saving...' : 'Save Assignment'}
-              </button>
-            </form>
-          )}
+            </div>
+          </Modal>
 
           {assignments.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">

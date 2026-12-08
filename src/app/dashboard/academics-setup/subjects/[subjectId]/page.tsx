@@ -23,6 +23,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { KpiCard } from '@/components/kpi-card';
+import { Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import {
   ApiClientError,
   deleteSubject,
@@ -254,6 +256,16 @@ export default function SubjectProfilePage() {
     const assignedClassIds = new Set(assignments.map((a) => getRefId(a.classSectionId)));
     return enrollments.filter((e) => assignedClassIds.has(e.classSectionId)).length;
   }, [assignments, enrollments]);
+
+  /** This year's classes where the subject has no teacher yet. */
+  const classesWithoutTeacher = useMemo(() => {
+    const taught = new Set(
+      assignments
+        .filter((a) => a.teacherUserId)
+        .map((a) => (typeof a.classSectionId === 'string' ? a.classSectionId : a.classSectionId._id)),
+    );
+    return classes.filter((c) => !taught.has(c._id));
+  }, [assignments, classes]);
 
   async function handleAddAssignment(e: FormEvent) {
     e.preventDefault();
@@ -649,64 +661,70 @@ export default function SubjectProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowAssignForm((v) => !v)}
+              onClick={() => {
+                setAssignClassId('');
+                setAssignTeacherId('');
+                setShowAssignForm(true);
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              {showAssignForm ? 'Close' : 'Add Teaching Assignment'}
+              Add Teaching Assignment
             </button>
           </div>
 
-          {showAssignForm && (
-            <form
-              onSubmit={handleAddAssignment}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-            >
+          <Modal
+            open={showAssignForm}
+            onClose={() => setShowAssignForm(false)}
+            busy={assigning}
+            onSubmit={handleAddAssignment}
+            icon={BookOpen}
+            size="lg"
+            title={`Assign ${subject.name} to a class`}
+            subtitle={`${selectedYear?.name ?? 'This year'} · classes where ${subject.name} has no teacher yet.`}
+            footer={
+              <>
+                <ModalCancel onClick={() => setShowAssignForm(false)} disabled={assigning} />
+                <ModalAction disabled={assigning || !assignClassId || !assignTeacherId}>
+                  {assigning ? 'Saving...' : 'Assign'}
+                </ModalAction>
+              </>
+            }
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Class
-                </label>
-                <StyledSelect
-                  required
-                  value={assignClassId}
-                  onChange={(e) => setAssignClassId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose class...</option>
-                  {classes.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </StyledSelect>
+                <p className="mb-1.5 text-xs font-semibold text-[var(--krakye-text)]">Class</p>
+                <PickList
+                  label="Classes"
+                  items={classesWithoutTeacher.map((c) => ({
+                    id: c._id,
+                    title: c.name,
+                    icon: <GraduationCap className="h-4 w-4" />,
+                  }))}
+                  selected={assignClassId ? [assignClassId] : []}
+                  onChange={(ids) => setAssignClassId(ids[0] ?? '')}
+                  searchPlaceholder="Search classes"
+                  emptyText={classes.length ? `Every class already has a ${subject.name} teacher.` : 'There are no classes in this year yet.'}
+                />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Teacher
-                </label>
-                <StyledSelect
-                  required
-                  value={assignTeacherId}
-                  onChange={(e) => setAssignTeacherId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose teacher...</option>
-                  {teachers.map((t) => (
-                    <option key={t.userId} value={t.userId}>
-                      {t.firstName} {t.lastName}
-                    </option>
-                  ))}
-                </StyledSelect>
+                <p className="mb-1.5 text-xs font-semibold text-[var(--krakye-text)]">Teacher</p>
+                <PickList
+                  label="Teachers"
+                  items={teachers.map((t) => ({
+                    id: t.userId,
+                    title: `${t.firstName} ${t.lastName}`,
+                    subtitle: t.email ?? t.phone,
+                    photoUrl: t.photoUrl,
+                  }))}
+                  selected={assignTeacherId ? [assignTeacherId] : []}
+                  onChange={(ids) => setAssignTeacherId(ids[0] ?? '')}
+                  searchPlaceholder="Search teachers"
+                  emptyText="No teachers have been added yet."
+                />
               </div>
-              <button
-                type="submit"
-                disabled={assigning || !assignClassId || !assignTeacherId}
-                className="px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {assigning ? 'Saving...' : 'Save Assignment'}
-              </button>
-            </form>
-          )}
+            </div>
+          </Modal>
 
           {assignments.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">

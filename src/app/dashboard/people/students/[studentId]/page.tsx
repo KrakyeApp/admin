@@ -36,6 +36,8 @@ import {
 import { ConfirmModal } from '@/components/confirm-modal';
 import { DatePicker, getTodayYmd } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
+import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import { StudentFeeAccount } from '@/components/fees/student-fee-account';
 import { StudentAcademicsPanel } from '@/components/student-academics/student-academics-panel';
 import {
@@ -696,7 +698,7 @@ export default function StudentProfilePage() {
                 title="Change student photo"
                 disabled={uploadingPhoto}
                 onClick={() => photoInputRef.current?.click()}
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
+                className="krakye-photo-button absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-white text-[var(--krakye-purple)] shadow-sm transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-70"
               >
                 {uploadingPhoto ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -856,117 +858,125 @@ export default function StudentProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setEditingInfo((v) => !v)}
+              onClick={() => setEditingInfo(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              {editingInfo ? 'Cancel' : 'Edit Details'}
+              Edit Details
             </button>
           </div>
 
-          {editingInfo ? (
-            <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  First Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Middle Name
-                </label>
-                <input
-                  type="text"
-                  value={middleName}
-                  onChange={(e) => setMiddleName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Last Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Date of Birth
-                </label>
-                <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Gender
-                </label>
-                <StyledSelect
-                  value={gender}
-                  onChange={(e) =>
-                    setGender(e.target.value as 'male' | 'female' | 'other' | '')
-                  }
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Not specified</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </StyledSelect>
-              </div>
-              <div className="sm:col-span-2 flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={savingInfo}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  {savingInfo ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Student ID</p>
-                <p className="font-mono font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {student.studentNumber}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Date of Birth</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
-                  {formatDate(student.dateOfBirth)}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Gender</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5 capitalize">
-                  {student.gender ?? '—'}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
-                <p className="text-[11px] text-[var(--krakye-muted)]">Status</p>
-                <p className="font-semibold text-[var(--krakye-text)] mt-0.5 capitalize">
-                  {student.status}
-                </p>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Student ID</p>
+              <p className="font-mono font-semibold text-[var(--krakye-text)] mt-0.5">
+                {student.studentNumber}
+              </p>
             </div>
-          )}
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Full Name</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">{fullName}</p>
+            </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Date of Birth</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {formatDate(student.dateOfBirth)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Gender</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5 capitalize">
+                {student.gender ?? '—'}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Status</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5 capitalize">
+                {student.status}
+              </p>
+            </div>
+          </div>
+
+          <Modal
+            open={editingInfo}
+            onClose={() => setEditingInfo(false)}
+            busy={savingInfo}
+            icon={Pencil}
+            size="lg"
+            title={`Edit ${student.firstName} ${student.lastName}`}
+            subtitle="Update the details, then save."
+          >
+              <form onSubmit={handleSaveInfo} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Middle Name
+                  </label>
+                  <input
+                    type="text"
+                    value={middleName}
+                    onChange={(e) => setMiddleName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Date of Birth
+                  </label>
+                  <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Gender
+                  </label>
+                  <StyledSelect
+                    value={gender}
+                    onChange={(e) =>
+                      setGender(e.target.value as 'male' | 'female' | 'other' | '')
+                    }
+                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="">Not specified</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </StyledSelect>
+                </div>
+                <div className="sm:col-span-2 flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingInfo}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {savingInfo ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+          </Modal>
         </div>
       )}
 
@@ -984,71 +994,67 @@ export default function StudentProfilePage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowLinkGuardian((v) => !v)}
+              onClick={() => {
+                setGuardianUserId('');
+                setShowLinkGuardian(true);
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              {showLinkGuardian ? 'Close' : 'Link Guardian'}
+              Link Guardian
             </button>
           </div>
 
-          {showLinkGuardian && (
-            <form
-              onSubmit={handleLinkGuardian}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-            >
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Parent Account
-                </label>
-                <StyledSelect
-                  required
-                  value={guardianUserId}
-                  onChange={(e) => setGuardianUserId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="">Choose parent...</option>
-                  {availableParents.map((p) => (
-                    <option key={p.userId} value={p.userId}>
-                      {p.firstName} {p.lastName} ({p.email})
-                    </option>
-                  ))}
-                </StyledSelect>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                  Relationship
-                </label>
-                <StyledSelect
-                  value={guardianRel}
-                  onChange={(e) => setGuardianRel(e.target.value as GuardianRelationship)}
-                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white"
-                >
-                  <option value="mother">Mother</option>
-                  <option value="father">Father</option>
-                  <option value="guardian">Guardian</option>
-                  <option value="other">Other</option>
-                </StyledSelect>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-xs text-[var(--krakye-text)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={guardianPrimary}
-                    onChange={(e) => setGuardianPrimary(e.target.checked)}
-                  />
-                  Primary
-                </label>
-                <button
-                  type="submit"
-                  disabled={linkingGuardian || !guardianUserId}
-                  className="px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {linkingGuardian ? 'Linking...' : 'Link'}
-                </button>
-              </div>
-            </form>
-          )}
+          <Modal
+            open={showLinkGuardian}
+            onClose={() => setShowLinkGuardian(false)}
+            busy={linkingGuardian}
+            onSubmit={handleLinkGuardian}
+            icon={Users}
+            title={`Link a guardian to ${student.firstName} ${student.lastName}`}
+            subtitle="Choose a parent account, then how they are related."
+            footerNote={`${availableParents.length} parents not linked yet`}
+            footer={
+              <>
+                <ModalCancel onClick={() => setShowLinkGuardian(false)} disabled={linkingGuardian} />
+                <ModalAction disabled={linkingGuardian || !guardianUserId}>
+                  {linkingGuardian ? 'Linking...' : 'Link Guardian'}
+                </ModalAction>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <PickList
+                label="Parents"
+                items={availableParents.map((p) => ({
+                  id: p.userId,
+                  title: `${p.firstName} ${p.lastName}`,
+                  subtitle: [p.phone, p.email].filter(Boolean).join(' · '),
+                  photoUrl: p.photoUrl,
+                  keywords: `${p.phone ?? ''} ${p.email ?? ''}`,
+                }))}
+                selected={guardianUserId ? [guardianUserId] : []}
+                onChange={(ids) => setGuardianUserId(ids[0] ?? '')}
+                searchPlaceholder="Search by name, phone or email"
+                emptyText="Every parent is already linked to this student. Add the parent first under People → Parents."
+              />
+              <ChoiceChips
+                label="Relationship"
+                value={guardianRel}
+                onChange={setGuardianRel}
+                options={[
+                  { value: 'mother', label: 'Mother' },
+                  { value: 'father', label: 'Father' },
+                  { value: 'guardian', label: 'Guardian' },
+                  { value: 'other', label: 'Other' },
+                ]}
+              />
+              <label className="flex items-center gap-2 text-xs text-[var(--krakye-text)] cursor-pointer">
+                <input type="checkbox" checked={guardianPrimary} onChange={(e) => setGuardianPrimary(e.target.checked)} />
+                Primary contact for this student
+              </label>
+            </div>
+          </Modal>
 
           {student.guardians.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center text-xs text-[var(--krakye-muted)]">

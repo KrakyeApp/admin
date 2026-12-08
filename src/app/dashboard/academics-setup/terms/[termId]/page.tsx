@@ -56,6 +56,7 @@ import {
   type TermOverviewResponse,
   type TermStatus,
 } from '@/lib/api-client';
+import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 
@@ -1252,7 +1253,6 @@ export default function TermWorkspacePage() {
                           school-admin-only corrections without making this the school&apos;s current term.
                         </p>
                       </div>
-                      {!showReopenForm && (
                         <button
                           type="button"
                           disabled={savingSettings}
@@ -1262,38 +1262,48 @@ export default function TermWorkspacePage() {
                           <RotateCcw className="w-4 h-4" />
                           Reopen Term
                         </button>
-                      )}
                     </div>
-                    {showReopenForm && (
-                      <form onSubmit={handleReopenTerm} className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          type="text"
-                          required
-                          maxLength={500}
-                          value={reopenReason}
-                          onChange={(event) => setReopenReason(event.target.value)}
-                          placeholder="Reason for reopening this term"
-                          className="min-w-0 flex-1 rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-xs"
-                        />
-                        <button
-                          type="submit"
-                          disabled={savingSettings || !reopenReason.trim()}
-                          className="rounded-full bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          {savingSettings ? 'Reopening...' : 'Confirm Reopen'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowReopenForm(false);
-                            setReopenReason('');
-                          }}
-                          className="rounded-full border border-[var(--krakye-border)] bg-white px-4 py-2.5 text-xs font-semibold text-[var(--krakye-muted)] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </form>
-                    )}
+                    <Modal
+                      open={showReopenForm}
+                      onClose={() => {
+                        setShowReopenForm(false);
+                        setReopenReason('');
+                      }}
+                      busy={savingSettings}
+                      onSubmit={handleReopenTerm}
+                      icon={RotateCcw}
+                      title={`Reopen ${term.name}`}
+                      subtitle="This is recorded in the audit log and allows admin-only corrections."
+                      footer={
+                        <>
+                          <ModalCancel
+                            onClick={() => {
+                              setShowReopenForm(false);
+                              setReopenReason('');
+                            }}
+                            disabled={savingSettings}
+                          />
+                          <ModalAction disabled={savingSettings || !reopenReason.trim()}>
+                            {savingSettings ? 'Reopening...' : 'Reopen Term'}
+                          </ModalAction>
+                        </>
+                      }
+                    >
+                      <label htmlFor="reopen-reason" className="mb-1 block text-xs font-semibold text-[var(--krakye-text)]">
+                        Reason for reopening
+                      </label>
+                      <textarea
+                        id="reopen-reason"
+                        required
+                        autoFocus
+                        maxLength={500}
+                        rows={3}
+                        value={reopenReason}
+                        onChange={(event) => setReopenReason(event.target.value)}
+                        placeholder="e.g. Correcting Basic 6A's Science scores"
+                        className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-sm"
+                      />
+                    </Modal>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-3 flex-wrap rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-bg)]/40 p-4">
@@ -1496,92 +1506,75 @@ export default function TermWorkspacePage() {
             </div>
             <button
               type="button"
-              onClick={() => setShowEventForm((v) => !v)}
+              onClick={() => setShowEventForm(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold hover:opacity-95 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              {showEventForm ? 'Close Form' : 'Add Key Date'}
+              Add Key Date
             </button>
           </div>
 
-          {showEventForm && (
-            <form
-              onSubmit={handleAddEvent}
-              className="rounded-2xl bg-white border border-[var(--krakye-border)] p-5 space-y-4"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Title
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={evTitle}
-                    onChange={(e) => setEvTitle(e.target.value)}
-                    placeholder="e.g. Mid-Term Break or End of Term Exams"
-                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
-                  />
-                </div>
+          <Modal
+            open={showEventForm}
+            onClose={() => setShowEventForm(false)}
+            busy={savingEvent}
+            onSubmit={handleAddEvent}
+            icon={CalendarDays}
+            title={`Add a key date to ${term.name}`}
+            subtitle="Holidays, mid-term breaks, exams and deadlines."
+            footer={
+              <>
+                <ModalCancel onClick={() => setShowEventForm(false)} disabled={savingEvent} />
+                <ModalAction disabled={savingEvent || !evTitle.trim() || !evStartDate}>
+                  {savingEvent ? 'Saving...' : 'Save Key Date'}
+                </ModalAction>
+              </>
+            }
+          >
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  placeholder="e.g. Mid-Term Break or End of Term Exams"
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
+                />
+              </div>
+              <ChoiceChips
+                label="Category"
+                value={evCategory}
+                onChange={setEvCategory}
+                options={(Object.keys(EVENT_CATEGORY_LABELS) as AcademicEventCategory[]).map((cat) => ({
+                  value: cat,
+                  label: EVENT_CATEGORY_LABELS[cat],
+                }))}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Category
-                  </label>
-                  <StyledSelect
-                    value={evCategory}
-                    onChange={(e) => setEvCategory(e.target.value as AcademicEventCategory)}
-                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
-                  >
-                    {(Object.keys(EVENT_CATEGORY_LABELS) as AcademicEventCategory[]).map((cat) => (
-                      <option key={cat} value={cat}>
-                        {EVENT_CATEGORY_LABELS[cat]}
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Start Date
-                  </label>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">Start Date</label>
                   <DatePicker value={evStartDate} onChange={setEvStartDate} required />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    End Date (Optional)
-                  </label>
+                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">End Date (Optional)</label>
                   <DatePicker value={evEndDate} onChange={setEvEndDate} />
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
-                    Notes (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={evDescription}
-                    onChange={(e) => setEvDescription(e.target.value)}
-                    placeholder="Optional details for staff or future notifications"
-                    className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
-                  />
-                </div>
               </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEventForm(false)}
-                  className="px-4 py-2 rounded-full border border-[var(--krakye-border)] text-xs font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-text)] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEvent || !evTitle.trim() || !evStartDate}
-                  className="px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {savingEvent ? 'Saving...' : 'Save Key Date'}
-                </button>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">Notes (Optional)</label>
+                <textarea
+                  rows={3}
+                  value={evDescription}
+                  onChange={(e) => setEvDescription(e.target.value)}
+                  placeholder="Optional details for staff"
+                  className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25"
+                />
               </div>
-            </form>
-          )}
+            </div>
+          </Modal>
 
           {events.length === 0 ? (
             <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center space-y-2">
@@ -2130,65 +2123,60 @@ export default function TermWorkspacePage() {
             </div>
 
             {termAccess.writeLocked ? (
-              !showWriteOverrideForm ? (
-                <button
-                  type="button"
-                  disabled={savingSettings}
-                  onClick={() => setShowWriteOverrideForm(true)}
-                  className={`w-full rounded-full px-4 py-2.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
-                    termAccess.adminOverrideActive
-                      ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                      : 'bg-[var(--krakye-purple)] text-white hover:opacity-95'
-                  }`}
-                >
-                  {termAccess.adminOverrideActive
-                    ? 'Disable Admin Override'
-                    : 'Enable Admin Override'}
-                </button>
-              ) : (
-                <form onSubmit={handleWriteOverride} className="space-y-2">
-                  <label
-                    htmlFor="write-override-reason"
-                    className="block text-xs font-semibold text-[var(--krakye-text)]"
-                  >
-                    {termAccess.adminOverrideActive ? 'Reason for disabling' : 'Reason for enabling'}
-                  </label>
-                  <textarea
-                    id="write-override-reason"
-                    required
-                    maxLength={500}
-                    rows={3}
-                    value={writeOverrideReason}
-                    onChange={(event) => setWriteOverrideReason(event.target.value)}
-                    className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-xs"
-                    placeholder="Describe the academic record correction"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={savingSettings || !writeOverrideReason.trim()}
-                      className="flex-1 rounded-full bg-[var(--krakye-purple)] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-                    >
-                      {savingSettings
-                        ? 'Saving...'
-                        : termAccess.adminOverrideActive
-                          ? 'Confirm Disable'
-                          : 'Confirm Enable'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowWriteOverrideForm(false);
-                        setWriteOverrideReason('');
-                      }}
-                      className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-2 text-xs font-semibold text-[var(--krakye-muted)] cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )
+              <button
+                type="button"
+                disabled={savingSettings}
+                onClick={() => setShowWriteOverrideForm(true)}
+                className={`w-full rounded-full px-4 py-2.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                  termAccess.adminOverrideActive
+                    ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'bg-[var(--krakye-purple)] text-white hover:opacity-95'
+                }`}
+              >
+                {termAccess.adminOverrideActive ? 'Disable Admin Override' : 'Enable Admin Override'}
+              </button>
             ) : null}
+
+            <Modal
+              open={showWriteOverrideForm}
+              onClose={() => {
+                setShowWriteOverrideForm(false);
+                setWriteOverrideReason('');
+              }}
+              busy={savingSettings}
+              onSubmit={handleWriteOverride}
+              title={termAccess.adminOverrideActive ? 'Disable admin override' : 'Enable admin override'}
+              subtitle="Admin-only changes to locked academic records. This is recorded in the audit log."
+              footer={
+                <>
+                  <ModalCancel
+                    onClick={() => {
+                      setShowWriteOverrideForm(false);
+                      setWriteOverrideReason('');
+                    }}
+                    disabled={savingSettings}
+                  />
+                  <ModalAction disabled={savingSettings || !writeOverrideReason.trim()}>
+                    {savingSettings ? 'Saving...' : termAccess.adminOverrideActive ? 'Disable Override' : 'Enable Override'}
+                  </ModalAction>
+                </>
+              }
+            >
+              <label htmlFor="write-override-reason" className="mb-1 block text-xs font-semibold text-[var(--krakye-text)]">
+                {termAccess.adminOverrideActive ? 'Reason for disabling' : 'Reason for enabling'}
+              </label>
+              <textarea
+                id="write-override-reason"
+                required
+                autoFocus
+                maxLength={500}
+                rows={3}
+                value={writeOverrideReason}
+                onChange={(event) => setWriteOverrideReason(event.target.value)}
+                className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-sm"
+                placeholder="Describe the academic record correction"
+              />
+            </Modal>
 
             {term.writeOverrideEvents && term.writeOverrideEvents.length > 0 && (
               <div className="space-y-2 border-t border-[var(--krakye-border)] pt-3">

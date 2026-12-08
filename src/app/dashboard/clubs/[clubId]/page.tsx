@@ -41,6 +41,8 @@ import {
   type SchoolMember,
   type Student,
 } from '@/lib/api-client';
+import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
+import { PickList } from '@/components/pick-list';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 
@@ -64,7 +66,6 @@ export default function ClubDetailsPage() {
   const [schoolStudents, setSchoolStudents] = useState<Student[]>([]);
   const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [loadingStudents, setLoadingStudents] = useState(false);
-  const [studentSearch, setStudentSearch] = useState('');
   const [studentId, setStudentId] = useState('');
   const [role, setRole] = useState<ClubRole>('member');
 
@@ -170,25 +171,14 @@ export default function ClubDetailsPage() {
     () => new Set(memberships.map(getStudentId)),
     [memberships],
   );
-  const studentSearchResults = useMemo(() => {
-    const query = studentSearch.trim().toLowerCase();
-    if (query.length < 2) return [];
-    return schoolStudents
-      .filter((student) => {
-        if (existingStudentIds.has(student._id)) return false;
-        const fullName = `${student.firstName} ${student.middleName ?? ''} ${student.lastName}`
-          .toLowerCase()
-          .replace(/\s+/g, ' ')
-          .trim();
-        const reverseName = `${student.lastName} ${student.firstName}`.toLowerCase();
-        return (
-          fullName.includes(query) ||
-          reverseName.includes(query) ||
-          student.studentNumber.toLowerCase().includes(query)
-        );
-      })
-      .slice(0, 8);
-  }, [existingStudentIds, schoolStudents, studentSearch]);
+  /** School students who aren't in the club yet, by name. */
+  const nonMemberStudents = useMemo(
+    () =>
+      schoolStudents
+        .filter((student) => !existingStudentIds.has(student._id))
+        .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)),
+    [schoolStudents, existingStudentIds],
+  );
   const filteredMemberships = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return memberships;
@@ -207,10 +197,11 @@ export default function ClubDetailsPage() {
       ? club.patronTeacherUserId
       : null;
 
-  async function toggleAddMember() {
-    const opening = !showAddMember;
-    setShowAddMember(opening);
-    if (!opening || studentsLoaded) return;
+  async function openAddMember() {
+    setStudentId('');
+    setRole('member');
+    setShowAddMember(true);
+    if (studentsLoaded) return;
 
     const token = getAccessToken();
     if (!token) {
@@ -245,7 +236,6 @@ export default function ClubDetailsPage() {
     try {
       await addClubMembership(token, { clubId: club._id, studentId, role });
       setStudentId('');
-      setStudentSearch('');
       setRole('member');
       setShowAddMember(false);
       await loadClub();
@@ -469,107 +459,65 @@ export default function ClubDetailsPage() {
                 </div>
                 <button
                   type="button"
-                  aria-expanded={showAddMember}
-                  onClick={() => void toggleAddMember()}
+                  onClick={() => void openAddMember()}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white"
                 >
-                  {showAddMember ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                  {showAddMember ? 'Close' : 'Add student'}
+                  <Plus className="h-4 w-4" />
+                  Add Student
                 </button>
               </div>
             </div>
 
-            {showAddMember && (
-              <form
-                onSubmit={handleAddMember}
-                className="grid grid-cols-1 gap-3 border-b border-[var(--krakye-border)] bg-[var(--krakye-bg)]/50 p-5 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
-              >
-                <div className="min-w-0">
-                  <label htmlFor="club-member-search" className="mb-1 block text-xs font-semibold">
-                    Search all students
-                  </label>
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--krakye-muted)]" />
-                    <input
-                    id="club-member-search"
-                    type="search"
-                    value={studentSearch}
-                    disabled={loadingStudents}
-                    onChange={(event) => {
-                      setStudentSearch(event.target.value);
-                      setStudentId('');
-                    }}
-                    placeholder="Type a student name or number..."
-                    aria-label="Search all school students by name or number"
-                    className="w-full rounded-xl border border-[var(--krakye-border)] bg-white py-2 pl-9 pr-3 text-sm disabled:opacity-60"
-                    />
-                  </div>
-                  {studentId ? (
-                    <p className="mt-1 text-xs font-medium text-emerald-700">
-                    Selected: {schoolStudents.find((student) => student._id === studentId)?.firstName}{' '}
-                    {schoolStudents.find((student) => student._id === studentId)?.lastName}
-                    </p>
-                  ) : (
-                    <div className="mt-2 space-y-1">
-                    {loadingStudents ? (
-                      <p className="text-xs text-[var(--krakye-muted)]">Loading school students...</p>
-                    ) : studentSearch.trim().length < 2 ? (
-                      <p className="text-xs text-[var(--krakye-muted)]">
-                        Search by name or student number across the whole school.
-                      </p>
-                    ) : studentSearchResults.length > 0 ? (
-                      studentSearchResults.map((student) => (
-                        <button
-                          key={student._id}
-                          type="button"
-                          onClick={() => {
-                            setStudentId(student._id);
-                            setStudentSearch(`${student.firstName} ${student.lastName}`);
-                          }}
-                          className="flex w-full items-center justify-between rounded-lg bg-white px-3 py-2 text-left text-xs hover:bg-[var(--krakye-tint)]"
-                        >
-                          <span className="font-semibold text-[var(--krakye-text)]">
-                            {student.firstName} {student.middleName ? `${student.middleName} ` : ''}
-                            {student.lastName}
-                          </span>
-                          <span className="text-[var(--krakye-muted)]">
-                            {student.studentNumber}
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="text-xs text-[var(--krakye-muted)]">
-                        No eligible students found.
-                      </p>
-                    )}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <label htmlFor="club-member-role" className="mb-1 block text-xs font-semibold">
-                    Club role
-                  </label>
-                  <StyledSelect
-                    id="club-member-role"
-                    value={role}
-                    onChange={(event) => setRole(event.target.value as ClubRole)}
-                    className="w-full rounded-xl border border-[var(--krakye-border)] bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="member">Member</option>
-                    <option value="president">President</option>
-                    <option value="secretary">Secretary</option>
-                    <option value="captain">Captain</option>
-                  </StyledSelect>
-                </div>
-                <button
-                  type="submit"
-                  disabled={savingMember || !studentId}
-                  className="rounded-full bg-[var(--krakye-purple)] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  {savingMember ? 'Adding...' : 'Add to club'}
-                </button>
-              </form>
-            )}
+            <Modal
+              open={showAddMember}
+              onClose={() => setShowAddMember(false)}
+              busy={savingMember}
+              onSubmit={handleAddMember}
+              icon={GraduationCap}
+              title={`Add a student to ${club.name}`}
+              subtitle="Choose a student, then their role in the club."
+              footerNote={loadingStudents ? undefined : `${nonMemberStudents.length} students not in this club`}
+              footer={
+                <>
+                  <ModalCancel onClick={() => setShowAddMember(false)} disabled={savingMember} />
+                  <ModalAction disabled={savingMember || !studentId}>{savingMember ? 'Adding...' : 'Add to Club'}</ModalAction>
+                </>
+              }
+            >
+              <div className="space-y-4">
+                {loadingStudents ? (
+                  <p className="rounded-2xl border border-gray-200/70 bg-white px-4 py-10 text-center text-xs text-[var(--krakye-muted)]">
+                    Loading school students...
+                  </p>
+                ) : (
+                  <PickList
+                    label="Students"
+                    items={nonMemberStudents.map((student) => ({
+                      id: student._id,
+                      title: `${student.firstName} ${student.middleName ? `${student.middleName} ` : ''}${student.lastName}`,
+                      subtitle: student.studentNumber,
+                      photoUrl: student.photoUrl,
+                      keywords: `${student.studentNumber} ${student.lastName} ${student.firstName}`,
+                    }))}
+                    selected={studentId ? [studentId] : []}
+                    onChange={(ids) => setStudentId(ids[0] ?? '')}
+                    searchPlaceholder="Search by name or student number"
+                    emptyText="Every student is already in this club."
+                  />
+                )}
+                <ChoiceChips
+                  label="Club role"
+                  value={role}
+                  onChange={setRole}
+                  options={[
+                    { value: 'member', label: 'Member' },
+                    { value: 'president', label: 'President' },
+                    { value: 'secretary', label: 'Secretary' },
+                    { value: 'captain', label: 'Captain' },
+                  ]}
+                />
+              </div>
+            </Modal>
 
             {filteredMemberships.length === 0 ? (
               <div className="rounded-2xl bg-white p-10 text-center text-xs text-[var(--krakye-muted)]">

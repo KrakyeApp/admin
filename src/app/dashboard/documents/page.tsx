@@ -36,6 +36,7 @@ import {
   type SchoolMember,
   type Student,
 } from '@/lib/api-client';
+import { Modal } from '@/components/modal';
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import { toast } from '@/lib/toast';
@@ -217,11 +218,11 @@ export default function DocumentsPage() {
           </div>
           <button
             type="button"
-            onClick={() => (showForm ? resetForm() : setShowForm(true))}
+            onClick={() => setShowForm(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold cursor-pointer self-start sm:self-auto transition shadow-sm"
           >
-            {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {showForm ? 'Close' : 'Upload Document'}
+            <Plus className="w-4 h-4" />
+            Upload Document
           </button>
         </div>
 
@@ -236,10 +237,18 @@ export default function DocumentsPage() {
       )}
 
       {/* Upload form */}
-      {showForm && (
+      <Modal
+        open={showForm}
+        onClose={resetForm}
+        busy={submitting || uploading}
+        size="lg"
+        icon={Upload}
+        title="Upload a document"
+        subtitle="Upload the file, then say what it is and who it belongs to."
+      >
         <form
           onSubmit={handleSubmit}
-          className="rounded-3xl bg-[var(--krakye-surface)] border border-[var(--krakye-border)] p-6 space-y-5"
+          className="space-y-5"
         >
           <h2 className="text-sm font-bold text-[var(--krakye-text)]">New Document</h2>
 
@@ -455,7 +464,7 @@ export default function DocumentsPage() {
             )}
           </div>
         </form>
-      )}
+      </Modal>
 
       {/* Documents list */}
       {loading ? (

@@ -18,6 +18,7 @@ import {
   type AnnouncementCategory,
   type ClassSection,
 } from '@/lib/api-client';
+import { Modal } from '@/components/modal';
 import { getAccessToken } from '@/lib/auth-storage';
 import {
   ArrowRight,
@@ -29,7 +30,6 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -110,6 +110,12 @@ export default function MessagingPage() {
     [classes],
   );
 
+  function closeNewsForm() {
+    setShowForm(false);
+    setPreviewMode(false);
+    setEditingAnnouncement(null);
+  }
+
   function openCreateForm() {
     setEditingAnnouncement(null);
     setTitle('');
@@ -134,7 +140,6 @@ export default function MessagingPage() {
     setClassSectionId(announcement.classSectionId ?? '');
     setPreviewMode(false);
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function handlePublish(e: FormEvent) {
@@ -226,19 +231,11 @@ export default function MessagingPage() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              if (showForm) {
-                setShowForm(false);
-                setPreviewMode(false);
-                setEditingAnnouncement(null);
-              } else {
-                openCreateForm();
-              }
-            }}
+            onClick={openCreateForm}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto"
           >
-            {showForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {showForm ? 'Close' : 'New News Update'}
+            <Plus className="w-4 h-4" />
+            New News Update
           </button>
         </div>
 
@@ -251,10 +248,18 @@ export default function MessagingPage() {
         </div>
       )}
 
-      {showForm && (
+      <Modal
+        open={showForm}
+        onClose={closeNewsForm}
+        busy={saving}
+        size="xl"
+        icon={Megaphone}
+        title={editingAnnouncement ? 'Edit news update' : 'New news update'}
+        subtitle="Share news with parents and staff."
+      >
         <form
           onSubmit={handlePublish}
-          className="rounded-3xl bg-white border border-[var(--krakye-border)] p-6 space-y-5 shadow-xs"
+          className="space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-[var(--krakye-text)]">
@@ -462,7 +467,7 @@ export default function MessagingPage() {
             </button>
           </div>
         </form>
-      )}
+      </Modal>
 
       {/* Audience Tabs + Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
