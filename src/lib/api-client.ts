@@ -1061,6 +1061,8 @@ export interface SchoolMember {
   photoUrl?: string;
   mustSetPassword?: boolean;
   role: 'school_admin' | 'teacher' | 'parent' | 'staff';
+  /** "teaching" also marks a teacher who was made an Administrator. */
+  staffType?: 'teaching' | 'non_teaching';
   status: string;
 }
 
