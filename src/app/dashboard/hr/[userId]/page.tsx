@@ -199,7 +199,7 @@ export default function StaffHrDetailPage() {
   }
 
   const initials = `${member.firstName?.[0] ?? ''}${member.lastName?.[0] ?? ''}`.toUpperCase();
-  const isTeaching = member.role === 'teacher';
+  const isTeaching = member.role === 'teacher' || member.staffType === 'teaching';
   const isSuspended = member.status === 'suspended';
 
   return (
