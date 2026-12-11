@@ -51,6 +51,7 @@ import { useAdmin } from "@/lib/admin-context";
 import {
   getNotifications,
   globalSearch,
+  markNotificationRead,
   markNotificationsRead,
   updateSchoolDetails,
   uploadSchoolCrest,
@@ -1136,6 +1137,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
                           type="button"
                           onClick={() => {
                             setNotificationsOpen(false);
+                            if (item.unread) {
+                              // Shown read straight away; saved in the background.
+                              setNotifications((prev) =>
+                                prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n)),
+                              );
+                              setUnreadCount((count) => Math.max(0, count - 1));
+                              const token = getAccessToken();
+                              if (token) void markNotificationRead(token, item.id).catch(() => undefined);
+                            }
                             router.push(item.href);
                           }}
                           className={`w-full px-4 py-3 text-left hover:bg-[var(--krakye-tint)]/60 flex items-start gap-2.5 transition cursor-pointer ${

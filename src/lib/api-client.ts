@@ -711,6 +711,14 @@ export function getNotifications(accessToken: string): Promise<{
   });
 }
 
+/** Marks one notification read, when it is opened. */
+export function markNotificationRead(accessToken: string, notificationId: string): Promise<{ id: string; read: boolean }> {
+  return apiRequest<{ id: string; read: boolean }>(
+    `/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'POST', accessToken },
+  );
+}
+
 export function markNotificationsRead(accessToken: string): Promise<{ readAt: string }> {
   return apiRequest<{ readAt: string }>('/api/v1/notifications/read-all', {
     method: 'POST',
