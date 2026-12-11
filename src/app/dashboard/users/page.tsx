@@ -36,6 +36,7 @@ import {
   type ModuleAccessLevel,
   type StaffPerson,
   type StaffType,
+  managesBilling,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { Loader } from '@/components/loader';
@@ -502,6 +503,8 @@ export default function UsersAndRolesPage() {
 }
 
 function UpgradePanel() {
+  const { bootstrap } = useAdmin();
+  const canUpgrade = !bootstrap || managesBilling(bootstrap);
   return (
     <section className="bg-[var(--krakye-surface)] rounded-3xl p-6 sm:p-8 border border-[var(--krakye-border)]/70 shadow-sm max-w-2xl">
       <div className="w-11 h-11 rounded-2xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center mb-4">
@@ -513,12 +516,18 @@ function UpgradePanel() {
         with administrators. Upgrade to Pro to add staff with their own sign-in and role. Any roles
         you set up before are kept and come back when you upgrade.
       </p>
-      <Link
-        href="/dashboard/billing"
-        className="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold transition shadow-sm"
-      >
-        Upgrade to Pro
-      </Link>
+      {canUpgrade ? (
+        <Link
+          href="/dashboard/billing"
+          className="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-bold transition shadow-sm"
+        >
+          Upgrade to Pro
+        </Link>
+      ) : (
+        <p className="mt-4 text-xs font-semibold text-[var(--krakye-purple)]">
+          Ask the school owner to upgrade to Pro.
+        </p>
+      )}
     </section>
   );
 }
@@ -677,7 +686,7 @@ function AddPersonModal({
               ? 'They will use the Teacher app only.'
               : 'Kept on your staff list. They will not sign in.'
             : access === 'admin'
-              ? 'Full access, including billing, settings and Users & Roles.'
+              ? 'Full access, including settings and Users & Roles. Billing stays with the school owner.'
               : 'Only the modules in this role.'}
         </span>
       </label>
@@ -834,7 +843,7 @@ function RoleEditorModal({
           })}
         </ul>
         <p className="text-xs text-[var(--krakye-muted)] mt-2">
-          Billing, school settings, modules and Users &amp; Roles always stay with administrators.
+          School settings, modules and Users &amp; Roles always stay with administrators, and billing with the school owner.
         </p>
       </div>
 

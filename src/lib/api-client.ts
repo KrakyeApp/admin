@@ -159,6 +159,8 @@ export interface BootstrapResponse {
     photoUrl?: string;
     role: string;
     permissions: string[];
+    /** The root user, who registered the school: the only one who sees and manages billing. */
+    isSchoolOwner?: boolean;
   };
   access?: MemberAccess;
   school: {
@@ -3862,4 +3864,12 @@ export function updateSupportTicketStatus(
     accessToken,
     body: JSON.stringify({ status }),
   });
+}
+
+/**
+ * Whether this user manages the school's billing: only the root user does. An older API that
+ * does not say yet is taken as yes for administrators, so the owner never loses Billing.
+ */
+export function managesBilling(bootstrap: Pick<BootstrapResponse, 'user'>): boolean {
+  return bootstrap.user.role === 'school_admin' && bootstrap.user.isSchoolOwner !== false;
 }

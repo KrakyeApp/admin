@@ -51,6 +51,7 @@ import { useAdmin } from "@/lib/admin-context";
 import {
   getNotifications,
   globalSearch,
+  managesBilling,
   markNotificationRead,
   markNotificationsRead,
   updateSchoolDetails,
@@ -73,8 +74,10 @@ interface NavItem {
   moduleKey?: string;
   /** For staff with a role: the module that gives access to this item. */
   accessKey?: string;
-  /** Only full administrators see it (school-wide or billing pages). */
+  /** Only full administrators see it (school-wide pages). */
   adminOnly?: boolean;
+  /** Only the school owner (the root user) sees it: billing. */
+  ownerOnly?: boolean;
   /** Everyone sees it: staff with a role get their own profile there. */
   everyone?: boolean;
   children?: SubNavItem[];
@@ -215,6 +218,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/billing",
     icon: Wallet,
     adminOnly: true,
+    ownerOnly: true,
   },
   {
     label: "Settings",
@@ -235,6 +239,7 @@ function navFor(
   );
   return NAV_ITEMS.filter((item) => {
     if (item.moduleKey && !enabledSet.has(item.moduleKey)) return false;
+    if (item.ownerOnly) return managesBilling(bootstrap);
     if (isFullAdmin || item.everyone) return true;
     if (item.adminOnly) return false;
     const key = item.accessKey ?? item.moduleKey;
@@ -247,6 +252,9 @@ function canOpenPage(
   bootstrap: NonNullable<ReturnType<typeof useAdmin>["bootstrap"]>,
   pathname: string,
 ): boolean {
+  if (pathname === "/dashboard/billing" || pathname.startsWith("/dashboard/billing/")) {
+    return managesBilling(bootstrap);
+  }
   if (bootstrap.user.role === "school_admin") return true;
   if (pathname === "/dashboard/settings") return true;
   const granted = new Set(
@@ -1270,7 +1278,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <SubscriptionBanner subscription={bootstrap.subscription} />
+        {managesBilling(bootstrap) && (
+          <SubscriptionBanner subscription={bootstrap.subscription} />
+        )}
 
         {/* Page Content */}
         {/* Phones leave room below for the tab bar. */}

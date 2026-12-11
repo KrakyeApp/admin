@@ -25,6 +25,7 @@ import { useAdmin } from '@/lib/admin-context';
 import {
   ApiClientError,
   getBillingPlans,
+  managesBilling,
   getModules,
   updateSchoolModules,
   type ModuleDefinition,
@@ -592,13 +593,20 @@ export default function ModulesPage() {
                       Unavailable · Coming Soon
                     </span>
                   ) : selectedLocked ? (
-                    <Link
-                      href="/dashboard/billing"
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition shadow-sm"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      Upgrade to Pro
-                    </Link>
+                    managesBilling(bootstrap) ? (
+                      <Link
+                        href="/dashboard/billing"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-white text-xs font-semibold transition shadow-sm"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Upgrade to Pro
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        Pro Plan · Ask the School Owner
+                      </span>
+                    )
                   ) : (
                     <button
                       type="button"
