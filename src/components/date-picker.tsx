@@ -82,6 +82,14 @@ export function DatePicker({
   allowClear = false,
 }: DatePickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * The calendar is placed on the screen, not inside the field, so a modal or table that scrolls
+   * can't clip it (clicks on a clipped part would land behind it and close it). It opens below
+   * the field, or above when there isn't room.
+   */
+  const [placement, setPlacement] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const selectedYearRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [yearPickerOpen, setYearPickerOpen] = useState(false);
@@ -125,7 +133,13 @@ export function DatePicker({
 
   useEffect(() => {
     if (!open) return;
+    // The month list is drawn at the top of the page (outside this field), so clicks and scrolls
+    // in it belong to the calendar too.
+    const inMonthList = (target: EventTarget | null) =>
+      target instanceof Element
+      && Boolean(target.closest('[role="listbox"], [data-radix-popper-content-wrapper]'));
     function handleOutside(e: MouseEvent) {
+      if (inMonthList(e.target)) return;
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
@@ -133,11 +147,22 @@ export function DatePicker({
     function handleEsc(e: KeyboardEvent) {
       if (e.key === 'Escape') setOpen(false);
     }
+    function handleScrollOrResize(e: Event) {
+      // Scrolling the year list inside the calendar must not close it.
+      if (e.target instanceof Node && panelRef.current?.contains(e.target)) return;
+      if (inMonthList(e.target)) return;
+      // The calendar is fixed to the screen, so it would drift from the field: close instead.
+      setOpen(false);
+    }
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
     };
   }, [open]);
 
@@ -206,9 +231,24 @@ export function DatePicker({
 
       <button
         id={id}
+        ref={buttonRef}
         type="button"
         onClick={() => {
-          if (!open) setYearPickerOpen(false);
+          if (!open) {
+            setYearPickerOpen(false);
+            if (buttonRef.current) {
+              const rect = buttonRef.current.getBoundingClientRect();
+              const panelWidth = 288;
+              const panelHeight = 380;
+              const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
+              const roomBelow = window.innerHeight - rect.bottom;
+              setPlacement(
+                roomBelow < panelHeight && rect.top > roomBelow
+                  ? { left, bottom: window.innerHeight - rect.top + 8 }
+                  : { left, top: rect.bottom + 8 },
+              );
+            }
+          }
           setOpen((prev) => !prev);
         }}
         className={`${compact ? 'inline-flex rounded-full px-2.5 py-1' : 'w-full rounded-xl px-3 py-2.5'} flex items-center justify-between gap-2 text-xs border transition cursor-pointer ${
@@ -249,7 +289,11 @@ export function DatePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-2 w-72 rounded-2xl bg-white p-3.5 shadow-xl border border-purple-100 animate-in fade-in zoom-in-95 duration-150">
+        <div
+          ref={panelRef}
+          style={placement}
+          className="fixed z-[70] w-72 rounded-2xl bg-white p-3.5 shadow-xl border border-purple-100 animate-in fade-in zoom-in-95 duration-150"
+        >
           {/* Header: Month / Year + Nav */}
           <div className="flex items-center justify-between gap-1.5 mb-3">
             <button
