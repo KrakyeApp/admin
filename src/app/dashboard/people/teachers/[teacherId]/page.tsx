@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { DatePicker, getTodayYmd } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
 import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal';
 import { PickList } from '@/components/pick-list';
@@ -104,6 +105,7 @@ export default function TeacherProfilePage() {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [savingInfo, setSavingInfo] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -146,6 +148,7 @@ export default function TeacherProfilePage() {
         setLastName(found.lastName);
         setEmail(found.email ?? '');
         setPhone(found.phone ?? '');
+        setDateOfBirth(found.dateOfBirth ? found.dateOfBirth.slice(0, 10) : '');
       }
 
       setYears(yearsRes.academicYears);
@@ -223,6 +226,7 @@ export default function TeacherProfilePage() {
         lastName: lastName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim() || null,
+        dateOfBirth: dateOfBirth || null,
       });
       setTeacher(member);
       setEditingInfo(false);
@@ -755,6 +759,18 @@ export default function TeacherProfilePage() {
                 {teacher.phone ?? '—'}
               </p>
             </div>
+            <div className="rounded-xl bg-[var(--krakye-bg)]/60 p-3.5">
+              <p className="text-[11px] text-[var(--krakye-muted)]">Date of Birth</p>
+              <p className="font-semibold text-[var(--krakye-text)] mt-0.5">
+                {teacher.dateOfBirth
+                  ? new Date(`${teacher.dateOfBirth.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '—'}
+              </p>
+            </div>
           </div>
 
           <Modal
@@ -803,7 +819,7 @@ export default function TeacherProfilePage() {
                     className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
                   />
                   <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
-                    This updates the account email across its school memberships.
+                    They sign in to the Teacher app with this email.
                   </p>
                 </div>
                 <div>
@@ -815,6 +831,18 @@ export default function TeacherProfilePage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full rounded-xl border border-[var(--krakye-border)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="teacherDob" className="block text-xs font-semibold text-[var(--krakye-text)] mb-1">
+                    Date of Birth
+                  </label>
+                  <DatePicker
+                    id="teacherDob"
+                    value={dateOfBirth}
+                    onChange={setDateOfBirth}
+                    maxDate={getTodayYmd()}
+                    allowClear
                   />
                 </div>
                 <div className="sm:col-span-2 flex justify-end pt-2">
