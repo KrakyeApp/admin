@@ -109,6 +109,8 @@ export interface LoginRequest {
   email: string;
   password: string;
   schoolCode?: string;
+  /** School Owner signs in with email and password; Staff Member also gives the school code. */
+  accountType?: 'owner' | 'staff';
 }
 
 /** How a member may use the admin panel (Users & Roles). */
@@ -241,10 +243,10 @@ export function resendVerification(email: string): Promise<{ sent: boolean }> {
   });
 }
 
-export function forgotPassword(email: string): Promise<{ sent: boolean }> {
+export function forgotPassword(email: string, schoolCode?: string): Promise<{ sent: boolean }> {
   return apiRequest<{ sent: boolean }>('/api/v1/auth/forgot-password', {
     method: 'POST',
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, ...(schoolCode ? { schoolCode } : {}) }),
   });
 }
 
@@ -1598,6 +1600,58 @@ export function getClassRoster(
   );
 }
 
+export type RegisterStatus = 'recorded' | 'partial' | 'not_recorded' | 'no_students';
+
+export interface ClassRegister {
+  classSectionId: string;
+  name: string;
+  gradeLevelName?: string;
+  teacher: { id: string; name: string } | null;
+  enrolled: number;
+  marked: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  status: RegisterStatus;
+  lastMarkedAt: string | null;
+  lastReminder: { at: string; phonesReached: number } | null;
+}
+
+export interface ClassRegistersResponse {
+  date: string;
+  today: string;
+  academicYearId: string | null;
+  isWeekend: boolean;
+  term: { id: string; name: string } | null;
+  holiday: { title: string; category: string } | null;
+  classes: ClassRegister[];
+}
+
+/** Which classes have recorded the daily register on a date (default: the school's today). */
+export function getClassRegisters(accessToken: string, date?: string): Promise<ClassRegistersResponse> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  return apiRequest<ClassRegistersResponse>(`/api/v1/attendance/registers${qs}`, { accessToken });
+}
+
+export interface RegisterReminderResult {
+  reminded: { classSectionId: string; teacherName: string; phonesReached: number }[];
+  skipped: { classSectionId: string; reason: 'recorded' | 'no_teacher' | 'no_students' | 'recently_reminded' }[];
+}
+
+/** Pushes a reminder to class teachers. Leave classSectionIds out to remind every unrecorded class. */
+export function remindClassRegisters(
+  accessToken: string,
+  date: string,
+  classSectionIds?: string[],
+): Promise<RegisterReminderResult> {
+  return apiRequest<RegisterReminderResult>('/api/v1/attendance/registers/remind', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify({ date, ...(classSectionIds ? { classSectionIds } : {}) }),
+  });
+}
+
 export function getClassAttendance(
   accessToken: string,
   classSectionId: string,
@@ -1858,8 +1912,11 @@ export interface FeeStructure {
   schoolId: string;
   academicYearId: string;
   termId?: string;
+  /** Older fee items name one grade or student; newer ones use the lists below. */
   gradeLevelId?: string;
   studentId?: string;
+  gradeLevelIds?: string[];
+  studentIds?: string[];
   scope: FeeScope;
   category: FeeCategory;
   name: string;
@@ -1975,7 +2032,18 @@ export interface PaymentListResponse {
   limit: number;
   total: number;
   /** Totals for the whole filter (not just this page), per currency. */
-  totals: { currency: string; amount: number; count: number; onlineAmount: number; onlineCount: number }[];
+  totals: {
+    currency: string;
+    amount: number;
+    count: number;
+    onlineAmount: number;
+    onlineCount: number;
+    /** Received since midnight, and since the 1st of the month, in the school's time zone. */
+    todayAmount: number;
+    todayCount: number;
+    monthAmount: number;
+    monthCount: number;
+  }[];
   /** Online payments taken back by Paystack, and ones a parent is disputing. Null for In Person. */
   online: { reversedCount: number; reversedAmount: number; disputedCount: number } | null;
 }
@@ -2029,6 +2097,16 @@ export function getFeeStructures(
   });
 }
 
+/** Every grade level a fee item applies to, whether stored as a list or the older single field. */
+export function feeGradeLevelIds(structure: FeeStructure): string[] {
+  return [...new Set([...(structure.gradeLevelIds ?? []), ...(structure.gradeLevelId ? [structure.gradeLevelId] : [])])];
+}
+
+/** Every student a fee item applies to, whether stored as a list or the older single field. */
+export function feeStudentIds(structure: FeeStructure): string[] {
+  return [...new Set([...(structure.studentIds ?? []), ...(structure.studentId ? [structure.studentId] : [])])];
+}
+
 export function createFeeStructure(
   accessToken: string,
   payload: {
@@ -2036,8 +2114,8 @@ export function createFeeStructure(
     termId?: string;
     scope: FeeScope;
     category?: FeeCategory;
-    gradeLevelId?: string;
-    studentId?: string;
+    gradeLevelIds?: string[];
+    studentIds?: string[];
     name: string;
     currency?: string;
     amount?: number;

@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { StyledSelect } from '@/components/styled-select';
+import { StyledSelect } from "@/components/styled-select";
 
-import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+import { BrandBannerIllustration } from "@/components/brand-banner-illustration";
 
 import {
   Camera,
@@ -18,9 +18,9 @@ import {
   UserPlus,
   Users,
   X,
-} from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -29,9 +29,9 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
-} from 'react';
-import { ConfirmModal } from '@/components/confirm-modal';
-import { getTodayYmd } from '@/components/date-picker';
+} from "react";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { DatePicker, getTodayYmd } from "@/components/date-picker";
 import {
   ApiClientError,
   createStudent,
@@ -45,16 +45,16 @@ import {
   type SchoolMember,
   type Student,
   type StudentStatus,
-} from '@/lib/api-client';
-import { getAccessToken } from '@/lib/auth-storage';
-import { toast } from '@/lib/toast';
+} from "@/lib/api-client";
+import { getAccessToken } from "@/lib/auth-storage";
+import { toast } from "@/lib/toast";
 
 const STATUS_BADGE: Record<StudentStatus, string> = {
-  active: 'bg-emerald-50 text-emerald-700',
-  applicant: 'bg-amber-50 text-amber-700',
-  graduated: 'bg-purple-50 text-[var(--krakye-purple)]',
-  transferred: 'bg-slate-100 text-slate-600',
-  inactive: 'bg-red-50 text-red-600',
+  active: "bg-emerald-50 text-emerald-700",
+  applicant: "bg-amber-50 text-amber-700",
+  graduated: "bg-purple-50 text-[var(--krakye-purple)]",
+  transferred: "bg-slate-100 text-slate-600",
+  inactive: "bg-red-50 text-red-600",
 };
 
 export default function StudentsPage() {
@@ -64,23 +64,24 @@ export default function StudentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [firstName, setFirstName] = useState('');
-  const [middleName, setMiddleName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'other' | ''>('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [studentStatus, setStudentStatus] = useState<StudentStatus>('active');
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [gender, setGender] = useState<"male" | "female" | "other" | "">("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [studentStatus, setStudentStatus] = useState<StudentStatus>("active");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<Student | null>(null);
+  const [confirmDeleteStudent, setConfirmDeleteStudent] =
+    useState<Student | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -88,8 +89,9 @@ export default function StudentsPage() {
   const activeUploadTargetRef = useRef<Student | null>(null);
 
   const [guardianStudent, setGuardianStudent] = useState<Student | null>(null);
-  const [selectedParentUserId, setSelectedParentUserId] = useState('');
-  const [relationship, setRelationship] = useState<GuardianRelationship>('guardian');
+  const [selectedParentUserId, setSelectedParentUserId] = useState("");
+  const [relationship, setRelationship] =
+    useState<GuardianRelationship>("guardian");
   const [isPrimary, setIsPrimary] = useState(true);
   const [linkingGuardian, setLinkingGuardian] = useState(false);
 
@@ -99,12 +101,16 @@ export default function StudentsPage() {
     try {
       const [studentsRes, parentsRes] = await Promise.all([
         getStudents(token),
-        getMembers(token, 'parent'),
+        getMembers(token, "parent"),
       ]);
       setStudents(studentsRes.students);
       setParents(parentsRes.members);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to load students.');
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to load students.",
+      );
     } finally {
       setLoading(false);
     }
@@ -122,9 +128,10 @@ export default function StudentsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return students.filter((s) => {
-      if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+      if (statusFilter !== "all" && s.status !== statusFilter) return false;
       if (!q) return true;
-      const fullName = `${s.firstName} ${s.middleName ?? ''} ${s.lastName}`.toLowerCase();
+      const fullName =
+        `${s.firstName} ${s.middleName ?? ""} ${s.lastName}`.toLowerCase();
       return fullName.includes(q) || s.studentNumber.toLowerCase().includes(q);
     });
   }, [students, search, statusFilter]);
@@ -132,12 +139,12 @@ export default function StudentsPage() {
   function openCreate() {
     setError(null);
     setEditingStudent(null);
-    setFirstName('');
-    setMiddleName('');
-    setLastName('');
-    setGender('');
-    setDateOfBirth('');
-    setStudentStatus('active');
+    setFirstName("");
+    setMiddleName("");
+    setLastName("");
+    setGender("");
+    setDateOfBirth("");
+    setStudentStatus("active");
     setPhotoFile(null);
     setPhotoPreview(null);
     setModalOpen(true);
@@ -147,10 +154,10 @@ export default function StudentsPage() {
     setError(null);
     setEditingStudent(student);
     setFirstName(student.firstName);
-    setMiddleName(student.middleName ?? '');
+    setMiddleName(student.middleName ?? "");
     setLastName(student.lastName);
-    setGender(student.gender ?? '');
-    setDateOfBirth(student.dateOfBirth ? student.dateOfBirth.slice(0, 10) : '');
+    setGender(student.gender ?? "");
+    setDateOfBirth(student.dateOfBirth ? student.dateOfBirth.slice(0, 10) : "");
     setStudentStatus(student.status);
     setPhotoFile(null);
     setPhotoPreview(student.photoUrl ?? null);
@@ -159,7 +166,7 @@ export default function StudentsPage() {
 
   function handleModalPhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     if (!file) return;
     setPhotoFile(file);
     setPhotoPreview(URL.createObjectURL(file));
@@ -167,7 +174,7 @@ export default function StudentsPage() {
 
   async function handleCardPhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     const target = activeUploadTargetRef.current;
     activeUploadTargetRef.current = null;
     if (!file || !target) return;
@@ -182,7 +189,11 @@ export default function StudentsPage() {
       await updateStudent(token, target._id, { photoUrl: uploaded.url });
       await loadData();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload student photo.');
+      toast.error(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to upload student photo.",
+      );
     } finally {
       setUploadingId(null);
     }
@@ -193,8 +204,8 @@ export default function StudentsPage() {
     setGuardianStudent(student);
     const linkedIds = new Set(student.guardians.map((g) => g.userId));
     const firstAvailable = parents.find((p) => !linkedIds.has(p.userId));
-    setSelectedParentUserId(firstAvailable?.userId ?? '');
-    setRelationship('guardian');
+    setSelectedParentUserId(firstAvailable?.userId ?? "");
+    setRelationship("guardian");
     setIsPrimary(student.guardians.length === 0);
   }
 
@@ -239,8 +250,8 @@ export default function StudentsPage() {
         err instanceof ApiClientError
           ? err.message
           : editingStudent
-            ? 'Failed to update student.'
-            : 'Failed to create student.',
+            ? "Failed to update student."
+            : "Failed to create student.",
       );
     } finally {
       setSaving(false);
@@ -259,7 +270,11 @@ export default function StudentsPage() {
       await loadData();
     } catch (err) {
       setConfirmDeleteStudent(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete student.');
+      toast.error(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to delete student.",
+      );
     } finally {
       setDeleting(false);
     }
@@ -282,7 +297,11 @@ export default function StudentsPage() {
       setGuardianStudent(null);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to link guardian.');
+      toast.error(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to link guardian.",
+      );
     } finally {
       setLinkingGuardian(false);
     }
@@ -309,11 +328,13 @@ export default function StudentsPage() {
               </span>
               {students.length > 0 && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/95 text-[var(--krakye-purple)] text-[11px] font-bold">
-                  {students.length} Student{students.length === 1 ? '' : 's'}
+                  {students.length} Student{students.length === 1 ? "" : "s"}
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Students</h1>
+            <h1 className="text-2xl font-bold text-white tracking-tight">
+              Students
+            </h1>
             <p className="text-sm text-white/80 max-w-xl">
               Manage student profiles, photos, and parent/guardian links.
             </p>
@@ -329,8 +350,8 @@ export default function StudentsPage() {
           </button>
         </div>
 
-  <BrandBannerIllustration />
-</div>
+        <BrandBannerIllustration />
+      </div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -370,12 +391,12 @@ export default function StudentsPage() {
             <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
               <button
                 type="button"
-                onClick={() => setViewMode('grid')}
+                onClick={() => setViewMode("grid")}
                 aria-label="Grid view"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-700'
+                  viewMode === "grid"
+                    ? "bg-white text-[var(--krakye-purple)] shadow-xs"
+                    : "text-gray-500 hover:text-gray-700"
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -383,12 +404,12 @@ export default function StudentsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
+                onClick={() => setViewMode("list")}
                 aria-label="List view"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-700'
+                  viewMode === "list"
+                    ? "bg-white text-[var(--krakye-purple)] shadow-xs"
+                    : "text-gray-500 hover:text-gray-700"
                 }`}
               >
                 <List className="w-3.5 h-3.5" />
@@ -399,30 +420,37 @@ export default function StudentsPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">Loading students...</p>
+          <p className="text-xs text-[var(--krakye-muted)]">
+            Loading students...
+          </p>
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <Users className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />
             <p className="text-sm font-semibold text-[var(--krakye-text)]">
-              {students.length === 0 ? 'No students yet' : 'No matching students'}
+              {students.length === 0
+                ? "No students yet"
+                : "No matching students"}
             </p>
             <p className="text-xs text-[var(--krakye-muted)] mt-1">
               {students.length === 0
                 ? 'Click "Add Student" to register your first student.'
-                : 'Try adjusting your search or status filter.'}
+                : "Try adjusting your search or status filter."}
             </p>
           </div>
-        ) : viewMode === 'grid' ? (
+        ) : viewMode === "grid" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
             {filtered.map((student) => {
-              const initials = `${student.firstName[0] ?? ''}${student.lastName[0] ?? ''}`.toUpperCase();
+              const initials =
+                `${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase();
               const isUploading = uploadingId === student._id;
               const hasGuardian = student.guardians.length > 0;
 
               return (
                 <div
                   key={student._id}
-                  onClick={() => router.push(`/dashboard/people/students/${student._id}`)}
+                  onClick={() =>
+                    router.push(`/dashboard/people/students/${student._id}`)
+                  }
                   className="group rounded-2xl bg-[#F7F5FC] border border-purple-100/80 hover:border-[var(--krakye-purple)]/50 hover:shadow-md p-3.5 transition-all duration-200 cursor-pointer flex items-center justify-between gap-2.5"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -447,7 +475,9 @@ export default function StudentsPage() {
                       )}
                       <span
                         className={`absolute inset-0 bg-black/45 text-white flex items-center justify-center transition ${
-                          isUploading ? 'opacity-100' : 'opacity-0 group-hover/photo:opacity-100'
+                          isUploading
+                            ? "opacity-100"
+                            : "opacity-0 group-hover/photo:opacity-100"
                         }`}
                       >
                         <Camera className="w-3.5 h-3.5" />
@@ -458,7 +488,8 @@ export default function StudentsPage() {
                         href={`/dashboard/people/students/${student._id}`}
                         className="text-sm font-bold text-gray-900 group-hover:text-[var(--krakye-purple)] truncate block transition"
                       >
-                        {student.firstName} {student.middleName ? `${student.middleName} ` : ''}
+                        {student.firstName}{" "}
+                        {student.middleName ? `${student.middleName} ` : ""}
                         {student.lastName}
                       </Link>
                       <p className="text-[11px] text-gray-500 truncate capitalize">
@@ -473,115 +504,135 @@ export default function StudentsPage() {
           </div>
         ) : (
           /* List View */
-          <div className="rounded-2xl border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
-            <div className="hidden sm:grid grid-cols-[2.5rem_1.5fr_1fr_7rem_1.5fr_5rem] items-center gap-3 px-4 py-2.5 bg-gray-50/90 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-              <span>#</span>
-              <span>Student</span>
-              <span>Student ID</span>
-              <span>Status</span>
-              <span>Guardian</span>
-              <span className="text-right">Actions</span>
-            </div>
-
-            {filtered.map((student, idx) => {
-              const initials = `${student.firstName[0] ?? ''}${student.lastName[0] ?? ''}`.toUpperCase();
-              const hasGuardian = student.guardians.length > 0;
-              return (
-                <div
-                  key={student._id}
-                  className="group grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1fr_7rem_1.5fr_5rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors"
-                >
-                  <span className="hidden sm:flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
-                    {idx + 1}
-                  </span>
-
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        activeUploadTargetRef.current = student;
-                        cardFileInputRef.current?.click();
-                      }}
-                      title="Upload or change photo"
-                      className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
+          <div className="rounded-2xl border border-gray-200/70 overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                <tr>
+                  <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                  <th className="px-4 py-2.5 font-semibold">Student</th>
+                  <th className="px-4 py-2.5 font-semibold">Student ID</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Guardian</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filtered.map((student, idx) => {
+                  const initials =
+                    `${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase();
+                  const hasGuardian = student.guardians.length > 0;
+                  return (
+                    <tr
+                      key={student._id}
+                      className="group bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors"
                     >
-                      {student.photoUrl ? (
-                        <img
-                          src={student.photoUrl}
-                          alt={`${student.firstName} ${student.lastName}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        initials
-                      )}
-                    </button>
-                    <Link
-                      href={`/dashboard/people/students/${student._id}`}
-                      className="text-sm font-medium text-gray-800 hover:text-[var(--krakye-purple)] truncate transition"
-                    >
-                      {student.firstName} {student.middleName ? `${student.middleName} ` : ''}
-                      {student.lastName}
-                    </Link>
-                  </div>
+                      <td className="px-4 py-3">
+                        <span className="flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
+                          {idx + 1}
+                        </span>
+                      </td>
 
-                  <span className="text-xs font-mono text-[var(--krakye-muted)]">
-                    {student.studentNumber}
-                  </span>
-
-                  <span>
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${STATUS_BADGE[student.status]}`}
-                    >
-                      {student.status}
-                    </span>
-                  </span>
-
-                  <div className="flex flex-wrap items-center gap-1 min-w-0">
-                    {!hasGuardian ? (
-                      <button
-                        type="button"
-                        onClick={() => openLinkGuardian(student)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
-                      >
-                        <Link2 className="w-3 h-3" />
-                        Link Guardian
-                      </button>
-                    ) : (
-                      student.guardians.map((g) => {
-                        const parent = parentByUserId.get(g.userId);
-                        return (
-                          <span
-                            key={g.userId}
-                            className="px-2 py-0.5 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-semibold truncate max-w-[180px]"
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              activeUploadTargetRef.current = student;
+                              cardFileInputRef.current?.click();
+                            }}
+                            title="Upload or change photo"
+                            className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
                           >
-                            {parent ? `${parent.firstName} ${parent.lastName}` : 'Parent'} ({g.relationship})
-                          </span>
-                        );
-                      })
-                    )}
-                  </div>
+                            {student.photoUrl ? (
+                              <img
+                                src={student.photoUrl}
+                                alt={`${student.firstName} ${student.lastName}`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              initials
+                            )}
+                          </button>
+                          <Link
+                            href={`/dashboard/people/students/${student._id}`}
+                            className="text-sm font-medium text-gray-800 hover:text-[var(--krakye-purple)] truncate transition"
+                          >
+                            {student.firstName}{" "}
+                            {student.middleName ? `${student.middleName} ` : ""}
+                            {student.lastName}
+                          </Link>
+                        </div>
+                      </td>
 
-                  <div className="flex items-center justify-end gap-0.5 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(student)}
-                      aria-label={`Edit ${student.firstName} ${student.lastName}`}
-                      className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteStudent(student)}
-                      aria-label={`Delete ${student.firstName} ${student.lastName}`}
-                      className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                      <td className="px-4 py-3 whitespace-nowrap text-xs font-mono text-[var(--krakye-muted)]">
+                        {student.studentNumber}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${STATUS_BADGE[student.status]}`}
+                        >
+                          {student.status}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1 min-w-0">
+                          {!hasGuardian ? (
+                            <button
+                              type="button"
+                              onClick={() => openLinkGuardian(student)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                            >
+                              <Link2 className="w-3 h-3" />
+                              Link Guardian
+                            </button>
+                          ) : (
+                            student.guardians.map((g) => {
+                              const parent = parentByUserId.get(g.userId);
+                              return (
+                                <span
+                                  key={g.userId}
+                                  className="px-2 py-0.5 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-semibold truncate max-w-[180px]"
+                                >
+                                  {parent
+                                    ? `${parent.firstName} ${parent.lastName}`
+                                    : "Parent"}{" "}
+                                  ({g.relationship})
+                                </span>
+                              );
+                            })
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-0.5 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(student)}
+                            aria-label={`Edit ${student.firstName} ${student.lastName}`}
+                            className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteStudent(student)}
+                            aria-label={`Delete ${student.firstName} ${student.lastName}`}
+                            className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -594,7 +645,7 @@ export default function StudentsPage() {
               <div className="flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-[var(--krakye-purple)]" />
                 <h2 className="text-base font-bold text-[var(--krakye-text)]">
-                  {editingStudent ? 'Edit Student' : 'Add Student'}
+                  {editingStudent ? "Edit Student" : "Add Student"}
                 </h2>
               </div>
               <button
@@ -611,7 +662,11 @@ export default function StudentsPage() {
               <div className="flex items-center gap-3">
                 <label className="relative w-14 h-14 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center overflow-hidden cursor-pointer shrink-0 border border-[var(--krakye-border)]">
                   {photoPreview ? (
-                    <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                    <img
+                      src={photoPreview}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <Camera className="w-5 h-5" />
                   )}
@@ -634,7 +689,10 @@ export default function StudentsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="studentFirstName" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="studentFirstName"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     First Name
                   </label>
                   <input
@@ -648,7 +706,10 @@ export default function StudentsPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="studentLastName" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="studentLastName"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Last Name
                   </label>
                   <input
@@ -664,7 +725,10 @@ export default function StudentsPage() {
               </div>
 
               <div>
-                <label htmlFor="studentMiddleName" className="block text-xs font-semibold mb-1.5">
+                <label
+                  htmlFor="studentMiddleName"
+                  className="block text-xs font-semibold mb-1.5"
+                >
                   Middle Name (Optional)
                 </label>
                 <input
@@ -678,13 +742,20 @@ export default function StudentsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="studentGender" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="studentGender"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Gender (Optional)
                   </label>
                   <StyledSelect
                     id="studentGender"
                     value={gender}
-                    onChange={(e) => setGender(e.target.value as 'male' | 'female' | 'other' | '')}
+                    onChange={(e) =>
+                      setGender(
+                        e.target.value as "male" | "female" | "other" | "",
+                      )
+                    }
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
                   >
                     <option value="">Select</option>
@@ -694,29 +765,37 @@ export default function StudentsPage() {
                   </StyledSelect>
                 </div>
                 <div>
-                  <label htmlFor="studentDob" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="studentDob"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Date of Birth (Optional)
                   </label>
-                  <input
+                  <DatePicker
                     id="studentDob"
-                    type="date"
-                    max={getTodayYmd()}
                     value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
+                    onChange={setDateOfBirth}
+                    maxDate={getTodayYmd()}
+                    placeholder="Select date of birth"
+                    allowClear
                   />
                 </div>
               </div>
 
               {editingStudent && (
                 <div>
-                  <label htmlFor="editStudentStatus" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="editStudentStatus"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Status
                   </label>
                   <StyledSelect
                     id="editStudentStatus"
                     value={studentStatus}
-                    onChange={(e) => setStudentStatus(e.target.value as StudentStatus)}
+                    onChange={(e) =>
+                      setStudentStatus(e.target.value as StudentStatus)
+                    }
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
                   >
                     <option value="active">Active</option>
@@ -741,7 +820,11 @@ export default function StudentsPage() {
                   disabled={saving}
                   className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
-                  {saving ? 'Saving...' : editingStudent ? 'Save Changes' : 'Add Student'}
+                  {saving
+                    ? "Saving..."
+                    : editingStudent
+                      ? "Save Changes"
+                      : "Add Student"}
                 </button>
               </div>
             </form>
@@ -756,7 +839,9 @@ export default function StudentsPage() {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Link2 className="w-5 h-5 text-[var(--krakye-purple)]" />
-                <h2 className="text-base font-bold text-[var(--krakye-text)]">Link Guardian</h2>
+                <h2 className="text-base font-bold text-[var(--krakye-text)]">
+                  Link Guardian
+                </h2>
               </div>
               <button
                 type="button"
@@ -769,7 +854,7 @@ export default function StudentsPage() {
             </div>
 
             <p className="text-xs text-[var(--krakye-muted)] mb-4">
-              Link a parent account to{' '}
+              Link a parent account to{" "}
               <span className="font-semibold text-[var(--krakye-text)]">
                 {guardianStudent.firstName} {guardianStudent.lastName}
               </span>
@@ -778,12 +863,16 @@ export default function StudentsPage() {
 
             {parents.length === 0 ? (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
-                No parent accounts exist yet. Add a parent on the Parents page first.
+                No parent accounts exist yet. Add a parent on the Parents page
+                first.
               </p>
             ) : (
               <form onSubmit={handleLinkGuardian} className="space-y-4">
                 <div>
-                  <label htmlFor="guardianParent" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="guardianParent"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Parent Account
                   </label>
                   <StyledSelect
@@ -803,13 +892,18 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
-                  <label htmlFor="guardianRelationship" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="guardianRelationship"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Relationship
                   </label>
                   <StyledSelect
                     id="guardianRelationship"
                     value={relationship}
-                    onChange={(e) => setRelationship(e.target.value as GuardianRelationship)}
+                    onChange={(e) =>
+                      setRelationship(e.target.value as GuardianRelationship)
+                    }
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none"
                   >
                     <option value="mother">Mother</option>
@@ -842,7 +936,7 @@ export default function StudentsPage() {
                     disabled={linkingGuardian || !selectedParentUserId}
                     className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                   >
-                    {linkingGuardian ? 'Linking...' : 'Link Guardian'}
+                    {linkingGuardian ? "Linking..." : "Link Guardian"}
                   </button>
                 </div>
               </form>
@@ -853,7 +947,7 @@ export default function StudentsPage() {
 
       <ConfirmModal
         open={Boolean(confirmDeleteStudent)}
-        title={`Delete ${confirmDeleteStudent?.firstName ?? ''} ${confirmDeleteStudent?.lastName ?? ''}?`}
+        title={`Delete ${confirmDeleteStudent?.firstName ?? ""} ${confirmDeleteStudent?.lastName ?? ""}?`}
         description="This student record will be permanently removed. Students with existing enrollments, attendance, grades, or invoices cannot be deleted."
         busy={deleting}
         onCancel={() => setConfirmDeleteStudent(null)}

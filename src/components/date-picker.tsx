@@ -14,6 +14,10 @@ interface DatePickerProps {
   className?: string;
   maxDate?: string;
   allowClear?: boolean;
+  /** Text shown on the trigger instead of the formatted date, e.g. "Today". */
+  label?: string;
+  /** A small pill trigger for toolbars, instead of the full-width form field. */
+  compact?: boolean;
 }
 
 const MONTHS = [
@@ -73,6 +77,8 @@ export function DatePicker({
   required = false,
   className = '',
   maxDate,
+  label,
+  compact = false,
   allowClear = false,
 }: DatePickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -205,14 +211,14 @@ export function DatePicker({
           if (!open) setYearPickerOpen(false);
           setOpen((prev) => !prev);
         }}
-        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition cursor-pointer ${
+        className={`${compact ? 'inline-flex rounded-full px-2.5 py-1' : 'w-full rounded-xl px-3 py-2.5'} flex items-center justify-between gap-2 text-xs border transition cursor-pointer ${
           open
             ? 'border-[var(--krakye-purple)] bg-white ring-2 ring-[var(--krakye-purple)]/20'
             : 'border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 hover:bg-white'
         }`}
       >
         <span className={value ? 'text-[var(--krakye-text)] font-medium truncate' : 'text-[var(--krakye-muted)] truncate'}>
-          {value ? formatDisplay(value) : placeholder}
+          {label ?? (value ? formatDisplay(value) : placeholder)}
         </span>
         <span className="flex items-center gap-1 shrink-0">
           {allowClear && value && (

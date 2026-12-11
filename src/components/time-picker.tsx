@@ -38,6 +38,12 @@ export function TimePicker({
 }: TimePickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  /**
+   * The panel is placed on the screen (not inside the field), so a table that scrolls sideways
+   * can't clip it. It opens below the field, or above when there isn't room.
+   */
+  const [placement, setPlacement] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const parsedValue = parseTime(value);
   const hour12 = parsedValue ? parsedValue.hour % 12 || 12 : 8;
   const minute = parsedValue?.minute ?? 0;
@@ -53,13 +59,38 @@ export function TimePicker({
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') setOpen(false);
     }
+    function close(event: Event) {
+      // Scrolling the hour or minute list (opened above the page) must not close the panel.
+      if (event.target instanceof Element && event.target.closest('[role="listbox"]')) return;
+      setOpen(false);
+    }
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
+    // The panel is fixed to the screen, so it would drift from the field on scroll: close instead.
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
     };
   }, [open]);
+
+  function toggle() {
+    if (!open && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const panelWidth = 288;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - panelWidth - 8));
+      const roomBelow = window.innerHeight - rect.bottom;
+      setPlacement(
+        roomBelow < 240 && rect.top > roomBelow
+          ? { left, bottom: window.innerHeight - rect.top + 8 }
+          : { left, top: rect.bottom + 8 },
+      );
+    }
+    setOpen((current) => !current);
+  }
 
   function updateTime(nextHour: number, nextMinute: number, nextPeriod: Period) {
     const hour24 = nextPeriod === 'AM'
@@ -71,11 +102,12 @@ export function TimePicker({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        ref={buttonRef}
         id={id}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggle}
         className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition cursor-pointer ${
           open
             ? 'border-[var(--krakye-purple)] bg-white ring-2 ring-[var(--krakye-purple)]/20'
@@ -95,17 +127,18 @@ export function TimePicker({
         <div
           role="dialog"
           aria-label="Choose time"
-          className="absolute left-0 z-50 mt-2 w-72 rounded-2xl bg-white p-4 shadow-xl border border-purple-100 animate-in fade-in zoom-in-95 duration-150"
+          style={placement}
+          className="fixed z-[70] w-72 rounded-2xl bg-white p-4 shadow-xl border border-purple-100 animate-in fade-in zoom-in-95 duration-150"
         >
           <div className="mb-3">
             <p className="text-xs font-bold text-[var(--krakye-text)]">Choose time</p>
             <p className="mt-0.5 text-[11px] text-[var(--krakye-muted)]">
-              {formatTime(value) || 'Set the period start or end'}
+              {formatTime(value) || 'Pick the hour and minute'}
             </p>
           </div>
 
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-            <label className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--krakye-muted)]">
+            <label className="block text-[10px] font-semibold text-[var(--krakye-muted)]">
               Hour
               <StyledSelect
                 aria-label="Hour"
@@ -119,7 +152,7 @@ export function TimePicker({
               </StyledSelect>
             </label>
 
-            <label className="block text-[10px] font-semibold uppercase tracking-wide text-[var(--krakye-muted)]">
+            <label className="block text-[10px] font-semibold text-[var(--krakye-muted)]">
               Minute
               <StyledSelect
                 aria-label="Minute"

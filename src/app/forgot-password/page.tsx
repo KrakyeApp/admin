@@ -2,7 +2,13 @@
 
 import { ArrowLeft, ArrowRight, CheckCircle2, Mail } from 'lucide-react';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  AccountTypePicker,
+  readSavedSignIn,
+  SchoolCodeField,
+  type AccountType,
+} from '@/components/auth-account-type';
 import { AuthBrandLogo } from '@/components/auth-brand-logo';
 import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { ApiClientError, forgotPassword } from '@/lib/api-client';
@@ -10,6 +16,17 @@ import { toast } from '@/lib/toast';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
+  const [accountType, setAccountType] = useState<AccountType>('owner');
+  const [schoolCode, setSchoolCode] = useState('');
+
+  useEffect(() => {
+    const saved = readSavedSignIn();
+    const fromLink = new URLSearchParams(window.location.search).get('as') === 'staff' ? 'staff' : null;
+    Promise.resolve().then(() => {
+      if (fromLink || saved) setAccountType(fromLink ?? saved!.accountType);
+      if (saved?.schoolCode) setSchoolCode(saved.schoolCode);
+    });
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -18,7 +35,10 @@ export default function ForgotPasswordPage() {
     setIsSubmitting(true);
 
     try {
-      await forgotPassword(email.trim());
+      await forgotPassword(
+        email.trim(),
+        accountType === 'staff' ? schoolCode.trim().toUpperCase() : undefined,
+      );
       setSent(true);
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -47,7 +67,7 @@ export default function ForgotPasswordPage() {
               Reset your password securely.
             </h1>
             <p className="text-sm text-[var(--krakye-muted)] leading-relaxed">
-              Enter the email linked to your administrator account and we will send a one-hour reset link.
+              Each school has its own account and password. Staff give their school code so we reset the right one.
             </p>
           </div>
 
@@ -92,6 +112,10 @@ export default function ForgotPasswordPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              <AccountTypePicker value={accountType} onChange={setAccountType} />
+
+              {accountType === 'staff' && <SchoolCodeField value={schoolCode} onChange={setSchoolCode} />}
+
               <div>
                 <label htmlFor="email" className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                   Email Address

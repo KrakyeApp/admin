@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { PwaRegistration } from "@/components/pwa-registration";
 import { Toaster } from "@/components/toaster";
@@ -21,6 +21,13 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/icons/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
+};
+
+// viewport-fit=cover lets the phone bottom bar sit clear of the iPhone home indicator.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

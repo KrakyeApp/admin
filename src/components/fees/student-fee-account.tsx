@@ -50,6 +50,43 @@ export function formatMoney(amount: number, currency = 'GHS'): string {
   })}`;
 }
 
+const COMPACT_UNITS = [
+  { value: 1e12, suffix: 'T' },
+  { value: 1e9, suffix: 'B' },
+  { value: 1e6, suffix: 'M' },
+  { value: 1e3, suffix: 'K' },
+] as const;
+
+/**
+ * A short figure for tight spaces, at most four significant digits:
+ *   950.50   36.18K   125.4K   1.235M   45.68M   3.4B
+ * Under 1,000 it stays exact. Four digits keep related figures adding up
+ * (36,180 billed − 75 paid shows as 36.18K and 36.11K), and never grow past six characters.
+ */
+export function formatCompactAmount(amount: number): string {
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (abs < 1000) {
+    return sign + abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  for (let i = 0; i < COMPACT_UNITS.length; i++) {
+    const unit = COMPACT_UNITS[i];
+    if (abs < unit.value) continue;
+    const scaled = abs / unit.value;
+    const digits = scaled < 10 ? 3 : scaled < 100 ? 2 : 1;
+    const rounded = Number(scaled.toFixed(digits));
+    // 999,960 rounds to 1000.0K; show it as 1M instead.
+    if (rounded >= 1000 && i > 0) return `${sign}1${COMPACT_UNITS[i - 1].suffix}`;
+    return `${sign}${rounded.toLocaleString('en-US', { maximumFractionDigits: digits })}${unit.suffix}`;
+  }
+  return sign + abs.toLocaleString('en-US');
+}
+
+/** formatCompactAmount with the currency: GHS 36.18K. Pair with formatMoney in a title. */
+export function formatMoneyCompact(amount: number, currency = 'GHS'): string {
+  return `${currency} ${formatCompactAmount(amount)}`;
+}
+
 export function formatDate(iso?: string): string {
   if (!iso) return '—';
   return new Date(iso).toLocaleDateString('en-GB', {
@@ -259,9 +296,18 @@ export function addPdfDetailRow(pdf: jsPDF, label: string, value: string, y: num
   return y + rowHeight;
 }
 
-export function fileNamePart(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'student';
+/**
+ * A readable PDF name, e.g. "Kofi Mensah - Receipt RCP-0012.pdf": who it is for, what it is and its
+ * number, so a folder of downloads sorts by student and each file says what it holds.
+ */
+export function pdfFileName(...parts: Array<string | undefined>): string {
+  const name = parts
+    .map((part) => (part ?? '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' - ');
+  return `${name || 'Document'}.pdf`;
 }
+
 
 export async function downloadStudentBillPdf({
   schoolName,
@@ -367,7 +413,7 @@ export async function downloadStudentBillPdf({
     16,
     Math.min(pdf.internal.pageSize.getHeight() - 12, 282),
   );
-  pdf.save(`${fileNamePart(studentName)}-${fileNamePart(academicYearName)}-bill.pdf`);
+  pdf.save(pdfFileName(studentName, 'Fee Bill', academicYearName));
 }
 
 export async function downloadInvoiceBillPdf({
@@ -471,7 +517,7 @@ export async function downloadInvoiceBillPdf({
     16,
     Math.min(y + 8, 282),
   );
-  pdf.save(`${fileNamePart(invoice.invoiceNumber)}-bill.pdf`);
+  pdf.save(pdfFileName(studentName, `Bill ${invoice.invoiceNumber}`));
 }
 
 export async function downloadPaymentReceiptPdf({
@@ -552,7 +598,7 @@ export async function downloadPaymentReceiptPdf({
   pdf.setFontSize(8);
   pdf.setTextColor(...PDF_COLORS.muted);
   pdf.text('This payment has been recorded on the student account.', 16, Math.min(y + 8, 282));
-  pdf.save(`${fileNamePart(payment.receiptNumber)}-receipt.pdf`);
+  pdf.save(pdfFileName(studentName, `Receipt ${payment.receiptNumber}`));
 }
 
 export function getStudentName(studentRef: Invoice['studentId']): {

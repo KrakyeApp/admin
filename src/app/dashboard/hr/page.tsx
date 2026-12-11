@@ -15,6 +15,7 @@ import {
   UserCog,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
@@ -34,6 +35,19 @@ import { toast } from '@/lib/toast';
 
 type HrTab = 'teaching' | 'non-teaching';
 
+/** The tab lives in the address (?tab=non-teaching) so Back from a staff page returns to it. */
+function readTabFromUrl(): HrTab | null {
+  if (typeof window === 'undefined') return null;
+  return new URLSearchParams(window.location.search).get('tab') === 'non-teaching' ? 'non-teaching' : null;
+}
+
+function writeTabToUrl(tab: HrTab) {
+  const url = new URL(window.location.href);
+  if (tab === 'non-teaching') url.searchParams.set('tab', tab);
+  else url.searchParams.delete('tab');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+}
+
 export default function HrPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<HrTab>('teaching');
@@ -45,6 +59,17 @@ export default function HrPage() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  useEffect(() => {
+    const fromUrl = readTabFromUrl();
+    if (fromUrl) Promise.resolve().then(() => setActiveTab(fromUrl));
+  }, []);
+
+  function selectTab(tab: HrTab) {
+    setActiveTab(tab);
+    setSearch('');
+    writeTabToUrl(tab);
+  }
 
   // Add new staff modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -153,7 +178,7 @@ export default function HrPage() {
       }
 
       setShowAddModal(false);
-      setActiveTab(staffGroup);
+      selectTab(staffGroup);
       await loadData();
     } catch (err) {
       toast.error(err instanceof ApiClientError ? err.message : 'Failed to add staff member');
@@ -204,14 +229,14 @@ export default function HrPage() {
     <div className="space-y-6">
       {/* Banner */}
       <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
-        <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-semibold">
               <UserCog className="w-3.5 h-3.5" />
               Human Resources
             </span>
-            <h1 className="text-2xl font-bold text-white tracking-tight">HR &amp; Staff</h1>
-            <p className="text-sm text-white/80">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">HR &amp; Staff</h1>
+            <p className="text-xs sm:text-sm text-white/80">
               Manage teaching and non-teaching staff members, records, and employment details.
             </p>
           </div>
@@ -235,39 +260,43 @@ export default function HrPage() {
       )}
 
       {/* Tabs (matching Fees page style) */}
-      <div className="flex gap-1 p-1 bg-white rounded-2xl shadow-sm border border-gray-100 w-fit">
+      <div className="flex max-w-full gap-1 overflow-x-auto p-1 bg-white rounded-2xl shadow-sm border border-gray-100 sm:w-fit [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(
           [
             {
               id: 'teaching',
               label: 'Teaching Staff',
+              shortLabel: 'Teaching',
               icon: GraduationCap,
               count: teachers.length,
             },
             {
               id: 'non-teaching',
               label: 'Non-Teaching Staff',
+              shortLabel: 'Non-Teaching',
               icon: Briefcase,
               count: nonTeachingStaff.length,
             },
-          ] as Array<{ id: HrTab; label: string; icon: typeof GraduationCap; count: number }>
+          ] as Array<{ id: HrTab; label: string; shortLabel: string; icon: typeof GraduationCap; count: number }>
         ).map((t) => {
           const Icon = t.icon;
           return (
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+              onClick={() => selectTab(t.id)}
+              aria-pressed={activeTab === t.id}
+              className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                 activeTab === t.id
                   ? 'bg-purple-600 text-white shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              {t.label}
+              <Icon className="hidden w-4 h-4 sm:block" />
+              <span className="sm:hidden">{t.shortLabel}</span>
+              <span className="hidden sm:inline">{t.label}</span>
               <span
-                className={`text-xs px-1.5 py-0.5 rounded-full ${
+                className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
                   activeTab === t.id ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                 }`}
               >
@@ -281,7 +310,7 @@ export default function HrPage() {
       {/* Staff List Container */}
       <section className="bg-[var(--krakye-surface)] rounded-3xl p-5 sm:p-6 border border-[var(--krakye-border)]/70 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
             <Search className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -291,7 +320,7 @@ export default function HrPage() {
               className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-bg)]/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
             />
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start">
             <span className="text-xs font-medium text-[var(--krakye-muted)]">
               {displayedMembers.length} {displayedMembers.length === 1 ? 'member' : 'members'}
             </span>
@@ -397,84 +426,96 @@ export default function HrPage() {
           </div>
         ) : (
           /* List View */
-          <div className="rounded-2xl border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
-            <div className="hidden sm:grid grid-cols-[2.5rem_1.5fr_1.2fr_1fr_7rem_2rem] items-center gap-3 px-4 py-2.5 bg-gray-50/90 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-              <span>#</span>
-              <span>Staff Member</span>
-              <span>Designation / Dept</span>
-              <span>Contact</span>
-              <span>Status</span>
-              <span />
-            </div>
+          <div className="rounded-2xl border border-gray-200/70 overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                <tr>
+                  <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                  <th className="px-4 py-2.5 font-semibold">Staff Member</th>
+                  <th className="px-4 py-2.5 font-semibold">Designation / Dept</th>
+                  <th className="px-4 py-2.5 font-semibold">Contact</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="w-10 px-4 py-2.5">
+                    <span className="sr-only">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {displayedMembers.map((m, idx) => {
+                  const rec = getRecord(m.userId);
+                  const initials = `${m.firstName?.[0] ?? ''}${m.lastName?.[0] ?? ''}`.toUpperCase();
+                  const statusColor =
+                    rec?.employmentStatus === 'active'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : rec?.employmentStatus === 'on_leave'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-gray-100 text-gray-500';
+                  const href = `/dashboard/hr/${m.userId}`;
 
-            {displayedMembers.map((m, idx) => {
-              const rec = getRecord(m.userId);
-              const initials = `${m.firstName?.[0] ?? ''}${m.lastName?.[0] ?? ''}`.toUpperCase();
-              const statusColor =
-                rec?.employmentStatus === 'active'
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : rec?.employmentStatus === 'on_leave'
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'bg-gray-100 text-gray-500';
-
-              return (
-                <button
-                  key={m.membershipId}
-                  type="button"
-                  onClick={() => router.push(`/dashboard/hr/${m.userId}`)}
-                  className="w-full text-left grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1.2fr_1fr_7rem_2rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
-                >
-                  <span className="hidden sm:flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
-                    {idx + 1}
-                  </span>
-
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden">
-                      {m.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={m.photoUrl}
-                          alt={`${m.firstName} ${m.lastName}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        initials
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--krakye-text)] truncate">
-                        {m.firstName} {m.lastName}
-                      </p>
-                      <p className="text-[11px] text-[var(--krakye-muted)] truncate">
-                        Staff ID: {m.userId}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-[var(--krakye-muted)] truncate">
-                    {[rec?.designation, rec?.department].filter(Boolean).join(' · ') || '—'}
-                  </p>
-
-                  <p className="text-xs text-[var(--krakye-muted)] truncate">
-                    {m.email || m.phone || '—'}
-                  </p>
-
-                  <div>
-                    {rec?.employmentStatus ? (
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${statusColor}`}
-                      >
-                        {rec.employmentStatus.replace('_', ' ')}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-gray-400">—</span>
-                    )}
-                  </div>
-
-                  <ChevronRight className="hidden sm:block w-4 h-4 text-[var(--krakye-muted)] justify-self-end" />
-                </button>
-              );
-            })}
+                  return (
+                    <tr
+                      key={m.membershipId}
+                      onClick={() => router.push(href)}
+                      className="bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
+                    >
+                      <td className="px-4 py-3">
+                        <span className="flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
+                          {idx + 1}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-full border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden">
+                            {m.photoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={m.photoUrl}
+                                alt={`${m.firstName} ${m.lastName}`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              initials
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <Link
+                              href={href}
+                              onClick={(e) => e.stopPropagation()}
+                              className="block whitespace-nowrap text-sm font-semibold text-[var(--krakye-text)] hover:text-[var(--krakye-purple)]"
+                            >
+                              {m.firstName} {m.lastName}
+                            </Link>
+                            <p className="text-[11px] text-[var(--krakye-muted)] whitespace-nowrap">
+                              Staff ID: {m.userId}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--krakye-muted)]">
+                        {[rec?.designation, rec?.department].filter(Boolean).join(' · ') || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--krakye-muted)]">
+                        {m.email || m.phone || '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        {rec?.employmentStatus ? (
+                          <span
+                            className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${statusColor}`}
+                          >
+                            {rec.employmentStatus.replace('_', ' ')}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <ChevronRight className="inline-block w-4 h-4 text-[var(--krakye-muted)]" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

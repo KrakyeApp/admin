@@ -205,7 +205,7 @@ export default function StaffHrDetailPage() {
   return (
     <div className="space-y-6">
       <Link
-        href="/dashboard/hr"
+        href={isTeaching ? '/dashboard/hr' : '/dashboard/hr?tab=non-teaching'}
         className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition"
       >
         <ArrowLeft className="h-4 w-4" />
