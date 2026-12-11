@@ -1,9 +1,16 @@
 'use client';
 
-import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import {
+  AccountTypePicker,
+  readSavedSignIn,
+  saveSignIn,
+  SchoolCodeField,
+  type AccountType,
+} from '@/components/auth-account-type';
 import { AuthBrandLogo } from '@/components/auth-brand-logo';
 import { AuthBackgroundPattern } from '@/components/auth-background-pattern';
 import { adminAccessProblem } from '@/lib/admin-access';
@@ -28,7 +35,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [schoolCode, setSchoolCode] = useState('');
-  const [showSchoolCode, setShowSchoolCode] = useState(false);
+  const [accountType, setAccountType] = useState<AccountType>('owner');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const redirectError = useSyncExternalStore(
@@ -41,7 +48,24 @@ export default function LoginPage() {
     if (new URLSearchParams(window.location.search).get('reason') !== 'workspace') {
       clearAuthRedirectError();
     }
+    const saved = readSavedSignIn();
+    if (saved) {
+      Promise.resolve().then(() => {
+        setAccountType(saved.accountType);
+        setSchoolCode(saved.schoolCode);
+      });
+    }
   }, []);
+
+  // Messages from being sent back here (session ended, access removed) show as a toast, like every other message.
+  const shownRedirectError = useRef<string | null>(null);
+  useEffect(() => {
+    if (!redirectError || shownRedirectError.current === redirectError) return;
+    shownRedirectError.current = redirectError;
+    toast.error(redirectError);
+    clearAuthRedirectError();
+    router.replace('/login');
+  }, [redirectError, router]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -49,10 +73,12 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
+      const code = schoolCode.trim().toUpperCase();
       const res = await login({
         email: email.trim(),
         password,
-        ...(schoolCode.trim() ? { schoolCode: schoolCode.trim().toUpperCase() } : {}),
+        accountType,
+        ...(accountType === 'staff' && code ? { schoolCode: code } : {}),
       });
 
       const accessProblem = adminAccessProblem(res.access, res.user.role);
@@ -66,13 +92,19 @@ export default function LoginPage() {
         accessToken: res.accessToken,
         refreshToken: res.refreshToken,
       });
+      saveSignIn(accountType, code);
 
       router.replace('/dashboard');
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.code === 'SCHOOL_CODE_REQUIRED') {
-          setShowSchoolCode(true);
-          toast.error('Your email belongs to multiple schools. Please enter your School Code.');
+          setAccountType('staff');
+          toast.error('This email is used at more than one school. Enter the school code to choose one.');
+        } else if (err.code === 'NOT_SCHOOL_OWNER') {
+          setAccountType('staff');
+          toast.error("This isn't a school owner account. Enter your school code to sign in as staff.");
+        } else if (err.code === 'SCHOOL_NOT_FOUND') {
+          toast.error('No school uses that code. Check it with your school administrator.');
         } else {
           toast.error(err.message);
         }
@@ -118,16 +150,11 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {redirectError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
-            >
-              {redirectError}
-            </div>
-          )}
-
           <form onSubmit={handleSubmit} className="space-y-4">
+            <AccountTypePicker value={accountType} onChange={setAccountType} />
+
+            {accountType === 'staff' && <SchoolCodeField value={schoolCode} onChange={setSchoolCode} />}
+
             <div>
               <label htmlFor="email" className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5">
                 Email Address
@@ -141,7 +168,7 @@ export default function LoginPage() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@yourschool.edu"
+                  placeholder={accountType === 'owner' ? 'owner@yourschool.edu' : 'you@yourschool.edu'}
                   className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                 />
               </div>
@@ -153,7 +180,7 @@ export default function LoginPage() {
                   Password
                 </label>
                 <Link
-                  href="/forgot-password"
+                  href={accountType === 'staff' ? '/forgot-password?as=staff' : '/forgot-password'}
                   className="text-xs font-medium text-[var(--krakye-purple)] hover:underline"
                 >
                   Forgot password?
@@ -181,46 +208,6 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
-
-            {showSchoolCode ? (
-              <div>
-                <label
-                  htmlFor="schoolCode"
-                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
-                >
-                  School Code
-                </label>
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-[var(--krakye-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="schoolCode"
-                    type="text"
-                    value={schoolCode}
-                    onChange={(e) => setSchoolCode(e.target.value)}
-                    placeholder="e.g. KRA001"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm uppercase rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
-                  />
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowSchoolCode(true)}
-                className="text-xs font-medium text-[var(--krakye-purple)] hover:underline"
-              >
-                Belong to multiple schools? Enter School Code
-              </button>
-            )}
-
-            {showSchoolCode && (
-              <button
-                type="button"
-                onClick={() => { setShowSchoolCode(false); setSchoolCode(''); }}
-                className="text-xs font-medium text-[var(--krakye-purple)] hover:text-[var(--krakye-purple-deep)] hover:underline cursor-pointer"
-              >
-                ← Back, I only belong to one school
-              </button>
-            )}
 
             <button
               type="submit"

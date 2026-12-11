@@ -296,13 +296,25 @@ export default function UsersAndRolesPage() {
                       return (
                         <tr key={person.membershipId} className="border-b border-[var(--krakye-border)]/60 last:border-0">
                           <td className="py-3 pr-4">
-                            <p className="font-semibold text-[var(--krakye-text)] whitespace-nowrap">
-                              {person.firstName} {person.lastName}
-                              {isSelf && <span className="ml-1.5 text-xs font-medium text-[var(--krakye-muted)]">(You)</span>}
-                            </p>
-                            <p className="text-xs text-[var(--krakye-muted)] whitespace-nowrap">
-                              {person.email ?? person.phone ?? 'No sign-in'}
-                            </p>
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[11px] font-bold text-[var(--krakye-purple)]">
+                                {person.photoUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={person.photoUrl} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  `${person.firstName[0] ?? ''}${person.lastName[0] ?? ''}`.toUpperCase()
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[var(--krakye-text)] whitespace-nowrap">
+                                  {person.firstName} {person.lastName}
+                                  {isSelf && <span className="ml-1.5 text-xs font-medium text-[var(--krakye-muted)]">(You)</span>}
+                                </p>
+                                <p className="text-xs text-[var(--krakye-muted)] whitespace-nowrap">
+                                  {person.email ?? person.phone ?? 'No sign-in'}
+                                </p>
+                              </div>
+                            </div>
                           </td>
                           <td className="py-3 pr-4 whitespace-nowrap">
                             <span className="inline-flex items-center gap-1.5 text-[var(--krakye-text)]">

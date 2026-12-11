@@ -61,6 +61,14 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   final_exam: 'Final Exam',
 };
 
+const WORKFLOW_STATUS_LABELS: Record<string, string> = {
+  awaiting_subject_signoffs: 'Awaiting Subject Sign-offs',
+  awaiting_class_teacher: 'Awaiting Class Teacher',
+  awaiting_admin: 'Awaiting Approval',
+  pending_release: 'Pending Release',
+  released: 'Released',
+};
+
 function gradeBadgeColor(letter: string): string {
   if (letter.startsWith('A')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   if (letter.startsWith('B')) return 'bg-blue-50 text-blue-700 border-blue-200';
@@ -546,7 +554,7 @@ export default function AssessmentPage() {
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
       <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
-<div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+<div className="relative z-10 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
@@ -559,10 +567,10 @@ export default function AssessmentPage() {
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               Assessment &amp; Report Cards
             </h1>
-            <p className="text-sm text-white/80 max-w-xl">
+            <p className="text-xs sm:text-sm text-white/80 max-w-xl">
               Review assessments and results, manage approvals, and view term report cards.
             </p>
           </div>
@@ -614,7 +622,7 @@ export default function AssessmentPage() {
         )}
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-white rounded-2xl shadow-sm border border-gray-100 w-fit">
+        <div className="flex max-w-full gap-1 overflow-x-auto p-1 bg-white rounded-2xl shadow-sm border border-gray-100 sm:w-fit [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               {
@@ -625,7 +633,13 @@ export default function AssessmentPage() {
               },
               { id: 'results', label: 'Results', icon: FileSpreadsheet, count: weightedResultRows.length },
               { id: 'report-cards', label: 'Report Cards', icon: Award },
-              { id: 'sign-offs', label: 'Result Sign-offs', icon: ClipboardCheck, count: gradeWorkflows.length },
+              {
+                id: 'sign-offs',
+                label: 'Result Sign-offs',
+                shortLabel: 'Sign-offs',
+                icon: ClipboardCheck,
+                count: gradeWorkflows.length,
+              },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -635,17 +649,24 @@ export default function AssessmentPage() {
                 onClick={() => {
                   setActiveTab(t.id);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all ${
+                className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-1.5 sm:gap-2 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                {t.label}
+                <Icon className="hidden w-4 h-4 sm:block" />
+                {'shortLabel' in t ? (
+                  <>
+                    <span className="sm:hidden">{t.shortLabel}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
+                  </>
+                ) : (
+                  t.label
+                )}
                 {'count' in t && (
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-full ${
+                    className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
                       activeTab === t.id ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                     }`}
                   >
@@ -860,82 +881,72 @@ export default function AssessmentPage() {
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
-                <div className="hidden grid-cols-[2.5rem_1.5fr_0.75fr_1.1fr_0.95fr_0.85fr_8.5rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 xl:grid">
-                  <span>#</span>
-                  <span>Assessment</span>
-                  <span>Type</span>
-                  <span>Subject / Class</span>
-                  <span>Term / Date</span>
-                  <span>Max / Weight</span>
-                  <span className="text-right">Action</span>
-                </div>
-                {filteredAssessments.map((a, index) => (
-                  <div
-                    key={a._id}
-                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3.5 transition-colors hover:bg-[var(--krakye-tint)]/35 xl:grid-cols-[2.5rem_1.5fr_0.75fr_1.1fr_0.95fr_0.85fr_8.5rem] xl:items-center"
-                  >
-                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 xl:flex">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Assessment
-                      </span>
-                      <p className="truncate text-sm font-semibold text-gray-900">{a.name}</p>
-                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">
-                        {a.createdByName ?? 'Creator unavailable'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Type
-                      </span>
-                      <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
-                        {TYPE_LABELS[a.type]}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Subject / Class
-                      </span>
-                      <p className="truncate text-xs font-semibold text-gray-800">
-                        {subjectMap.get(a.subjectId) ?? 'Subject'}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">
-                        {classMap.get(a.classSectionId) ?? 'Class'}
-                      </p>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Term / Date
-                      </span>
-                      <p className="truncate text-xs font-medium text-gray-800">
-                        {termMap.get(a.termId) ?? 'Term'}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">{a.date}</p>
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Max / Weight
-                      </span>
-                      <p className="text-xs font-semibold text-gray-800 tabular-nums">
-                        Max: {a.maxScore}
-                      </p>
-                      <p className="text-[11px] text-amber-700 tabular-nums">
-                        Weight: {a.weight === undefined ? 'Not set' : `${a.weight}%`}
-                      </p>
-                    </div>
-                    <div className="flex justify-end">
-                      <Link
-                        href={`/dashboard/assessment/${a._id}`}
-                        className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
-                      >
-                        View Scores →
-                      </Link>
-                    </div>
-                  </div>
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[900px] text-left text-sm">
+                  <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                    <tr>
+                      <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                      <th className="px-4 py-2.5 font-semibold">Assessment</th>
+                      <th className="px-4 py-2.5 font-semibold">Type</th>
+                      <th className="px-4 py-2.5 font-semibold">Subject / Class</th>
+                      <th className="px-4 py-2.5 font-semibold">Term / Date</th>
+                      <th className="px-4 py-2.5 font-semibold">Max / Weight</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredAssessments.map((a, index) => (
+                      <tr key={a._id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
+                        <td className="px-4 py-3">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500">
+                            {index + 1}
+                          </span>
+                        </td>
+                        <td className="max-w-[260px] px-4 py-3">
+                          <p className="truncate text-sm font-semibold text-gray-900">{a.name}</p>
+                          <p className="truncate text-[11px] text-[var(--krakye-muted)]">
+                            {a.createdByName ?? 'Creator unavailable'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
+                            {TYPE_LABELS[a.type]}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="whitespace-nowrap text-xs font-semibold text-gray-800">
+                            {subjectMap.get(a.subjectId) ?? 'Subject'}
+                          </p>
+                          <p className="whitespace-nowrap text-[11px] text-[var(--krakye-muted)]">
+                            {classMap.get(a.classSectionId) ?? 'Class'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="whitespace-nowrap text-xs font-medium text-gray-800">
+                            {termMap.get(a.termId) ?? 'Term'}
+                          </p>
+                          <p className="whitespace-nowrap text-[11px] text-[var(--krakye-muted)]">{a.date}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="whitespace-nowrap text-xs font-semibold text-gray-800 tabular-nums">
+                            Max: {a.maxScore}
+                          </p>
+                          <p className="whitespace-nowrap text-[11px] text-amber-700 tabular-nums">
+                            Weight: {a.weight === undefined ? 'Not set' : `${a.weight}%`}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={`/dashboard/assessment/${a._id}`}
+                            className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
+                          >
+                            View Scores →
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
@@ -1072,8 +1083,8 @@ export default function AssessmentPage() {
           </div>
         ) : activeTab === 'sign-offs' ? (
           <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100">
-              <h2 className="text-base font-bold text-gray-900">Term grade approvals</h2>
+            <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-gray-100">
+              <h2 className="text-base font-bold text-gray-900">Term Grade Approvals</h2>
               <p className="text-xs text-gray-500 mt-1">
                 Review subject-by-subject sign-offs, approve completed gradebooks, then release results when ready.
               </p>
@@ -1095,7 +1106,7 @@ export default function AssessmentPage() {
             ) : (
               <div className="divide-y divide-gray-100">
                 {gradeWorkflows.map((workflow) => (
-                  <div key={workflow.classSectionId} className="px-6 py-5 space-y-4">
+                  <div key={workflow.classSectionId} className="px-4 py-4 sm:px-6 sm:py-5 space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-bold text-gray-900">{workflow.className}</h3>
@@ -1113,42 +1124,74 @@ export default function AssessmentPage() {
                             ? 'bg-purple-50 text-purple-700'
                             : 'bg-amber-50 text-amber-700'
                       }`}>
-                        {workflow.status.replaceAll('_', ' ')}
+                        {WORKFLOW_STATUS_LABELS[workflow.status] ?? workflow.status}
                       </span>
                     </div>
 
                     {workflow.subjects.length > 0 ? (
-                      <div className="rounded-2xl border border-gray-100 divide-y divide-gray-100">
-                        {workflow.subjects.map((subject) => (
-                          <div key={subject.subjectId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                            <div>
-                              <p className="text-xs font-semibold text-gray-800">{subject.subjectName}</p>
-                              <p className="text-[11px] text-gray-500 mt-0.5">
-                                {subject.teacherName} · {subject.gradesEntered}/{subject.gradesExpected} grades · weight {subject.weightTotal}%
-                              </p>
-                            </div>
-                            <span className={`px-2 py-1 rounded-full text-[10px] font-semibold ${
-                              subject.signedOff
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : subject.complete
-                                  ? 'bg-purple-50 text-purple-700'
-                                  : 'bg-gray-100 text-gray-600'
-                            }`}>
-                              {subject.signedOff ? 'Signed off' : subject.complete ? 'Ready to sign off' : 'In progress'}
-                            </span>
-                            <span className={`px-2 py-1 rounded-full text-[10px] font-semibold ${
-                              subject.classTeacherSignedOff
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : subject.signedOff
-                                  ? 'bg-purple-50 text-purple-700'
-                                  : 'bg-gray-100 text-gray-600'
-                            }`}>
-                              {subject.classTeacherSignedOff
-                                ? 'Class reviewed'
-                                : subject.signedOff ? 'Class review pending' : 'Awaiting subject teacher'}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="overflow-x-auto rounded-2xl border border-gray-100">
+                        <table className="w-full min-w-[720px] text-left text-xs">
+                          <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                            <tr>
+                              <th className="px-4 py-2.5 font-semibold">Subject</th>
+                              <th className="px-4 py-2.5 font-semibold">Teacher</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">Grades</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">Weight</th>
+                              <th className="px-4 py-2.5 font-semibold">Subject Sign-off</th>
+                              <th className="px-4 py-2.5 font-semibold">Class Review</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {workflow.subjects.map((subject) => (
+                              <tr key={subject.subjectId}>
+                                <td className="whitespace-nowrap px-4 py-3 font-semibold text-gray-800">
+                                  {subject.subjectName}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-gray-600">{subject.teacherName}</td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">
+                                  {subject.gradesEntered}/{subject.gradesExpected}
+                                </td>
+                                <td
+                                  className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${
+                                    subject.weightTotal === 100 ? 'text-gray-700' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {subject.weightTotal}%
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={`whitespace-nowrap px-2 py-1 rounded-full text-[10px] font-semibold ${
+                                      subject.signedOff
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : subject.complete
+                                          ? 'bg-purple-50 text-purple-700'
+                                          : 'bg-gray-100 text-gray-600'
+                                    }`}
+                                  >
+                                    {subject.signedOff ? 'Signed Off' : subject.complete ? 'Ready to Sign Off' : 'In Progress'}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={`whitespace-nowrap px-2 py-1 rounded-full text-[10px] font-semibold ${
+                                      subject.classTeacherSignedOff
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : subject.signedOff
+                                          ? 'bg-purple-50 text-purple-700'
+                                          : 'bg-gray-100 text-gray-600'
+                                    }`}
+                                  >
+                                    {subject.classTeacherSignedOff
+                                      ? 'Class Reviewed'
+                                      : subject.signedOff
+                                        ? 'Review Pending'
+                                        : 'Awaiting Subject Teacher'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     ) : (
                       <p className="text-xs text-amber-700">No subjects are assigned to this class.</p>
@@ -1180,7 +1223,7 @@ export default function AssessmentPage() {
                         ) : (
                           <ClipboardCheck className="w-4 h-4" />
                         )}
-                        Release results
+                        Release Results
                       </button>
                     ) : workflow.status === 'released' ? (
                       <p className="text-xs font-semibold text-emerald-700">Results released.</p>

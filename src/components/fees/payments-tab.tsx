@@ -11,7 +11,7 @@ import {
   type PaymentSource,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
-import { PAYMENT_METHOD_LABELS, formatMoney, type ReceiptTarget } from './student-fee-account';
+import { PAYMENT_METHOD_LABELS, formatMoney, formatMoneyCompact, type ReceiptTarget } from './student-fee-account';
 import { Loader } from '@/components/loader';
 
 const SOURCES: { id: PaymentSource; label: string }[] = [
@@ -83,26 +83,31 @@ export function PaymentsTab({
   const total = data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const mainTotals = data?.totals[0];
-  const tiles: { label: string; value: string; hint?: string; tone?: 'warn' }[] = [
-    {
-      label: source === 'online' ? 'Paid Online' : source === 'in_person' ? 'Paid In Person' : 'Total Collected',
-      value: formatMoney(mainTotals?.amount ?? 0, mainTotals?.currency ?? 'GHS'),
-      hint: `${mainTotals?.count ?? 0} ${mainTotals?.count === 1 ? 'payment' : 'payments'}`,
-    },
+  // What the Fees page KPIs above don't show: how money is arriving. Billed, collected and
+  // outstanding live there; these follow the source and search filters below.
+  const currency = mainTotals?.currency ?? 'GHS';
+  const countLabel = (n: number) => `${n} ${n === 1 ? 'payment' : 'payments'}`;
+  const tiles: { label: string; amount?: number; value?: string; hint?: string; tone?: 'warn' }[] = [
+    { label: 'Today', amount: mainTotals?.todayAmount ?? 0, hint: countLabel(mainTotals?.todayCount ?? 0) },
+    { label: 'This Month', amount: mainTotals?.monthAmount ?? 0, hint: countLabel(mainTotals?.monthCount ?? 0) },
   ];
   if (source === 'all') {
+    const share = mainTotals && mainTotals.amount > 0 ? (mainTotals.onlineAmount / mainTotals.amount) * 100 : 0;
+    const shareLabel = share > 0 && share < 1 ? '<1%' : `${Math.round(share)}%`;
     tiles.push({
-      label: 'Of Which Online',
-      value: formatMoney(mainTotals?.onlineAmount ?? 0, mainTotals?.currency ?? 'GHS'),
-      hint: `${mainTotals?.onlineCount ?? 0} online`,
+      label: 'Paid Online',
+      amount: mainTotals?.onlineAmount ?? 0,
+      hint: `${shareLabel} of payments · ${countLabel(mainTotals?.onlineCount ?? 0)}`,
     });
   }
   if (data?.online && source !== 'in_person') {
-    tiles.push({
-      label: 'Reversed',
-      value: formatMoney(data.online.reversedAmount, 'GHS'),
-      hint: `${data.online.reversedCount} taken back by Paystack`,
-    });
+    if (data.online.reversedCount > 0) {
+      tiles.push({
+        label: 'Reversed',
+        amount: data.online.reversedAmount,
+        hint: `${data.online.reversedCount} taken back by Paystack`,
+      });
+    }
     if (data.online.disputedCount > 0) {
       tiles.push({
         label: 'Disputed',
@@ -116,15 +121,18 @@ export function PaymentsTab({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {tiles.map((tile) => (
           <div
             key={tile.label}
             className={`rounded-xl border bg-white px-4 py-3 ${tile.tone === 'warn' ? 'border-amber-200' : 'border-gray-200'}`}
           >
             <p className="text-xs font-medium text-gray-500">{tile.label}</p>
-            <p className={`mt-1 text-lg font-bold tabular-nums ${tile.tone === 'warn' ? 'text-amber-700' : 'text-gray-900'}`}>
-              {tile.value}
+            <p
+              className={`mt-1 text-base sm:text-lg font-bold tabular-nums ${tile.tone === 'warn' ? 'text-amber-700' : 'text-gray-900'}`}
+              title={tile.amount !== undefined ? formatMoney(tile.amount, currency) : undefined}
+            >
+              {tile.amount !== undefined ? formatMoneyCompact(tile.amount, currency) : tile.value}
             </p>
             {tile.hint && <p className="mt-0.5 text-[11px] text-gray-500">{tile.hint}</p>}
           </div>

@@ -4,6 +4,7 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 
 import { BookOpen, LayoutGrid, List, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import {
@@ -106,6 +107,7 @@ const CURRICULUM_TEMPLATES: Array<{
 ];
 
 export default function SubjectsPage() {
+  const router = useRouter();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
@@ -330,8 +332,8 @@ export default function SubjectsPage() {
         ) : (
           <div className="space-y-4">
             {/* Toolbar: Search + Grid/List toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <div className="flex items-center justify-between gap-3">
+              <div className="relative min-w-0 flex-1 max-w-sm">
                 <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -342,7 +344,7 @@ export default function SubjectsPage() {
                 />
               </div>
 
-              <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
+              <div className="inline-flex shrink-0 items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
@@ -439,63 +441,79 @@ export default function SubjectsPage() {
               </div>
             ) : (
               /* List View */
-              <div className="rounded-2xl border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
-                <div className="hidden sm:grid grid-cols-[2.5rem_1.5fr_6rem_2fr_5rem] items-center gap-3 px-4 py-2.5 bg-gray-50/90 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-                  <span>#</span>
-                  <span>Subject</span>
-                  <span>Code</span>
-                  <span>Description</span>
-                  <span className="text-right">Actions</span>
-                </div>
-
-                {filteredSubjects.map((subj, idx) => (
-                  <div
-                    key={subj._id}
-                    className="group relative grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_6rem_2fr_5rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
-                  >
-                    <Link
-                      href={`/dashboard/academics-setup/subjects/${subj._id}`}
-                      aria-label={`Open ${subj.name} subject`}
-                      className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--krakye-purple)]"
-                    />
-                    <span className="relative z-10 pointer-events-none hidden sm:flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
-                      {idx + 1}
-                    </span>
-
-                    <span className="relative z-10 pointer-events-none text-sm font-medium text-gray-800 group-hover:text-[var(--krakye-purple)] truncate transition">
-                      {subj.name}
-                    </span>
-
-                    <span className="relative z-10 pointer-events-none">
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold">
-                        {subj.code}
-                      </span>
-                    </span>
-
-                    <span className="relative z-10 pointer-events-none text-xs text-[var(--krakye-muted)] truncate">
-                      {subj.description || '—'}
-                    </span>
-
-                    <div className="relative z-10 pointer-events-none flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(subj)}
-                        aria-label={`Edit ${subj.name}`}
-                        className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteSubject(subj)}
-                        aria-label={`Delete ${subj.name}`}
-                        className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="rounded-2xl border border-gray-200/70 overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-sm">
+                  <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                    <tr>
+                      <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                      <th className="px-4 py-2.5 font-semibold">Subject</th>
+                      <th className="px-4 py-2.5 font-semibold">Code</th>
+                      <th className="px-4 py-2.5 font-semibold">Description</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredSubjects.map((subj, idx) => {
+                      const href = `/dashboard/academics-setup/subjects/${subj._id}`;
+                      return (
+                        <tr
+                          key={subj._id}
+                          onClick={() => router.push(href)}
+                          className="group bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
+                        >
+                          <td className="px-4 py-3">
+                            <span className="flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
+                              {idx + 1}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Link
+                              href={href}
+                              onClick={(e) => e.stopPropagation()}
+                              className="whitespace-nowrap text-sm font-medium text-gray-800 group-hover:text-[var(--krakye-purple)] transition"
+                            >
+                              {subj.name}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="whitespace-nowrap px-2 py-0.5 rounded-md bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold">
+                              {subj.code}
+                            </span>
+                          </td>
+                          <td className="max-w-[360px] px-4 py-3 text-xs text-[var(--krakye-muted)]">
+                            <span className="line-clamp-2">{subj.description || '—'}</span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEdit(subj);
+                                }}
+                                aria-label={`Edit ${subj.name}`}
+                                className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteSubject(subj);
+                                }}
+                                aria-label={`Delete ${subj.name}`}
+                                className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

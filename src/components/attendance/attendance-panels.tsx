@@ -14,7 +14,8 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
-import { DatePicker } from '@/components/date-picker';
+import { DatePicker, getTodayYmd } from '@/components/date-picker';
+import { TimePicker } from '@/components/time-picker';
 import { KpiCard } from '@/components/kpi-card';
 import {
   createAcademicEvent,
@@ -82,8 +83,9 @@ const SESSION_OPTIONS: { value: AttendanceSession; label: string }[] = [
   { value: 'afternoon', label: 'Afternoon' },
 ];
 
+/** Today on this computer's calendar (not UTC, which is a different day near midnight east of Greenwich). */
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return getTodayYmd();
 }
 
 function formatNoticeDate(value: string) {
@@ -666,7 +668,8 @@ export function StudentAttendanceTab({
     confirmMarkHoliday,
   } = useAttendanceHoliday(academicYear, date);
 
-  const isMarkable = selectedClassId !== 'all' && Boolean(date);
+  // Registers are for today or earlier: a day that hasn't happened can't be marked.
+  const isMarkable = selectedClassId !== 'all' && Boolean(date) && date <= todayString();
 
   const periodRange = useMemo(() => {
     if (selectedTerm) {
@@ -932,7 +935,7 @@ export function StudentAttendanceTab({
       <div className="bg-[var(--krakye-surface)] rounded-3xl p-5 border border-[var(--krakye-border)]/70 shadow-sm space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
           <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Academic Year
             </label>
             <StyledSelect
@@ -949,7 +952,7 @@ export function StudentAttendanceTab({
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Term
             </label>
             <StyledSelect
@@ -968,7 +971,7 @@ export function StudentAttendanceTab({
 
           {fixedClass ? null : (
           <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Class
             </label>
             <StyledSelect
@@ -988,19 +991,20 @@ export function StudentAttendanceTab({
           )}
 
           <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Date
             </label>
             <DatePicker
               value={date}
               onChange={setDate}
               placeholder="All dates in range"
+              maxDate={todayString()}
               allowClear
             />
           </div>
 
           <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Session
             </label>
             <div className="h-[38px] flex gap-1 p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
@@ -1141,48 +1145,47 @@ export function StudentAttendanceTab({
               </p>
             </div>
           ) : (
-            <div>
-              <div className="hidden grid-cols-[2.5rem_1.4fr_1fr_0.9fr_0.8fr_1.2fr] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 md:grid">
-                <span>#</span>
-                <span>Student</span>
-                <span>Class</span>
-                <span>Date</span>
-                <span>Status</span>
-                <span>Remarks</span>
-              </div>
-              {historyRows.map((rec, index) => {
-                const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
-                return (
-                  <div
-                    key={rec.id}
-                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 md:grid-cols-[2.5rem_1.4fr_1fr_0.9fr_0.8fr_1.2fr] md:items-center"
-                  >
-                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 md:flex">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-gray-800">
-                        {rec.firstName} {rec.lastName}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--krakye-muted)]">
-                        {rec.studentNumber}
-                      </p>
-                    </div>
-                    <div className="text-xs font-medium text-gray-700">{rec.className}</div>
-                    <div className="text-xs text-gray-600">{rec.date}</div>
-                    <div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          statusOpt?.activeClass ?? 'bg-gray-100 text-gray-600 border-gray-200'
-                        }`}
-                      >
-                        {rec.status}
-                      </span>
-                    </div>
-                    <div className="truncate text-xs text-gray-500">{rec.remarks || '—'}</div>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-gray-50/90">
+                  <tr>
+                    <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Student</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Class</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Date</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {historyRows.map((rec, index) => {
+                    const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
+                    return (
+                      <tr key={rec.id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
+                        <td className="px-4 py-3 text-xs font-medium text-gray-400">{index + 1}</td>
+                        <td className="px-4 py-3">
+                          <p className="whitespace-nowrap text-sm font-medium text-gray-800">
+                            {rec.firstName} {rec.lastName}
+                          </p>
+                          <p className="text-[11px] text-[var(--krakye-muted)]">{rec.studentNumber}</p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-700">{rec.className}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{rec.date}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                              statusOpt?.activeClass ?? 'bg-gray-100 text-gray-600 border-gray-200'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                        </td>
+                        <td className="max-w-[16rem] truncate px-4 py-3 text-xs text-gray-500">{rec.remarks || '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )
         ) : rows.length === 0 ? (
@@ -1191,68 +1194,75 @@ export function StudentAttendanceTab({
             <p className="text-sm text-gray-400">No students enrolled in this class</p>
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
-            {rows.map((row, idx) => (
-              <div
-                key={row.studentId}
-                className="flex flex-wrap sm:flex-nowrap items-center gap-3 px-5 py-3 hover:bg-[var(--krakye-tint)]/30 transition-colors"
-              >
-                <span className="w-6 text-xs text-gray-400 font-medium text-right shrink-0">
-                  {idx + 1}
-                </span>
-
-                {row.photoUrl ? (
-                  <img
-                    src={row.photoUrl}
-                    alt={row.firstName}
-                    className="w-9 h-9 rounded-full object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-[var(--krakye-tint)] flex items-center justify-center shrink-0">
-                    <span className="text-xs font-bold text-[var(--krakye-purple)]">
-                      {row.firstName[0]}
-                      {row.lastName[0]}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">
-                    {row.firstName} {row.lastName}
-                  </p>
-                  <p className="text-[11px] font-mono text-gray-400">{row.studentNumber}</p>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {STATUS_OPTIONS.map((s) => (
-                    <button
-                      key={s.value}
-                      type="button"
-                      onClick={() => updateRow(row.studentId, 'status', s.value)}
-                      disabled={Boolean(holiday)}
-                      className={`px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
-                        row.status !== s.value
-                          ? 'bg-gray-50 border-gray-200/80 text-gray-500 hover:text-gray-700 hover:bg-white'
-                          : savedSummary.total > 0
-                            ? s.activeClass
-                            : 'bg-white border-dashed border-gray-400 text-gray-700'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="Remark..."
-                  value={row.remarks}
-                  onChange={(e) => updateRow(row.studentId, 'remarks', e.target.value)}
-                  disabled={Boolean(holiday)}
-                  className="w-full sm:w-40 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
-                />
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-gray-50/90">
+                <tr>
+                  <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Student</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Remark</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {rows.map((row, idx) => (
+                  <tr key={row.studentId} className="transition-colors hover:bg-[var(--krakye-tint)]/30">
+                    <td className="px-4 py-3 text-xs font-medium text-gray-400">{idx + 1}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {row.photoUrl ? (
+                          <img src={row.photoUrl} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)]">
+                            <span className="text-xs font-bold text-[var(--krakye-purple)]">
+                              {row.firstName[0]}
+                              {row.lastName[0]}
+                            </span>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="whitespace-nowrap text-sm font-medium text-gray-800">
+                            {row.firstName} {row.lastName}
+                          </p>
+                          <p className="text-[11px] font-mono text-gray-400">{row.studentNumber}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-1.5">
+                        {STATUS_OPTIONS.map((s) => (
+                          <button
+                            key={s.value}
+                            type="button"
+                            onClick={() => updateRow(row.studentId, 'status', s.value)}
+                            disabled={Boolean(holiday)}
+                            className={`whitespace-nowrap px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
+                              row.status !== s.value
+                                ? 'bg-gray-50 border-gray-200/80 text-gray-500 hover:text-gray-700 hover:bg-white'
+                                : savedSummary.total > 0
+                                  ? s.activeClass
+                                  : 'bg-white border-dashed border-gray-400 text-gray-700'
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <input
+                        type="text"
+                        placeholder="Remark..."
+                        value={row.remarks}
+                        onChange={(e) => updateRow(row.studentId, 'remarks', e.target.value)}
+                        disabled={Boolean(holiday)}
+                        className="w-40 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -1355,7 +1365,7 @@ export function TeacherAttendanceTab({
     confirmMarkHoliday,
   } = useAttendanceHoliday(academicYear, date);
 
-  const isMarkable = Boolean(date);
+  const isMarkable = Boolean(date) && date <= todayString();
 
   const periodRange = useMemo(() => {
     if (selectedTerm) {
@@ -1558,7 +1568,7 @@ export function TeacherAttendanceTab({
       <div className="bg-[var(--krakye-surface)] rounded-3xl p-5 border border-[var(--krakye-border)]/70 shadow-sm space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
           <div className="lg:col-span-3">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Academic Year
             </label>
             <StyledSelect
@@ -1575,7 +1585,7 @@ export function TeacherAttendanceTab({
           </div>
 
           <div className="lg:col-span-3">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Term
             </label>
             <StyledSelect
@@ -1593,13 +1603,14 @@ export function TeacherAttendanceTab({
           </div>
 
           <div className="lg:col-span-3">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5 uppercase tracking-wide">
+            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Date
             </label>
             <DatePicker
               value={date}
               onChange={setDate}
               placeholder="All dates in range"
+              maxDate={todayString()}
               allowClear
             />
           </div>
@@ -1694,50 +1705,47 @@ export function TeacherAttendanceTab({
               </p>
             </div>
           ) : (
-            <div>
-              <div className="hidden grid-cols-[2.5rem_1.5fr_0.9fr_0.8fr_0.8fr_1.2fr] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 md:grid">
-                <span>#</span>
-                <span>Teacher</span>
-                <span>Date</span>
-                <span>Check-in</span>
-                <span>Status</span>
-                <span>Remarks</span>
-              </div>
-              {historyRows.map((rec, index) => {
-                const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
-                return (
-                  <div
-                    key={rec.id}
-                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 md:grid-cols-[2.5rem_1.5fr_0.9fr_0.8fr_0.8fr_1.2fr] md:items-center"
-                  >
-                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 md:flex">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-gray-800">
-                        {rec.firstName} {rec.lastName}
-                      </p>
-                      {rec.email && (
-                        <p className="truncate text-[11px] text-[var(--krakye-muted)]">
-                          {rec.email}
-                        </p>
-                      )}
-                    </div>
-                    <div className="text-xs text-gray-600">{rec.date}</div>
-                    <div className="text-xs text-gray-600">{rec.checkInTime || '—'}</div>
-                    <div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          statusOpt?.activeClass ?? 'bg-gray-100 text-gray-600 border-gray-200'
-                        }`}
-                      >
-                        {rec.status}
-                      </span>
-                    </div>
-                    <div className="truncate text-xs text-gray-500">{rec.remarks || '—'}</div>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-gray-50/90">
+                  <tr>
+                    <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Teacher</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Date</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Check-In</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {historyRows.map((rec, index) => {
+                    const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
+                    return (
+                      <tr key={rec.id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
+                        <td className="px-4 py-3 text-xs font-medium text-gray-400">{index + 1}</td>
+                        <td className="px-4 py-3">
+                          <p className="whitespace-nowrap text-sm font-medium text-gray-800">
+                            {rec.firstName} {rec.lastName}
+                          </p>
+                          {rec.email && <p className="text-[11px] text-[var(--krakye-muted)]">{rec.email}</p>}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{rec.date}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">{rec.checkInTime || '—'}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                              statusOpt?.activeClass ?? 'bg-gray-100 text-gray-600 border-gray-200'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                        </td>
+                        <td className="max-w-[16rem] truncate px-4 py-3 text-xs text-gray-500">{rec.remarks || '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )
         ) : rows.length === 0 ? (
@@ -1746,76 +1754,85 @@ export function TeacherAttendanceTab({
             <p className="text-sm text-gray-400">No teachers found in this school</p>
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
-            {rows.map((row, idx) => (
-              <div
-                key={row.userId}
-                className="flex flex-wrap lg:flex-nowrap items-center gap-3 px-5 py-3 hover:bg-[var(--krakye-tint)]/30 transition-colors"
-              >
-                <span className="w-6 text-xs text-gray-400 font-medium text-right shrink-0">
-                  {idx + 1}
-                </span>
-
-                {row.photoUrl ? (
-                  <img
-                    src={row.photoUrl}
-                    alt={row.firstName}
-                    className="w-9 h-9 rounded-full object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-[var(--krakye-tint)] flex items-center justify-center shrink-0">
-                    <span className="text-xs font-bold text-[var(--krakye-purple)]">
-                      {row.firstName[0]}
-                      {row.lastName[0]}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">
-                    {row.firstName} {row.lastName}
-                  </p>
-                  {row.email && <p className="text-xs text-gray-400 truncate">{row.email}</p>}
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {STATUS_OPTIONS.map((s) => (
-                    <button
-                      key={s.value}
-                      type="button"
-                      onClick={() => updateRow(row.userId, 'status', s.value)}
-                      disabled={Boolean(holiday)}
-                      className={`px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
-                        row.status !== s.value
-                          ? 'bg-gray-50 border-gray-200/80 text-gray-500 hover:text-gray-700 hover:bg-white'
-                          : savedSummary.total > 0
-                            ? s.activeClass
-                            : 'bg-white border-dashed border-gray-400 text-gray-700'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="time"
-                  value={row.checkInTime}
-                  onChange={(e) => updateRow(row.userId, 'checkInTime', e.target.value)}
-                  disabled={Boolean(holiday)}
-                  className="w-28 text-xs bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
-                />
-
-                <input
-                  type="text"
-                  placeholder="Remark…"
-                  value={row.remarks}
-                  onChange={(e) => updateRow(row.userId, 'remarks', e.target.value)}
-                  disabled={Boolean(holiday)}
-                  className="w-full sm:w-36 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
-                />
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="bg-gray-50/90">
+                <tr>
+                  <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Teacher</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Check-In</th>
+                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Remark</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {rows.map((row, idx) => (
+                  <tr key={row.userId} className="transition-colors hover:bg-[var(--krakye-tint)]/30">
+                    <td className="px-4 py-3 text-xs font-medium text-gray-400">{idx + 1}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {row.photoUrl ? (
+                          <img src={row.photoUrl} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                        ) : (
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)]">
+                            <span className="text-xs font-bold text-[var(--krakye-purple)]">
+                              {row.firstName[0]}
+                              {row.lastName[0]}
+                            </span>
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="whitespace-nowrap text-sm font-medium text-gray-800">
+                            {row.firstName} {row.lastName}
+                          </p>
+                          {row.email && <p className="text-xs text-gray-400">{row.email}</p>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-1.5">
+                        {STATUS_OPTIONS.map((s) => (
+                          <button
+                            key={s.value}
+                            type="button"
+                            onClick={() => updateRow(row.userId, 'status', s.value)}
+                            disabled={Boolean(holiday)}
+                            className={`whitespace-nowrap px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
+                              row.status !== s.value
+                                ? 'bg-gray-50 border-gray-200/80 text-gray-500 hover:text-gray-700 hover:bg-white'
+                                : savedSummary.total > 0
+                                  ? s.activeClass
+                                  : 'bg-white border-dashed border-gray-400 text-gray-700'
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className={`w-32 ${holiday ? 'pointer-events-none opacity-50' : ''}`}>
+                        <TimePicker
+                          value={row.checkInTime}
+                          onChange={(value) => updateRow(row.userId, 'checkInTime', value)}
+                          placeholder="Time"
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <input
+                        type="text"
+                        placeholder="Remark…"
+                        value={row.remarks}
+                        onChange={(e) => updateRow(row.userId, 'remarks', e.target.value)}
+                        disabled={Boolean(holiday)}
+                        className="w-36 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/20"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 

@@ -178,17 +178,17 @@ export default function AssessmentScoresPage() {
 
       {/* Hero Banner */}
       <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
-        <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
               <ClipboardCheck className="w-3.5 h-3.5" />
               {assessment ? TYPE_LABELS[assessment.type] : 'Assessment Scores'}
             </span>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               {assessment?.name ?? 'Assessment Scores'}
             </h1>
             {assessment && (
-              <p className="text-sm text-white/80">
+              <p className="text-xs sm:text-sm text-white/80">
                 {[className, subjectName, termName, assessment.date]
                   .filter(Boolean)
                   .join(' · ')}
@@ -254,7 +254,7 @@ export default function AssessmentScoresPage() {
           </div>
 
           <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div className="relative min-w-[240px] flex-1 max-w-sm">
+            <div className="relative w-full flex-1 sm:min-w-[240px] sm:max-w-sm">
               <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
@@ -279,81 +279,76 @@ export default function AssessmentScoresPage() {
               No students match your search.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
-              <div className="hidden grid-cols-[2.5rem_1.8fr_0.9fr_0.9fr] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 sm:grid">
-                <span>#</span>
-                <span>Student</span>
-                <span className="text-right">Raw Score</span>
-                <span className="text-right">Weighted Score</span>
-              </div>
-              {filteredRows.map((row, index) => {
-                const hasScore = row.score.trim() !== '' && Number.isFinite(Number(row.score));
-                const weightedScore =
-                  hasScore && assessment.weight !== undefined
-                    ? Math.round(
-                        (Number(row.score) / assessment.maxScore) * assessment.weight * 100,
-                      ) / 100
-                    : null;
+            <div className="overflow-x-auto rounded-2xl border border-gray-200/70 bg-white">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                  <tr>
+                    <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                    <th className="px-4 py-2.5 font-semibold">Student</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">Raw Score</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">Weighted Score</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredRows.map((row, index) => {
+                    const hasScore = row.score.trim() !== '' && Number.isFinite(Number(row.score));
+                    const weightedScore =
+                      hasScore && assessment.weight !== undefined
+                        ? Math.round((Number(row.score) / assessment.maxScore) * assessment.weight * 100) / 100
+                        : null;
 
-                return (
-                  <div
-                    key={row.studentId}
-                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3 transition-colors hover:bg-[var(--krakye-tint)]/35 sm:grid-cols-[2.5rem_1.8fr_0.9fr_0.9fr] sm:items-center"
-                  >
-                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 sm:flex">
-                      {index + 1}
-                    </span>
-                    <div className="flex items-center gap-3 min-w-0">
-                      {row.photoUrl ? (
-                        <NextImage
-                          src={row.photoUrl}
-                          alt=""
-                          width={34}
-                          height={34}
-                          unoptimized
-                          className="h-8 w-8 shrink-0 rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-50 text-[10px] font-bold text-[var(--krakye-purple)]">
-                          {row.name
-                            .split(/\s+/)
-                            .map((part) => part[0])
-                            .slice(0, 2)
-                            .join('')
-                            .toUpperCase()}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <Link
-                          href={`/dashboard/people/students/${row.studentId}`}
-                          className="block truncate text-sm font-semibold text-gray-900 hover:text-[var(--krakye-purple)]"
-                        >
-                          {row.name}
-                        </Link>
-                        <p className="truncate text-[11px] text-[var(--krakye-muted)]">
-                          {row.studentNumber}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="sm:text-right">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
-                        Raw Score
-                      </span>
-                      <span className="text-sm font-medium tabular-nums text-gray-800">
-                        {hasScore ? `${row.score} / ${assessment.maxScore}` : '—'}
-                      </span>
-                    </div>
-                    <div className="sm:text-right">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 sm:hidden">
-                        Weighted Score
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-gray-900">
-                        {weightedScore === null ? '—' : `${weightedScore.toFixed(2)}%`}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+                    return (
+                      <tr key={row.studentId} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
+                        <td className="px-4 py-3">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500">
+                            {index + 1}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            {row.photoUrl ? (
+                              <NextImage
+                                src={row.photoUrl}
+                                alt=""
+                                width={34}
+                                height={34}
+                                unoptimized
+                                className="h-8 w-8 shrink-0 rounded-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple-50 text-[10px] font-bold text-[var(--krakye-purple)]">
+                                {row.name
+                                  .split(/\s+/)
+                                  .map((part) => part[0])
+                                  .slice(0, 2)
+                                  .join('')
+                                  .toUpperCase()}
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <Link
+                                href={`/dashboard/people/students/${row.studentId}`}
+                                className="block whitespace-nowrap text-sm font-semibold text-gray-900 hover:text-[var(--krakye-purple)]"
+                              >
+                                {row.name}
+                              </Link>
+                              <p className="whitespace-nowrap text-[11px] text-[var(--krakye-muted)]">
+                                {row.studentNumber}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-800">
+                          {hasScore ? `${row.score} / ${assessment.maxScore}` : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-semibold tabular-nums text-gray-900">
+                          {weightedScore === null ? '—' : `${weightedScore.toFixed(2)}%`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </>

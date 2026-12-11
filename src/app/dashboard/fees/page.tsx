@@ -20,7 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
@@ -30,6 +30,8 @@ import {
   createFeeStructure,
   createInvoice,
   deleteFeeStructure,
+  feeGradeLevelIds,
+  feeStudentIds,
   generateInvoicesForStructure,
   getAcademicYears,
   getFeeStructures,
@@ -61,6 +63,8 @@ import {
   downloadPaymentReceiptPdf,
   formatDate,
   formatMoney,
+  formatMoneyCompact,
+  formatCompactAmount,
   type ReceiptTarget,
 } from '@/components/fees/student-fee-account';
 import { toast } from '@/lib/toast';
@@ -68,10 +72,21 @@ import { toast } from '@/lib/toast';
 type FeesTab = 'overview' | 'structures' | 'students' | 'payments';
 
 const SCOPE_LABELS: Record<FeeScope, string> = {
-  grade_level: 'Grade Level',
+  grade_level: 'Grade Levels',
   school_wide: 'School-Wide',
-  student: 'Single Student',
+  student: 'Chosen Students',
 };
+
+function feeScopeDisplay(structure: FeeStructure, gradeMap: Map<string, string>): string {
+  if (structure.scope === 'school_wide') return 'All Grades';
+  if (structure.scope === 'grade_level') {
+    const names = feeGradeLevelIds(structure).map((id) => gradeMap.get(id)).filter(Boolean) as string[];
+    if (names.length === 0) return 'Grade Level';
+    return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2} More`;
+  }
+  const count = feeStudentIds(structure).length;
+  return count === 1 ? '1 Student' : `${count} Students`;
+}
 
 // Shared with the student and parent pages: see StudentFeeAccount.
 
@@ -106,6 +121,7 @@ export default function FeesPage() {
   const [directoryStudentsError, setDirectoryStudentsError] = useState<string | null>(null);
   const [studentSearchReloadKey, setStudentSearchReloadKey] = useState(0);
   const [selectedStudentId, setSelectedStudentId] = useState('');
+  const studentsPanelRef = useRef<HTMLDivElement>(null);
   const [studentAccountRefreshKey, setStudentAccountRefreshKey] = useState(0);
   const [initialPaymentSource, setInitialPaymentSource] = useState<PaymentSource>('all');
   const [downloadingDocumentId, setDownloadingDocumentId] = useState<string | null>(null);
@@ -282,10 +298,18 @@ export default function FeesPage() {
 
   const totals = summary?.totals;
   const netCollectable = Math.max(0, (totals?.totalBilled ?? 0) - (totals?.totalDiscount ?? 0));
-  const collectionPct =
-    netCollectable > 0
-      ? Math.min(100, Math.round(((totals?.totalPaid ?? 0) / netCollectable) * 100))
-      : 0;
+  const collectionRatio = netCollectable > 0 ? Math.min(1, (totals?.totalPaid ?? 0) / netCollectable) : 0;
+  const collectionPct = Math.round(collectionRatio * 100);
+  // Whole numbers, except where rounding would hide a real amount: GHS 75 of 36,180 is 0.2%,
+  // not 0%, and anything still owed is never shown as 100%.
+  const collectionLabel = (() => {
+    const exact = collectionRatio * 100;
+    if (exact > 0 && exact < 0.1) return '<0.1%';
+    if ((collectionPct === 0 && exact > 0) || (collectionPct === 100 && exact < 100)) {
+      return `${Math.min(99.9, Number(exact.toFixed(1)))}%`;
+    }
+    return `${collectionPct}%`;
+  })();
 
   const studentStanding = useMemo(() => {
     const byStudent = new Map<string, { paid: number; balance: number }>();
@@ -382,19 +406,19 @@ export default function FeesPage() {
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
       <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
-<div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+<div className="relative z-10 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
-                <CreditCard className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-px sm:px-2.5 sm:py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[10px] sm:text-[11px] font-semibold">
+                <CreditCard className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 Fees &amp; Billing
               </span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/95 text-[var(--krakye-purple)] text-[11px] font-bold">
-                {collectionPct}% Collected
+              <span className="inline-flex items-center px-2 py-px sm:px-2.5 sm:py-0.5 rounded-full bg-white/95 text-[var(--krakye-purple)] text-[10px] sm:text-[11px] font-bold">
+                {collectionLabel} Collected
               </span>
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Fees &amp; Billing</h1>
-            <p className="text-sm text-white/80 max-w-xl">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Fees &amp; Billing</h1>
+            <p className="text-xs sm:text-sm text-white/80 max-w-xl">
               Manage student balances, fee items, bills, and payments.
             </p>
           </div>
@@ -404,7 +428,7 @@ export default function FeesPage() {
               value={filterYearId}
               onChange={(e) => setFilterYearId(e.target.value)}
               aria-label="Filter by academic year"
-              className="px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-white/25 bg-white/15 backdrop-blur-md text-white focus:outline-none cursor-pointer [&>option]:text-gray-900"
+              className="px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs font-semibold rounded-xl border border-white/25 bg-white/15 backdrop-blur-md text-white focus:outline-none cursor-pointer [&>option]:text-gray-900"
             >
               <option value="">All Academic Years</option>
               {years.map((y) => (
@@ -418,7 +442,7 @@ export default function FeesPage() {
               type="button"
               onClick={() => setActiveTab('students')}
               title="Select a student to record a payment"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
             >
               <Wallet className="w-4 h-4" />
               Record Payment
@@ -427,7 +451,7 @@ export default function FeesPage() {
             <button
               type="button"
               onClick={() => setShowAdHocInvoice(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 text-xs font-semibold transition cursor-pointer"
             >
               <Receipt className="w-4 h-4" />
               Bill Student
@@ -436,7 +460,7 @@ export default function FeesPage() {
             <button
               type="button"
               onClick={() => setShowCreateStructure(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
             >
               <Plus className="w-4 h-4" />
               New Fee Item
@@ -458,46 +482,46 @@ export default function FeesPage() {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiCard
           label="Total billed"
-          value={formatMoney(totals?.totalBilled ?? 0)}
+          value={<span title={formatMoney(totals?.totalBilled ?? 0)}>{formatMoneyCompact(totals?.totalBilled ?? 0)}</span>}
           icon={<FileText />}
           description={`${studentStanding.totalStudents} billed student${studentStanding.totalStudents === 1 ? '' : 's'}`}
-          valueClassName="text-xl"
+          valueClassName="text-lg sm:text-xl"
           className="min-w-0"
         />
         <KpiCard
           label="Collected"
-          value={formatMoney(totals?.totalPaid ?? 0)}
+          value={<span title={formatMoney(totals?.totalPaid ?? 0)}>{formatMoneyCompact(totals?.totalPaid ?? 0)}</span>}
           icon={<Wallet />}
           accent="green"
-          description={`${collectionPct}% collection rate`}
-          valueClassName="text-xl"
+          description={`${collectionLabel} collection rate`}
+          valueClassName="text-lg sm:text-xl"
           className="min-w-0"
         />
         <KpiCard
           label="Outstanding"
-          value={formatMoney(totals?.totalBalance ?? 0)}
+          value={<span title={formatMoney(totals?.totalBalance ?? 0)}>{formatMoneyCompact(totals?.totalBalance ?? 0)}</span>}
           icon={<CreditCard />}
           accent="amber"
           description={`${studentStanding.unpaidCount + studentStanding.partialCount} student${studentStanding.unpaidCount + studentStanding.partialCount === 1 ? '' : 's'} owing`}
-          valueClassName="text-xl"
+          valueClassName="text-lg sm:text-xl"
           className="min-w-0"
         />
         <KpiCard
           label="Waivers & discounts"
-          value={formatMoney(totals?.totalDiscount ?? 0)}
+          value={<span title={formatMoney(totals?.totalDiscount ?? 0)}>{formatMoneyCompact(totals?.totalDiscount ?? 0)}</span>}
           icon={<Receipt />}
           accent="blue"
           description={`${totals?.waivedCount ?? 0} waived`}
-          valueClassName="text-xl"
+          valueClassName="text-lg sm:text-xl"
           className="min-w-0"
         />
       </div>
 
       {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-white rounded-2xl shadow-sm border border-gray-100 w-fit">
+        <div className="flex max-w-full gap-1 overflow-x-auto p-1 bg-white rounded-2xl shadow-sm border border-gray-100 sm:w-fit [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(
             [
               { id: 'overview', label: 'Overview', icon: BarChart3 },
@@ -511,17 +535,17 @@ export default function FeesPage() {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+                className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 py-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="hidden w-4 h-4 sm:block" />
                 {t.label}
                 {t.count !== undefined && (
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-full ${
+                    className={`text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full ${
                       activeTab === t.id ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                     }`}
                   >
@@ -550,7 +574,7 @@ export default function FeesPage() {
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-xs font-bold tabular-nums">
-                  {collectionPct}% collected
+                  {collectionLabel} collected
                 </span>
               </div>
 
@@ -612,8 +636,12 @@ export default function FeesPage() {
                           </g>
                         </svg>
                         <div className="absolute inset-0 pt-3 flex flex-col items-center justify-center text-center">
-                          <span className="text-xl font-bold text-[var(--krakye-text)] tabular-nums leading-tight">
-                            {formatMoney(totals?.totalBilled ?? totalSum)}
+                          <span className="text-[11px] font-semibold text-[var(--krakye-muted)]">GHS</span>
+                          <span
+                            className="max-w-[8.5rem] truncate text-lg sm:text-xl font-bold text-[var(--krakye-text)] tabular-nums leading-tight"
+                            title={formatMoney(totals?.totalBilled ?? totalSum)}
+                          >
+                            {formatCompactAmount(totals?.totalBilled ?? totalSum)}
                           </span>
                           <span className="text-xs text-[var(--krakye-muted)] mt-1">Total Billed</span>
                         </div>
@@ -630,8 +658,8 @@ export default function FeesPage() {
                               {seg.label}
                             </span>
                             <span className="flex-1 border-b border-dotted border-gray-200" />
-                            <span className="font-bold text-[var(--krakye-text)] tabular-nums shrink-0">
-                              {formatMoney(seg.value)}
+                            <span className="font-bold text-[var(--krakye-text)] tabular-nums shrink-0" title={formatMoney(seg.value)}>
+                              {formatMoneyCompact(seg.value)}
                             </span>
                           </div>
                         ))}
@@ -765,7 +793,8 @@ export default function FeesPage() {
                           fontSize="10"
                           fontWeight="700"
                         >
-                          {formatMoney(focusPt.amount)}
+                          <title>{formatMoney(focusPt.amount)}</title>
+                          {formatMoneyCompact(focusPt.amount)}
                         </text>
                       </g>
 
@@ -827,7 +856,7 @@ export default function FeesPage() {
                         </h3>
                         <div className="mt-3 flex flex-wrap items-center gap-6">
                           <div>
-                            <p className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
+                            <p className="text-lg sm:text-xl font-bold text-[var(--krakye-text)] tabular-nums">
                               {clearedPct}%
                             </p>
                             <p className="text-[11px] text-[var(--krakye-muted)]">
@@ -835,7 +864,7 @@ export default function FeesPage() {
                             </p>
                           </div>
                           <div>
-                            <p className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
+                            <p className="text-lg sm:text-xl font-bold text-[var(--krakye-text)] tabular-nums">
                               {partialPct}%
                             </p>
                             <p className="text-[11px] text-[var(--krakye-muted)]">
@@ -843,7 +872,7 @@ export default function FeesPage() {
                             </p>
                           </div>
                           <div>
-                            <p className="text-xl font-bold text-[var(--krakye-text)] tabular-nums">
+                            <p className="text-lg sm:text-xl font-bold text-[var(--krakye-text)] tabular-nums">
                               {unpaidPct}%
                             </p>
                             <p className="text-[11px] text-[var(--krakye-muted)]">
@@ -863,7 +892,7 @@ export default function FeesPage() {
 
                       {[
                         { x: 100, top: `${clearedPct}%`, bot: `${clearedCount} cleared`, active: false },
-                        { x: 250, top: `${collectionPct}%`, bot: `${partialCount} partial`, active: true },
+                        { x: 250, top: collectionLabel, bot: `${partialCount} partial`, active: true },
                         { x: 400, top: `${unpaidPct}%`, bot: `${unpaidCount} owing`, active: false },
                       ].map((m) => (
                         <g key={m.x}>
@@ -1023,172 +1052,137 @@ export default function FeesPage() {
               </p>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-gray-200/70 bg-white">
-              <div className="hidden grid-cols-[2.5rem_1.5fr_0.9fr_1.1fr_0.9fr_0.75fr_0.9fr_8rem] items-center gap-3 bg-gray-50/90 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400 xl:grid">
-                <span>#</span>
-                <span>Fee Item</span>
-                <span>Grade / Scope</span>
-                <span>Year / Term</span>
-                <span>Due Date</span>
-                <span>Status</span>
-                <span>Amount</span>
-                <span className="text-right">Actions</span>
-              </div>
-              {structures.map((s, index) => {
-                const scopeDisplay =
-                  s.scope === 'grade_level'
-                    ? (s.gradeLevelId ? gradeMap.get(s.gradeLevelId) : undefined) ?? 'Grade Level'
-                    : s.scope === 'school_wide'
-                      ? 'All Grades'
-                      : 'Single Student';
-                const yearLabel = yearMap.get(s.academicYearId) ?? '—';
-                const termLabel = s.termId
-                  ? terms.find((t) => t._id === s.termId)?.name
-                  : undefined;
-
-                return (
-                  <div
-                    key={s._id}
-                    className="grid grid-cols-1 items-start gap-3 border-t border-gray-100 px-4 py-3.5 transition-colors hover:bg-[var(--krakye-tint)]/35 xl:grid-cols-[2.5rem_1.5fr_0.9fr_1.1fr_0.9fr_0.75fr_0.9fr_8rem] xl:items-center"
-                  >
-                    <span className="hidden h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 xl:flex">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Fee Item
-                      </span>
-                      <p className="truncate text-sm font-semibold text-gray-900">{s.name}</p>
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Grade / Scope
-                      </span>
-                      <span className="inline-flex rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
-                        {scopeDisplay}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Year / Term
-                      </span>
-                      <p className="truncate text-xs font-medium text-gray-800">{yearLabel}</p>
-                      {termLabel && (
-                        <p className="truncate text-[11px] text-[var(--krakye-muted)]">{termLabel}</p>
-                      )}
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Due Date
-                      </span>
-                      <p className="text-xs text-gray-600">
-                        {s.dueDate ? formatDate(s.dueDate) : '—'}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Status
-                      </span>
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          s.status === 'published'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {s.status === 'published' ? 'Published' : 'Draft'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400 xl:hidden">
-                        Amount
-                      </span>
-                      <p className="text-sm font-bold tabular-nums text-gray-900">
-                        {formatMoney(s.totalAmount, s.currency)}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setEditingStructureTarget(s)}
-                        disabled={busyId === s._id}
-                        aria-label={`Edit ${s.name}`}
-                        className="group/btn relative p-2 text-gray-500 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-4 h-4" />
-                        <span
-                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          Edit
-                        </span>
-                        <span
-                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          Edit
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteStructureTarget(s)}
-                        disabled={busyId === s._id}
-                        aria-label={`Delete ${s.name}`}
-                        className="group/btn relative p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span
-                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          Delete
-                        </span>
-                        <span
-                          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          Delete
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateInvoices(s)}
-                        disabled={busyId === s._id}
-                        aria-label={s.status === 'published' ? `Bill students for ${s.name}` : `Publish and bill ${s.name}`}
-                        className="group/btn relative p-2 text-purple-600 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
-                      >
-                        {busyId === s._id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Send className="w-4 h-4" />
-                        )}
-                        <span
-                          className={`pointer-events-none absolute right-0 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          {s.status === 'published' ? 'Bill Students' : 'Publish & Bill'}
-                        </span>
-                        <span
-                          className={`pointer-events-none absolute right-0 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
-                            index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                          }`}
-                        >
-                          {s.status === 'published' ? 'Bill Students' : 'Publish & Bill'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto rounded-2xl border border-gray-200/70 bg-white">
+              <table className="w-full min-w-[860px] text-left text-sm">
+                <thead className="bg-gray-50/90">
+                  <tr>
+                    <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Fee Item</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Grade / Scope</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Year / Term</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Due Date</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Amount</th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {structures.map((s, index) => {
+                    const scopeDisplay = feeScopeDisplay(s, gradeMap);
+                    const yearLabel = yearMap.get(s.academicYearId) ?? '—';
+                    const termLabel = s.termId ? terms.find((t) => t._id === s.termId)?.name : undefined;
+                    return (
+                      <tr key={s._id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
+                        <td className="px-4 py-3 text-xs font-medium text-gray-400">{index + 1}</td>
+                        <td className="max-w-[16rem] px-4 py-3">
+                          <p className="truncate text-sm font-semibold text-gray-900" title={s.name}>{s.name}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-[var(--krakye-purple)]">
+                            {scopeDisplay}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <p className="text-xs font-medium text-gray-800">{yearLabel}</p>
+                          {termLabel && <p className="text-[11px] text-[var(--krakye-muted)]">{termLabel}</p>}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">
+                          {s.dueDate ? formatDate(s.dueDate) : '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              s.status === 'published' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {s.status === 'published' ? 'Published' : 'Draft'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-sm font-bold tabular-nums text-gray-900">
+                          {formatMoney(s.totalAmount, s.currency)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingStructureTarget(s)}
+                              disabled={busyId === s._id}
+                              aria-label={`Edit ${s.name}`}
+                              className="group/btn relative p-2 text-gray-500 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                              <span
+                              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                                index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                              }`}
+                            >
+                              Edit
+                            </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteStructureTarget(s)}
+                              disabled={busyId === s._id}
+                              aria-label={`Delete ${s.name}`}
+                              className="group/btn relative p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                              <span
+                              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                                index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                              }`}
+                            >
+                              Delete
+                            </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleGenerateInvoices(s)}
+                              disabled={busyId === s._id}
+                              aria-label={s.status === 'published' ? `Bill students for ${s.name}` : `Publish and bill ${s.name}`}
+                              className="group/btn relative p-2 text-purple-600 hover:bg-purple-50 hover:text-purple-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer"
+                            >
+                              {busyId === s._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                              <span
+                              className={`pointer-events-none absolute right-0 whitespace-nowrap rounded-lg bg-[var(--krakye-purple)] px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/btn:opacity-100 z-20 ${
+                                index === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+                              }`}
+                            >
+                              {s.status === 'published' ? 'Bill Students' : 'Publish & Bill'}
+                            </span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )
         ) : activeTab === 'students' ? (
-          <div className="grid gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
+          <div ref={studentsPanelRef} className="grid scroll-mt-20 gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
+            {selectedStudent ? (
+              <section className="flex items-center gap-3 self-start rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-50 text-xs font-bold text-purple-700">
+                  {selectedStudent.firstName[0]}
+                  {selectedStudent.lastName[0]}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-gray-900">
+                    {selectedStudent.firstName} {selectedStudent.lastName}
+                  </p>
+                  <p className="truncate text-xs text-gray-500">{selectedStudent.studentNumber}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudentId('')}
+                  className="shrink-0 cursor-pointer rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:border-purple-300 hover:text-purple-700"
+                >
+                  Change Student
+                </button>
+              </section>
+            ) : (
             <section className="space-y-4 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
               <div>
                 <h3 className="text-sm font-bold text-gray-900">Find a Student</h3>
@@ -1272,6 +1266,10 @@ export default function FeesPage() {
                       type="button"
                       onClick={() => {
                         setSelectedStudentId(student._id);
+                        // The results list collapses: bring the account into view.
+                        requestAnimationFrame(() =>
+                          studentsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                        );
                       }}
                       className={`w-full px-4 py-3 text-left transition hover:bg-purple-50 ${
                         selectedStudentId === student._id ? 'bg-purple-50' : 'bg-white'
@@ -1286,8 +1284,9 @@ export default function FeesPage() {
                 )}
               </div>
             </section>
+            )}
 
-            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+            <section className="min-w-0 rounded-3xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
               {!selectedStudent ? (
                 <div className="flex min-h-64 flex-col items-center justify-center text-center">
                   <Users className="mb-3 h-9 w-9 text-gray-300" />
@@ -1414,8 +1413,9 @@ function CreateFeeStructureModal({
   const [academicYearId, setAcademicYearId] = useState(years[0]?._id ?? '');
   const [termId, setTermId] = useState('');
   const [scope, setScope] = useState<FeeScope>('grade_level');
-  const [gradeLevelId, setGradeLevelId] = useState(grades[0]?._id ?? '');
-  const [studentId, setStudentId] = useState('');
+  const [gradeLevelIds, setGradeLevelIds] = useState<string[]>([]);
+  // Chosen students, kept while the admin switches classes to pick from another one.
+  const [chosenStudents, setChosenStudents] = useState<Map<string, { name: string; className: string }>>(new Map());
   const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const {
@@ -1434,6 +1434,14 @@ function CreateFeeStructureModal({
     e.preventDefault();
     const token = getAccessToken();
     if (!token) return;
+    if (scope === 'grade_level' && gradeLevelIds.length === 0) {
+      onError(new Error('Choose at least one grade level.'));
+      return;
+    }
+    if (scope === 'student' && chosenStudents.size === 0) {
+      onError(new Error('Choose at least one student.'));
+      return;
+    }
     setSubmitting(true);
     try {
       await createFeeStructure(token, {
@@ -1442,8 +1450,8 @@ function CreateFeeStructureModal({
         academicYearId,
         termId: termId || undefined,
         scope,
-        gradeLevelId: scope === 'grade_level' ? gradeLevelId : undefined,
-        studentId: scope === 'student' ? studentId : undefined,
+        gradeLevelIds: scope === 'grade_level' ? gradeLevelIds : undefined,
+        studentIds: scope === 'student' ? [...chosenStudents.keys()] : undefined,
         dueDate: dueDate || undefined,
       });
       await onCreated();
@@ -1498,27 +1506,52 @@ function CreateFeeStructureModal({
               onChange={(e) => setScope(e.target.value as FeeScope)}
               className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
             >
-              <option value="grade_level">Grade Level (all students in a grade)</option>
+              <option value="grade_level">Grade Levels (all students in the grades you choose)</option>
               <option value="school_wide">School-Wide (every enrolled student)</option>
-              <option value="student">Single Student (individual charge)</option>
+              <option value="student">Chosen Students (one or more students)</option>
             </StyledSelect>
           </div>
 
           {scope === 'grade_level' && (
             <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Grade Level</label>
-              <StyledSelect
-                required
-                value={gradeLevelId}
-                onChange={(e) => setGradeLevelId(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
-              >
-                {grades.map((g) => (
-                  <option key={g._id} value={g._id}>
-                    {g.name}
-                  </option>
-                ))}
-              </StyledSelect>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-semibold text-gray-600">Grade Levels</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGradeLevelIds(gradeLevelIds.length === grades.length ? [] : grades.map((g) => g._id))
+                  }
+                  className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline"
+                >
+                  {gradeLevelIds.length === grades.length ? 'Clear All' : 'Select All'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-gray-200 bg-gray-50 p-2 sm:grid-cols-3">
+                {grades.map((g) => {
+                  const checked = gradeLevelIds.includes(g._id);
+                  return (
+                    <label
+                      key={g._id}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${checked ? 'bg-white font-semibold text-gray-900 shadow-sm' : 'text-gray-700 hover:bg-white/70'}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setGradeLevelIds(checked ? gradeLevelIds.filter((id) => id !== g._id) : [...gradeLevelIds, g._id])
+                        }
+                        className="h-4 w-4 accent-[var(--krakye-purple)]"
+                      />
+                      <span className="truncate">{g.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-xs text-gray-500">
+                {gradeLevelIds.length === 0
+                  ? 'Choose one or more grade levels.'
+                  : `${gradeLevelIds.length} grade level${gradeLevelIds.length === 1 ? '' : 's'} chosen.`}
+              </p>
             </div>
           )}
 
@@ -1527,41 +1560,91 @@ function CreateFeeStructureModal({
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
                 <StyledSelect
-                  required
                   value={classSectionId}
-                  onChange={(e) => {
-                    setClassSectionId(e.target.value);
-                    setStudentId('');
-                  }}
+                  onChange={(e) => setClassSectionId(e.target.value)}
                   disabled={loadingClasses || studentClasses.length === 0}
                   className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
                 >
                   <option value="">
-                    {loadingClasses ? 'Loading classes...' : studentClasses.length ? 'Choose class...' : 'No classes available'}
+                    {loadingClasses ? 'Loading classes...' : studentClasses.length ? 'Choose class to pick students from...' : 'No classes available'}
                   </option>
                   {studentClasses.map((classSection) => (
                     <option key={classSection._id} value={classSection._id}>{classSection.name}</option>
                   ))}
                 </StyledSelect>
               </div>
+              {classSectionId ? (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1">Students</label>
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-2">
+                    {loadingClassStudents ? (
+                      <p className="px-2 py-1.5 text-sm text-gray-500">Loading students...</p>
+                    ) : classStudents.length === 0 ? (
+                      <p className="px-2 py-1.5 text-sm text-gray-500">No enrolled students</p>
+                    ) : (
+                      classStudents.map((student) => {
+                        const checked = chosenStudents.has(student._id);
+                        const className = studentClasses.find((c) => c._id === classSectionId)?.name ?? '';
+                        return (
+                          <label
+                            key={student._id}
+                            className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${checked ? 'bg-white font-semibold text-gray-900 shadow-sm' : 'text-gray-700 hover:bg-white/70'}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = new Map(chosenStudents);
+                                if (checked) next.delete(student._id);
+                                else next.set(student._id, { name: `${student.firstName} ${student.lastName}`, className });
+                                setChosenStudents(next);
+                              }}
+                              className="h-4 w-4 accent-[var(--krakye-purple)]"
+                            />
+                            <span className="truncate">
+                              {student.firstName} {student.lastName}{' '}
+                              <span className="font-normal text-gray-400">({student.studentNumber})</span>
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ) : null}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Student</label>
-                <StyledSelect
-                  required
-                  value={studentId}
-                  onChange={(e) => setStudentId(e.target.value)}
-                  disabled={!classSectionId || loadingClassStudents}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:opacity-60"
-                >
-                  <option value="">
-                    {!classSectionId ? 'Choose a class first...' : loadingClassStudents ? 'Loading students...' : classStudents.length ? 'Choose student...' : 'No enrolled students'}
-                  </option>
-                  {classStudents.map((student) => (
-                    <option key={student._id} value={student._id}>
-                      {student.firstName} {student.lastName} ({student.studentNumber})
-                    </option>
-                  ))}
-                </StyledSelect>
+                <p className="mb-1 text-xs font-semibold text-gray-600">
+                  Chosen Students ({chosenStudents.size})
+                </p>
+                {chosenStudents.size === 0 ? (
+                  <p className="text-xs text-gray-500">
+                    Pick a class, tick the students, then switch class to add students from another class.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {[...chosenStudents.entries()].map(([id, chosen]) => (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 rounded-full bg-purple-50 py-0.5 pl-2.5 pr-1 text-xs font-medium text-[var(--krakye-purple)]"
+                      >
+                        {chosen.name}
+                        {chosen.className ? <span className="text-purple-400">· {chosen.className}</span> : null}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${chosen.name}`}
+                          onClick={() => {
+                            const next = new Map(chosenStudents);
+                            next.delete(id);
+                            setChosenStudents(next);
+                          }}
+                          className="rounded-full p-0.5 hover:bg-purple-100"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               {classRosterError ? <p className="text-xs text-red-600">{classRosterError}</p> : null}
             </>
@@ -1576,7 +1659,7 @@ function CreateFeeStructureModal({
                 onChange={(e) => {
                   setAcademicYearId(e.target.value);
                   setClassSectionId('');
-                  setStudentId('');
+                  setChosenStudents(new Map());
                 }}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
               >

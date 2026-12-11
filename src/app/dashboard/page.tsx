@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
+import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getAcademicEvents,
@@ -336,6 +337,9 @@ export default function DashboardPage() {
           </div>
         </Link>
       </div>
+
+      {/* Today's class registers: which classes still need to take attendance */}
+      <ClassRegistersPanel variant="summary" />
 
       {/* Bottom Grid: Recent Enrollments (8 cols) | Birthdays & Key Dates (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

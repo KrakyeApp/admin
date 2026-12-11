@@ -202,3 +202,23 @@ body {
   filter: brightness(0) invert(1);
   opacity: 0.06;
 }
+
+/* The phone header wears the sidebar's pattern; on wider screens it stays plain. */
+@media (max-width: 767.98px) {
+  .krakye-phone-bar {
+    isolation: isolate;
+  }
+  .krakye-phone-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url('/images/brand/krakye-banner-pattern.png');
+    background-repeat: repeat;
+    background-size: 560px auto;
+    background-position: -20px 0;
+    filter: brightness(0) invert(1);
+    opacity: 0.06;
+  }
+}

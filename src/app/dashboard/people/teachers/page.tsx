@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { StyledSelect } from '@/components/styled-select';
+import { StyledSelect } from "@/components/styled-select";
 
-import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
+import { BrandBannerIllustration } from "@/components/brand-banner-illustration";
 
 import {
   BookOpen,
@@ -20,9 +20,9 @@ import {
   UserCheck,
   UserX,
   X,
-} from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -31,9 +31,9 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
-} from 'react';
-import { ConfirmModal } from '@/components/confirm-modal';
-import { DatePicker, getTodayYmd } from '@/components/date-picker';
+} from "react";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { DatePicker, getTodayYmd } from "@/components/date-picker";
 import {
   ApiClientError,
   createMember,
@@ -42,31 +42,36 @@ import {
   updateMember,
   uploadImage,
   type SchoolMember,
-} from '@/lib/api-client';
-import { getAccessToken } from '@/lib/auth-storage';
-import { toast } from '@/lib/toast';
+} from "@/lib/api-client";
+import { getAccessToken } from "@/lib/auth-storage";
+import { toast } from "@/lib/toast";
 
 export default function TeachersPage() {
   const router = useRouter();
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "suspended"
+  >("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingTeacher, setEditingTeacher] = useState<SchoolMember | null>(null);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [editingTeacher, setEditingTeacher] = useState<SchoolMember | null>(
+    null,
+  );
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [confirmDeleteTeacher, setConfirmDeleteTeacher] = useState<SchoolMember | null>(null);
+  const [confirmDeleteTeacher, setConfirmDeleteTeacher] =
+    useState<SchoolMember | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -78,10 +83,14 @@ export default function TeachersPage() {
     const token = getAccessToken();
     if (!token) return;
     try {
-      const res = await getMembers(token, 'teacher');
+      const res = await getMembers(token, "teacher");
       setTeachers(res.members);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to load teachers.');
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to load teachers.",
+      );
     } finally {
       setLoading(false);
     }
@@ -94,12 +103,12 @@ export default function TeachersPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return teachers.filter((t) => {
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (!q) return true;
       return (
         `${t.firstName} ${t.lastName}`.toLowerCase().includes(q) ||
-        (t.email ?? '').toLowerCase().includes(q) ||
-        (t.phone ?? '').toLowerCase().includes(q)
+        (t.email ?? "").toLowerCase().includes(q) ||
+        (t.phone ?? "").toLowerCase().includes(q)
       );
     });
   }, [teachers, search, statusFilter]);
@@ -107,11 +116,11 @@ export default function TeachersPage() {
   function openCreate() {
     setError(null);
     setEditingTeacher(null);
-    setFirstName('');
-    setLastName('');
-    setDateOfBirth('');
-    setEmail('');
-    setPhone('');
+    setFirstName("");
+    setLastName("");
+    setDateOfBirth("");
+    setEmail("");
+    setPhone("");
     setPhotoFile(null);
     setPhotoPreview(null);
     setModalOpen(true);
@@ -122,9 +131,9 @@ export default function TeachersPage() {
     setEditingTeacher(teacher);
     setFirstName(teacher.firstName);
     setLastName(teacher.lastName);
-    setDateOfBirth(teacher.dateOfBirth ? teacher.dateOfBirth.slice(0, 10) : '');
-    setEmail(teacher.email ?? '');
-    setPhone(teacher.phone ?? '');
+    setDateOfBirth(teacher.dateOfBirth ? teacher.dateOfBirth.slice(0, 10) : "");
+    setEmail(teacher.email ?? "");
+    setPhone(teacher.phone ?? "");
     setPhotoFile(null);
     setPhotoPreview(teacher.photoUrl ?? null);
     setModalOpen(true);
@@ -132,7 +141,7 @@ export default function TeachersPage() {
 
   function handleModalPhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     if (!file) return;
     setPhotoFile(file);
     setPhotoPreview(URL.createObjectURL(file));
@@ -140,7 +149,7 @@ export default function TeachersPage() {
 
   async function handleCardPhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     const target = activeUploadTargetRef.current;
     activeUploadTargetRef.current = null;
     if (!file || !target) return;
@@ -152,10 +161,16 @@ export default function TeachersPage() {
 
     try {
       const uploaded = await uploadImage(token, file);
-      await updateMember(token, target.membershipId, { photoUrl: uploaded.url });
+      await updateMember(token, target.membershipId, {
+        photoUrl: uploaded.url,
+      });
       await loadTeachers();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to upload teacher photo.');
+      toast.error(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to upload teacher photo.",
+      );
     } finally {
       setUploadingId(null);
     }
@@ -192,7 +207,7 @@ export default function TeachersPage() {
           email: email.trim().toLowerCase(),
           ...(phone.trim() ? { phone: phone.trim() } : {}),
           ...(photoUrl ? { photoUrl } : {}),
-          role: 'teacher',
+          role: "teacher",
         });
       }
       setModalOpen(false);
@@ -202,8 +217,8 @@ export default function TeachersPage() {
         err instanceof ApiClientError
           ? err.message
           : editingTeacher
-            ? 'Failed to update teacher.'
-            : 'Failed to add teacher.',
+            ? "Failed to update teacher."
+            : "Failed to add teacher.",
       );
     } finally {
       setSaving(false);
@@ -213,7 +228,7 @@ export default function TeachersPage() {
   async function handleToggleStatus(teacher: SchoolMember) {
     const token = getAccessToken();
     if (!token) return;
-    const nextStatus = teacher.status === 'suspended' ? 'active' : 'suspended';
+    const nextStatus = teacher.status === "suspended" ? "active" : "suspended";
     setError(null);
     setTogglingId(teacher.membershipId);
 
@@ -222,7 +237,9 @@ export default function TeachersPage() {
       await loadTeachers();
     } catch (err) {
       toast.error(
-        err instanceof ApiClientError ? err.message : 'Failed to update teacher status.',
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to update teacher status.",
       );
     } finally {
       setTogglingId(null);
@@ -242,7 +259,11 @@ export default function TeachersPage() {
       await loadTeachers();
     } catch (err) {
       setConfirmDeleteTeacher(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to delete teacher.');
+      toast.error(
+        err instanceof ApiClientError
+          ? err.message
+          : "Failed to delete teacher.",
+      );
     } finally {
       setDeleting(false);
     }
@@ -260,7 +281,7 @@ export default function TeachersPage() {
 
       {/* Top Hero Banner */}
       <div className="relative krakye-brand-banner rounded-3xl overflow-hidden bg-[var(--krakye-purple-deep)] text-white shadow-sm">
-<div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-semibold">
@@ -269,11 +290,13 @@ export default function TeachersPage() {
               </span>
               {teachers.length > 0 && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/95 text-[var(--krakye-purple)] text-[11px] font-bold">
-                  {teachers.length} Teacher{teachers.length === 1 ? '' : 's'}
+                  {teachers.length} Teacher{teachers.length === 1 ? "" : "s"}
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Teachers</h1>
+            <h1 className="text-2xl font-bold text-white tracking-tight">
+              Teachers
+            </h1>
             <p className="text-sm text-white/80 max-w-xl">
               Manage teaching staff, profile photos, and school portal accounts.
             </p>
@@ -289,8 +312,8 @@ export default function TeachersPage() {
           </button>
         </div>
 
-  <BrandBannerIllustration />
-</div>
+        <BrandBannerIllustration />
+      </div>
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -316,7 +339,11 @@ export default function TeachersPage() {
               id="teacherStatusFilter"
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')}
+              onChange={(e) =>
+                setStatusFilter(
+                  e.target.value as "all" | "active" | "suspended",
+                )
+              }
               className="px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-surface)] text-[var(--krakye-text)]"
             >
               <option value="all">All Statuses</option>
@@ -327,12 +354,12 @@ export default function TeachersPage() {
             <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/90 border border-gray-200/70">
               <button
                 type="button"
-                onClick={() => setViewMode('grid')}
+                onClick={() => setViewMode("grid")}
                 aria-label="Grid view"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-700'
+                  viewMode === "grid"
+                    ? "bg-white text-[var(--krakye-purple)] shadow-xs"
+                    : "text-gray-500 hover:text-gray-700"
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -340,12 +367,12 @@ export default function TeachersPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
+                onClick={() => setViewMode("list")}
                 aria-label="List view"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-white text-[var(--krakye-purple)] shadow-xs'
-                    : 'text-gray-500 hover:text-gray-700'
+                  viewMode === "list"
+                    ? "bg-white text-[var(--krakye-purple)] shadow-xs"
+                    : "text-gray-500 hover:text-gray-700"
                 }`}
               >
                 <List className="w-3.5 h-3.5" />
@@ -356,35 +383,42 @@ export default function TeachersPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">Loading teachers...</p>
+          <p className="text-xs text-[var(--krakye-muted)]">
+            Loading teachers...
+          </p>
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <GraduationCap className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />
             <p className="text-sm font-semibold text-[var(--krakye-text)]">
-              {teachers.length === 0 ? 'No teachers yet' : 'No matching teachers'}
+              {teachers.length === 0
+                ? "No teachers yet"
+                : "No matching teachers"}
             </p>
             <p className="text-xs text-[var(--krakye-muted)] mt-1">
               {teachers.length === 0
                 ? 'Click "Add Teacher" to create a teacher account.'
-                : 'Try adjusting your search or status filter.'}
+                : "Try adjusting your search or status filter."}
             </p>
           </div>
-        ) : viewMode === 'grid' ? (
+        ) : viewMode === "grid" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
             {filtered.map((teacher) => {
-              const initials = `${teacher.firstName[0] ?? ''}${teacher.lastName[0] ?? ''}`.toUpperCase();
+              const initials =
+                `${teacher.firstName[0] ?? ""}${teacher.lastName[0] ?? ""}`.toUpperCase();
               const isUploading = uploadingId === teacher.membershipId;
-              const isDeactivated = teacher.status === 'suspended';
+              const isDeactivated = teacher.status === "suspended";
               const isToggling = togglingId === teacher.membershipId;
 
               return (
                 <div
                   key={teacher.membershipId}
-                  onClick={() => router.push(`/dashboard/people/teachers/${teacher.userId}`)}
+                  onClick={() =>
+                    router.push(`/dashboard/people/teachers/${teacher.userId}`)
+                  }
                   className={`group rounded-2xl border p-3.5 transition-all duration-200 cursor-pointer flex items-center justify-between gap-2.5 ${
                     isDeactivated
-                      ? 'bg-gray-50 border-gray-200/80 opacity-85 hover:shadow-md'
-                      : 'bg-[#F7F5FC] border-purple-100/80 hover:border-[var(--krakye-purple)]/50 hover:shadow-md'
+                      ? "bg-gray-50 border-gray-200/80 opacity-85 hover:shadow-md"
+                      : "bg-[#F7F5FC] border-purple-100/80 hover:border-[var(--krakye-purple)]/50 hover:shadow-md"
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -409,7 +443,9 @@ export default function TeachersPage() {
                       )}
                       <span
                         className={`absolute inset-0 bg-black/45 text-white flex items-center justify-center transition ${
-                          isUploading ? 'opacity-100' : 'opacity-0 group-hover/photo:opacity-100'
+                          isUploading
+                            ? "opacity-100"
+                            : "opacity-0 group-hover/photo:opacity-100"
                         }`}
                       >
                         <Camera className="w-3.5 h-3.5" />
@@ -424,10 +460,10 @@ export default function TeachersPage() {
                       </Link>
                       <p className="text-[11px] text-gray-500 truncate">
                         {isDeactivated
-                          ? 'Deactivated'
+                          ? "Deactivated"
                           : teacher.mustSetPassword
-                            ? 'Pending setup'
-                            : 'Active Teacher'}
+                            ? "Pending setup"
+                            : "Active Teacher"}
                       </p>
                     </div>
                   </div>
@@ -438,119 +474,135 @@ export default function TeachersPage() {
           </div>
         ) : (
           /* List View */
-          <div className="rounded-2xl border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
-            <div className="hidden sm:grid grid-cols-[2.5rem_1.5fr_1.5fr_7rem_10rem] items-center gap-3 px-4 py-2.5 bg-gray-50/90 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-              <span>#</span>
-              <span>Teacher</span>
-              <span>Contact</span>
-              <span>Status</span>
-              <span className="text-right">Actions</span>
-            </div>
+          <div className="rounded-2xl border border-gray-200/70 overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                <tr>
+                  <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                  <th className="px-4 py-2.5 font-semibold">Teacher</th>
+                  <th className="px-4 py-2.5 font-semibold">Contact</th>
+                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filtered.map((teacher, idx) => {
+                  const initials =
+                    `${teacher.firstName[0] ?? ""}${teacher.lastName[0] ?? ""}`.toUpperCase();
+                  const isDeactivated = teacher.status === "suspended";
+                  const isToggling = togglingId === teacher.membershipId;
 
-            {filtered.map((teacher, idx) => {
-              const initials = `${teacher.firstName[0] ?? ''}${teacher.lastName[0] ?? ''}`.toUpperCase();
-              const isDeactivated = teacher.status === 'suspended';
-              const isToggling = togglingId === teacher.membershipId;
-
-              return (
-                <div
-                  key={teacher.membershipId}
-                  className={`group grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1.5fr_7rem_10rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors ${
-                    isDeactivated ? 'opacity-75' : ''
-                  }`}
-                >
-                  <span className="hidden sm:flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
-                    {idx + 1}
-                  </span>
-
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        activeUploadTargetRef.current = teacher;
-                        cardFileInputRef.current?.click();
-                      }}
-                      title="Upload or change photo"
-                      className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
-                    >
-                      {teacher.photoUrl ? (
-                        <img
-                          src={teacher.photoUrl}
-                          alt={`${teacher.firstName} ${teacher.lastName}`}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        initials
-                      )}
-                    </button>
-                    <Link
-                      href={`/dashboard/people/teachers/${teacher.userId}`}
-                      className="text-sm font-medium text-gray-800 hover:text-[var(--krakye-purple)] truncate transition"
-                    >
-                      {teacher.firstName} {teacher.lastName}
-                    </Link>
-                  </div>
-
-                  <div className="text-xs text-[var(--krakye-muted)] truncate">
-                    {teacher.email || '—'}
-                    {teacher.phone ? ` · ${teacher.phone}` : ''}
-                  </div>
-
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        isDeactivated
-                          ? 'bg-slate-200/80 text-slate-600'
-                          : 'bg-emerald-50 text-emerald-700'
+                  return (
+                    <tr
+                      key={teacher.membershipId}
+                      className={`group bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors ${
+                        isDeactivated ? "opacity-75" : ""
                       }`}
                     >
-                      {isDeactivated ? 'Deactivated' : 'Active'}
-                    </span>
-                  </div>
+                      <td className="px-4 py-3">
+                        <span className="flex w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold items-center justify-center">
+                          {idx + 1}
+                        </span>
+                      </td>
 
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isToggling}
-                      onClick={() => void handleToggleStatus(teacher)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
-                        isDeactivated
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700'
-                      }`}
-                    >
-                      {isDeactivated ? (
-                        <>
-                          <UserCheck className="w-3 h-3" />
-                          Activate
-                        </>
-                      ) : (
-                        <>
-                          <UserX className="w-3 h-3" />
-                          Deactivate
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(teacher)}
-                      aria-label={`Edit ${teacher.firstName} ${teacher.lastName}`}
-                      className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteTeacher(teacher)}
-                      aria-label={`Delete ${teacher.firstName} ${teacher.lastName}`}
-                      className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              activeUploadTargetRef.current = teacher;
+                              cardFileInputRef.current?.click();
+                            }}
+                            title="Upload or change photo"
+                            className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
+                          >
+                            {teacher.photoUrl ? (
+                              <img
+                                src={teacher.photoUrl}
+                                alt={`${teacher.firstName} ${teacher.lastName}`}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              initials
+                            )}
+                          </button>
+                          <Link
+                            href={`/dashboard/people/teachers/${teacher.userId}`}
+                            className="text-sm font-medium text-gray-800 hover:text-[var(--krakye-purple)] truncate transition"
+                          >
+                            {teacher.firstName} {teacher.lastName}
+                          </Link>
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 text-xs text-[var(--krakye-muted)]">
+                        {teacher.email || "—"}
+                        {teacher.phone ? ` · ${teacher.phone}` : ""}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              isDeactivated
+                                ? "bg-slate-200/80 text-slate-600"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {isDeactivated ? "Deactivated" : "Active"}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isToggling}
+                            onClick={() => void handleToggleStatus(teacher)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                              isDeactivated
+                                ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
+                            }`}
+                          >
+                            {isDeactivated ? (
+                              <>
+                                <UserCheck className="w-3 h-3" />
+                                Activate
+                              </>
+                            ) : (
+                              <>
+                                <UserX className="w-3 h-3" />
+                                Deactivate
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(teacher)}
+                            aria-label={`Edit ${teacher.firstName} ${teacher.lastName}`}
+                            className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTeacher(teacher)}
+                            aria-label={`Delete ${teacher.firstName} ${teacher.lastName}`}
+                            className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
@@ -562,7 +614,7 @@ export default function TeachersPage() {
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-[var(--krakye-purple)]" />
                 <h2 className="text-base font-bold text-[var(--krakye-text)]">
-                  {editingTeacher ? 'Edit Teacher' : 'Add Teacher'}
+                  {editingTeacher ? "Edit Teacher" : "Add Teacher"}
                 </h2>
               </div>
               <button
@@ -579,7 +631,11 @@ export default function TeachersPage() {
               <div className="flex items-center gap-3">
                 <label className="relative w-14 h-14 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center overflow-hidden cursor-pointer shrink-0 border border-[var(--krakye-border)]">
                   {photoPreview ? (
-                    <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                    <img
+                      src={photoPreview}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <Camera className="w-5 h-5" />
                   )}
@@ -602,7 +658,10 @@ export default function TeachersPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="teacherFirstName" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="teacherFirstName"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     First Name
                   </label>
                   <input
@@ -616,7 +675,10 @@ export default function TeachersPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="teacherLastName" className="block text-xs font-semibold mb-1.5">
+                  <label
+                    htmlFor="teacherLastName"
+                    className="block text-xs font-semibold mb-1.5"
+                  >
                     Last Name
                   </label>
                   <input
@@ -632,12 +694,21 @@ export default function TeachersPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1.5">Date of Birth (Optional)</label>
-                <DatePicker value={dateOfBirth} onChange={setDateOfBirth} maxDate={getTodayYmd()} />
+                <label className="block text-xs font-semibold mb-1.5">
+                  Date of Birth (Optional)
+                </label>
+                <DatePicker
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  maxDate={getTodayYmd()}
+                />
               </div>
 
               <div>
-                <label htmlFor="teacherEmail" className="block text-xs font-semibold mb-1.5">
+                <label
+                  htmlFor="teacherEmail"
+                  className="block text-xs font-semibold mb-1.5"
+                >
                   Email Address
                 </label>
                 <input
@@ -651,13 +722,17 @@ export default function TeachersPage() {
                 />
                 {editingTeacher && (
                   <p className="mt-1.5 text-[11px] text-[var(--krakye-muted)]">
-                    This updates the account email across its school memberships.
+                    This updates the account email across its school
+                    memberships.
                   </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="teacherPhone" className="block text-xs font-semibold mb-1.5">
+                <label
+                  htmlFor="teacherPhone"
+                  className="block text-xs font-semibold mb-1.5"
+                >
                   Phone (Optional)
                 </label>
                 <input
@@ -672,8 +747,8 @@ export default function TeachersPage() {
 
               {!editingTeacher && (
                 <p className="text-[11px] text-[var(--krakye-muted)] bg-[var(--krakye-bg)]/70 rounded-xl px-3.5 py-2.5 border border-[var(--krakye-border)]/60">
-                  No password needed — the teacher will sign in with your school code and email,
-                  then set their password on first login.
+                  No password needed — the teacher will sign in with your school
+                  code and email, then set their password on first login.
                 </p>
               )}
 
@@ -690,7 +765,11 @@ export default function TeachersPage() {
                   disabled={saving}
                   className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
                 >
-                  {saving ? 'Saving...' : editingTeacher ? 'Save Changes' : 'Add Teacher'}
+                  {saving
+                    ? "Saving..."
+                    : editingTeacher
+                      ? "Save Changes"
+                      : "Add Teacher"}
                 </button>
               </div>
             </form>
@@ -704,7 +783,7 @@ export default function TeachersPage() {
         description={
           confirmDeleteTeacher
             ? `Are you sure you want to remove ${confirmDeleteTeacher.firstName} ${confirmDeleteTeacher.lastName} from your school? If they are linked to classes or grades, deactivate them instead.`
-            : ''
+            : ""
         }
         confirmLabel="Delete Teacher"
         busy={deleting}

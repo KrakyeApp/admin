@@ -6,6 +6,7 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 
 import { BookOpen, LayoutGrid, List, Pencil, Plus, School, Sparkles, Trash2, User, X } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import {
@@ -36,6 +37,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 
 export default function ClassesPage() {
+  const router = useRouter();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
@@ -654,109 +656,130 @@ export default function ClassesPage() {
               </div>
             ) : (
               /* List View */
-              <div className="rounded-2xl border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
-                <div className="hidden sm:grid grid-cols-[2.5rem_1.5fr_1fr_1.5fr_5rem] items-center gap-3 px-4 py-2.5 bg-gray-50/90 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-                  <span>#</span>
-                  <span>Class</span>
-                  <span>Capacity</span>
-                  <span>Homeroom Teacher</span>
-                  <span className="text-right">Actions</span>
-                </div>
+              <div className="rounded-2xl border border-gray-200/70 overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
+                    <tr>
+                      <th className="w-12 px-4 py-2.5 font-semibold">#</th>
+                      <th className="px-4 py-2.5 font-semibold">Class</th>
+                      <th className="px-4 py-2.5 font-semibold">Capacity</th>
+                      <th className="px-4 py-2.5 font-semibold">Homeroom Teacher</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {sortedClasses.map((cls, idx) => {
+                      const gradeName = gradeMap.get(cls.gradeLevelId);
+                      const showGradePill = Boolean(gradeName && gradeName !== cls.name);
+                      const showSection = !isAutoSection(cls.name, cls.section);
+                      const teacher = cls.homeroomTeacherId
+                        ? teacherById.get(cls.homeroomTeacherId)
+                        : undefined;
+                      const href = `/dashboard/academics-setup/classes/${cls._id}`;
 
-                {sortedClasses.map((cls, idx) => {
-                  const gradeName = gradeMap.get(cls.gradeLevelId);
-                  const showGradePill = Boolean(gradeName && gradeName !== cls.name);
-                  const showSection = !isAutoSection(cls.name, cls.section);
-                  const teacher = cls.homeroomTeacherId
-                    ? teacherById.get(cls.homeroomTeacherId)
-                    : undefined;
-
-                  return (
-                    <div
-                      key={cls._id}
-                      className="group relative grid grid-cols-1 sm:grid-cols-[2.5rem_1.5fr_1fr_1.5fr_5rem] items-center gap-3 px-4 py-3 bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
-                    >
-                      <Link
-                        href={`/dashboard/academics-setup/classes/${cls._id}`}
-                        aria-label={`Open ${cls.name} class`}
-                        className="absolute inset-0 z-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--krakye-purple)]"
-                      />
-                      <span className="relative z-10 pointer-events-none hidden sm:flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
-                        {idx + 1}
-                      </span>
-
-                      <div className="relative z-10 pointer-events-none flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-medium text-gray-800 group-hover:text-[var(--krakye-purple)] truncate transition">
-                          {cls.name}
-                        </span>
-                        {showGradePill && (
-                          <span className="px-1.5 py-px rounded bg-gray-100 text-[10px] font-semibold text-gray-500 shrink-0">
-                            {gradeName}
-                          </span>
-                        )}
-                        {showSection && (
-                          <span className="text-xs text-[var(--krakye-muted)] shrink-0">
-                            Sec {cls.section}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="relative z-10 pointer-events-none text-xs text-[var(--krakye-muted)]">
-                        {cls.capacity ? `${cls.capacity} seats` : '—'}
-                      </div>
-
-                      <div className="relative z-10 pointer-events-none flex items-center gap-2 min-w-0">
-                        {teacher ? (
-                          <>
-                            {teacher.photoUrl ? (
-                              <img
-                                src={teacher.photoUrl}
-                                alt={`${teacher.firstName} ${teacher.lastName}`}
-                                className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-purple-200"
-                              />
-                            ) : (
-                              <span className="w-6 h-6 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                                {teacher.firstName[0]}
-                                {teacher.lastName[0]}
-                              </span>
-                            )}
-                            <span className="text-xs font-medium text-gray-700 truncate">
-                              {teacher.firstName} {teacher.lastName}
+                      return (
+                        <tr
+                          key={cls._id}
+                          onClick={() => router.push(href)}
+                          className="group bg-white hover:bg-[var(--krakye-tint)]/35 transition-colors cursor-pointer"
+                        >
+                          <td className="px-4 py-3">
+                            <span className="flex w-6 h-6 rounded-full bg-gray-100 group-hover:bg-[var(--krakye-purple)] text-gray-500 group-hover:text-white text-[11px] font-bold items-center justify-center transition-colors">
+                              {idx + 1}
                             </span>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openEdit(cls)}
-                            className="pointer-events-auto flex items-center gap-1.5 text-xs text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer"
-                          >
-                            <User className="w-3.5 h-3.5" />
-                            <span>Assign teacher</span>
-                          </button>
-                        )}
-                      </div>
+                          </td>
 
-                      <div className="relative z-10 pointer-events-none flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(cls)}
-                          aria-label={`Edit ${cls.name}`}
-                          className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteClass(cls)}
-                          aria-label={`Delete ${cls.name}`}
-                          className="pointer-events-auto p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={href}
+                                onClick={(e) => e.stopPropagation()}
+                                className="whitespace-nowrap text-sm font-medium text-gray-800 group-hover:text-[var(--krakye-purple)] transition"
+                              >
+                                {cls.name}
+                              </Link>
+                              {showGradePill && (
+                                <span className="whitespace-nowrap px-1.5 py-px rounded bg-gray-100 text-[10px] font-semibold text-gray-500 shrink-0">
+                                  {gradeName}
+                                </span>
+                              )}
+                              {showSection && (
+                                <span className="whitespace-nowrap text-xs text-[var(--krakye-muted)] shrink-0">
+                                  Sec {cls.section}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="whitespace-nowrap px-4 py-3 text-xs text-[var(--krakye-muted)]">
+                            {cls.capacity ? `${cls.capacity} seats` : '—'}
+                          </td>
+
+                          <td className="px-4 py-3">
+                            {teacher ? (
+                              <div className="flex items-center gap-2">
+                                {teacher.photoUrl ? (
+                                  <img
+                                    src={teacher.photoUrl}
+                                    alt={`${teacher.firstName} ${teacher.lastName}`}
+                                    className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-purple-200"
+                                  />
+                                ) : (
+                                  <span className="w-6 h-6 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {teacher.firstName[0]}
+                                    {teacher.lastName[0]}
+                                  </span>
+                                )}
+                                <span className="whitespace-nowrap text-xs font-medium text-gray-700">
+                                  {teacher.firstName} {teacher.lastName}
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEdit(cls);
+                                }}
+                                className="flex items-center gap-1.5 whitespace-nowrap text-xs text-[var(--krakye-muted)] hover:text-[var(--krakye-purple)] transition cursor-pointer"
+                              >
+                                <User className="w-3.5 h-3.5" />
+                                <span>Assign teacher</span>
+                              </button>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1 opacity-70 sm:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEdit(cls);
+                                }}
+                                aria-label={`Edit ${cls.name}`}
+                                className="p-1.5 rounded-full text-gray-400 hover:text-[var(--krakye-purple)] hover:bg-[var(--krakye-tint)] transition cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteClass(cls);
+                                }}
+                                aria-label={`Delete ${cls.name}`}
+                                className="p-1.5 rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

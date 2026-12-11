@@ -567,8 +567,8 @@ export default function ClubsPage() {
           {filteredClubs.length} {filteredClubs.length === 1 ? 'club' : 'clubs'}
         </p>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--krakye-muted)]" />
             <input
               type="search"
@@ -579,7 +579,7 @@ export default function ClubsPage() {
             />
           </div>
 
-          <div className="inline-flex items-center rounded-full border border-[var(--krakye-border)] bg-white p-1">
+          <div className="inline-flex shrink-0 items-center rounded-full border border-[var(--krakye-border)] bg-white p-1">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -740,7 +740,7 @@ export default function ClubsPage() {
       ) : (
         <div className="rounded-2xl bg-white border border-[var(--krakye-border)] overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="bg-gray-50 text-xs text-gray-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Club</th>

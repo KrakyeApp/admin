@@ -31,6 +31,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { TimePicker } from '@/components/time-picker';
 
 type Tab = 'school' | 'payments' | 'profile' | 'security';
 
@@ -535,13 +536,10 @@ function SettingsContent() {
                     <Clock className="w-3.5 h-3.5" />
                     Late After
                   </label>
-                  <input
+                  <TimePicker
                     id="teacherAttendanceStartTime"
-                    type="time"
-                    required
                     value={teacherAttendanceStartTime}
-                    onChange={(e) => setTeacherAttendanceStartTime(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                    onChange={setTeacherAttendanceStartTime}
                   />
                 </div>
                 <div>

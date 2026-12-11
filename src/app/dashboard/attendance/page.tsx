@@ -2,8 +2,9 @@
 
 import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
 import { StudentAttendanceTab, TeacherAttendanceTab } from '@/components/attendance/attendance-panels';
+import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
 import { CalendarCheck, GraduationCap, Users } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAcademicYears, getTerms, type AcademicYear, type Term } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 
@@ -17,6 +18,13 @@ export default function AttendancePage() {
   const [selectedTermId, setSelectedTermId] = useState('all');
   const [linkedClassId, setLinkedClassId] = useState<string | undefined>();
   const [linkedDate, setLinkedDate] = useState<string | undefined>();
+  const registerRef = useRef<HTMLDivElement>(null);
+
+  const openClassRegister = (classSectionId: string, date: string) => {
+    setLinkedClassId(classSectionId);
+    setLinkedDate(date);
+    registerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const selectedYear = years.find((year) => year._id === selectedYearId);
   const yearTerms = useMemo(
@@ -96,7 +104,7 @@ export default function AttendancePage() {
           }`}
         >
           <GraduationCap className="w-4 h-4" />
-          Students Attendance
+          Students
         </button>
         <button
           type="button"
@@ -108,10 +116,13 @@ export default function AttendancePage() {
           }`}
         >
           <Users className="w-4 h-4" />
-          Teachers Attendance
+          Teachers
         </button>
       </div>
 
+      {activeTab === 'students' ? <ClassRegistersPanel onOpenClass={openClassRegister} /> : null}
+
+      <div ref={registerRef} className="scroll-mt-4" />
       {activeTab === 'students' ? (
         <StudentAttendanceTab
           years={years}
