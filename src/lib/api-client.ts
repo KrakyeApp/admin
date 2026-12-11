@@ -690,7 +690,7 @@ export function globalSearch(
 
 export interface WorkspaceNotification {
   id: string;
-  type: 'leave' | 'support' | 'document' | 'announcement' | 'billing';
+  type: 'leave' | 'support' | 'document' | 'announcement' | 'billing' | 'grades' | 'signoff';
   title: string;
   message: string;
   href: string;
@@ -2320,6 +2320,10 @@ export interface GradeSignoffSubject {
   classTeacherSignedAt?: string;
   canSignOff: boolean;
   canClassTeacherSignOff: boolean;
+  /** An administrator may send a signed-off subject back to its teacher until results are released. */
+  canSendBack?: boolean;
+  /** Set while a subject sent back for review waits to be signed off again. */
+  sentBack?: { at: string; note?: string };
 }
 
 export interface GradeSignoffWorkflow {
@@ -2616,6 +2620,18 @@ export function approveGradeSignoff(
   payload: { termId: string; classSectionId: string },
 ): Promise<{ workflow: GradeSignoffWorkflow }> {
   return apiRequest<{ workflow: GradeSignoffWorkflow }>('/api/v1/academics/grade-signoffs/admin', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Reopens a signed-off subject so its teacher can correct it; the teacher is notified. */
+export function sendBackGradeSignoff(
+  accessToken: string,
+  payload: { termId: string; classSectionId: string; subjectId: string; note?: string },
+): Promise<{ workflow: GradeSignoffWorkflow }> {
+  return apiRequest<{ workflow: GradeSignoffWorkflow }>('/api/v1/academics/grade-signoffs/send-back', {
     method: 'POST',
     accessToken,
     body: JSON.stringify(payload),

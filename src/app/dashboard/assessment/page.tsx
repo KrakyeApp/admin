@@ -7,6 +7,7 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import {
   Award,
   BookOpen,
+  ChevronRight,
   ClipboardCheck,
   FileSpreadsheet,
   Loader2,
@@ -16,9 +17,11 @@ import {
 } from 'lucide-react';
 import NextImage from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
+import { ApproveClassModal, SendBackModal } from '@/components/grade-signoff-modals';
 import {
   ApiClientError,
   createAssessment,
@@ -30,7 +33,6 @@ import {
   getExamResults,
   getGradeSignoffs,
   getSubjectAssignments,
-  approveGradeSignoff,
   getStudentReportCard,
   getSubjects,
   getTerms,
@@ -98,6 +100,7 @@ function errorText(err: unknown) {
 }
 
 export default function AssessmentPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>('assessments');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -127,6 +130,20 @@ export default function AssessmentPage() {
   const [resultsRosterLoading, setResultsRosterLoading] = useState(false);
   const [resultsRosterError, setResultsRosterError] = useState<string | null>(null);
   const [gradeWorkflows, setGradeWorkflows] = useState<GradeSignoffWorkflow[]>([]);
+  const [sendBackTarget, setSendBackTarget] = useState<{
+    workflow: GradeSignoffWorkflow;
+    subject: GradeSignoffWorkflow['subjects'][number];
+  } | null>(null);
+  const [approveTarget, setApproveTarget] = useState<GradeSignoffWorkflow | null>(null);
+  /** Classes opened on the Sign-offs tab. A lone class (e.g. from a notification) is always open. */
+  const [openClassIds, setOpenClassIds] = useState<Set<string>>(new Set());
+  const toggleClass = (classSectionId: string) =>
+    setOpenClassIds((current) => {
+      const next = new Set(current);
+      if (next.has(classSectionId)) next.delete(classSectionId);
+      else next.add(classSectionId);
+      return next;
+    });
   const [signoffLoading, setSignoffLoading] = useState(false);
   const [signoffBusyClassId, setSignoffBusyClassId] = useState('');
 
@@ -435,24 +452,6 @@ export default function AssessmentPage() {
     );
   }, [rcRoster, rcSearchQuery]);
 
-  async function handleAdminSignoff(workflow: GradeSignoffWorkflow) {
-    const token = getAccessToken();
-    if (!token) return;
-    setSignoffBusyClassId(workflow.classSectionId);
-    try {
-      await approveGradeSignoff(token, {
-        termId: workflow.termId,
-        classSectionId: workflow.classSectionId,
-      });
-      showSuccess(`${workflow.className} approved and marked pending release.`);
-      await loadGradeWorkflows();
-    } catch (err) {
-      showActionError(err);
-    } finally {
-      setSignoffBusyClassId('');
-    }
-  }
-
   async function handleReleaseGradebook(workflow: GradeSignoffWorkflow) {
     const token = getAccessToken();
     if (!token) return;
@@ -638,7 +637,7 @@ export default function AssessmentPage() {
                 label: 'Result Sign-offs',
                 shortLabel: 'Sign-offs',
                 icon: ClipboardCheck,
-                count: gradeWorkflows.length,
+                count: gradeWorkflows.reduce((total, workflow) => total + workflow.signedSubjectCount, 0),
               },
             ] as const
           ).map((t) => {
@@ -1105,30 +1104,81 @@ export default function AssessmentPage() {
               </div>
             ) : (
               <div className="divide-y divide-gray-100">
-                {gradeWorkflows.map((workflow) => (
+                {gradeWorkflows.map((workflow) => {
+                  const isOpen = gradeWorkflows.length === 1 || openClassIds.has(workflow.classSectionId);
+                  // Signed-off subjects first (reviewed ones ahead of those awaiting review), then by name.
+                  const orderedSubjects = [...workflow.subjects].sort(
+                    (a, b) =>
+                      Number(b.signedOff) - Number(a.signedOff)
+                      || Number(b.classTeacherSignedOff) - Number(a.classTeacherSignedOff)
+                      || a.subjectName.localeCompare(b.subjectName),
+                  );
+                  return (
                   <div key={workflow.classSectionId} className="px-4 py-4 sm:px-6 sm:py-5 space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-gray-900">{workflow.className}</h3>
-                        <p className="text-xs text-gray-500 mt-1">
-                          {workflow.termName} · {workflow.signedSubjectCount}/{workflow.subjectCount} subjects signed off
-                          {' · '}{workflow.classTeacherSignedSubjectCount}/{workflow.subjectCount} class reviews
-                        </p>
+                      <button
+                        type="button"
+                        onClick={() => toggleClass(workflow.classSectionId)}
+                        aria-expanded={isOpen}
+                        disabled={gradeWorkflows.length === 1}
+                        className="flex min-w-0 flex-1 items-start gap-2 text-left disabled:cursor-default"
+                      >
+                        <ChevronRight
+                          className={`mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform ${isOpen ? 'rotate-90' : ''} ${
+                            gradeWorkflows.length === 1 ? 'hidden' : ''
+                          }`}
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-bold text-gray-900">{workflow.className}</span>
+                          <span className="mt-1 block text-xs text-gray-500">
+                            {workflow.termName} · {workflow.signedSubjectCount}/{workflow.subjectCount} subjects signed off
+                            {' · '}{workflow.classTeacherSignedSubjectCount}/{workflow.subjectCount} class reviews
+                          </span>
+                        </span>
+                      </button>
+                      <div className="flex w-40 shrink-0 flex-col items-end gap-1.5 sm:w-48">
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          workflow.status === 'pending_release'
+                            ? 'bg-blue-50 text-blue-700'
+                            : workflow.status === 'released'
+                              ? 'bg-emerald-50 text-emerald-700'
+                            : workflow.status === 'awaiting_admin'
+                              ? 'bg-purple-50 text-purple-700'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}>
+                          {WORKFLOW_STATUS_LABELS[workflow.status] ?? workflow.status}
+                        </span>
+                        {workflow.status === 'awaiting_subject_signoffs' || workflow.status === 'awaiting_class_teacher' ? (() => {
+                          const done = workflow.status === 'awaiting_subject_signoffs'
+                            ? workflow.signedSubjectCount
+                            : workflow.classTeacherSignedSubjectCount;
+                          const total = workflow.subjectCount;
+                          const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+                          return (
+                            <div className="w-full">
+                              <div
+                                role="progressbar"
+                                aria-valuemin={0}
+                                aria-valuemax={total}
+                                aria-valuenow={done}
+                                aria-label={`${done} of ${total} ${workflow.status === 'awaiting_subject_signoffs' ? 'subjects signed off' : 'subjects reviewed'}`}
+                                className="h-2 w-full overflow-hidden rounded-full bg-gray-100"
+                              >
+                                <div
+                                  className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
+                                  style={{ width: `${percent}%` }}
+                                />
+                              </div>
+                              <p className="mt-1 text-right text-[11px] font-semibold tabular-nums text-gray-600">
+                                {done}/{total} {workflow.status === 'awaiting_subject_signoffs' ? 'Signed Off' : 'Reviewed'}
+                              </p>
+                            </div>
+                          );
+                        })() : null}
                       </div>
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                        workflow.status === 'pending_release'
-                          ? 'bg-blue-50 text-blue-700'
-                          : workflow.status === 'released'
-                            ? 'bg-emerald-50 text-emerald-700'
-                          : workflow.status === 'awaiting_admin'
-                            ? 'bg-purple-50 text-purple-700'
-                            : 'bg-amber-50 text-amber-700'
-                      }`}>
-                        {WORKFLOW_STATUS_LABELS[workflow.status] ?? workflow.status}
-                      </span>
                     </div>
 
-                    {workflow.subjects.length > 0 ? (
+                    {!isOpen ? null : workflow.subjects.length > 0 ? (
                       <div className="overflow-x-auto rounded-2xl border border-gray-100">
                         <table className="w-full min-w-[720px] text-left text-xs">
                           <thead className="bg-gray-50/90 text-xs font-semibold text-gray-500">
@@ -1139,13 +1189,32 @@ export default function AssessmentPage() {
                               <th className="px-4 py-2.5 text-right font-semibold">Weight</th>
                               <th className="px-4 py-2.5 font-semibold">Subject Sign-off</th>
                               <th className="px-4 py-2.5 font-semibold">Class Review</th>
+                              <th className="px-4 py-2.5 text-right font-semibold">
+                                <span className="sr-only">Actions</span>
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100">
-                            {workflow.subjects.map((subject) => (
-                              <tr key={subject.subjectId}>
+                            {orderedSubjects.map((subject) => {
+                              const detailHref = `/dashboard/assessment/sign-offs/${workflow.classSectionId}/${subject.subjectId}?termId=${encodeURIComponent(workflow.termId)}`;
+                              return (
+                              <tr
+                                key={subject.subjectId}
+                                onClick={subject.signedOff ? () => router.push(detailHref) : undefined}
+                                className={subject.signedOff ? 'cursor-pointer transition hover:bg-purple-50/40' : undefined}
+                              >
                                 <td className="whitespace-nowrap px-4 py-3 font-semibold text-gray-800">
-                                  {subject.subjectName}
+                                  {subject.signedOff ? (
+                                    <Link
+                                      href={detailHref}
+                                      onClick={(event) => event.stopPropagation()}
+                                      className="hover:text-[var(--krakye-purple)] hover:underline"
+                                    >
+                                      {subject.subjectName}
+                                    </Link>
+                                  ) : (
+                                    subject.subjectName
+                                  )}
                                 </td>
                                 <td className="whitespace-nowrap px-4 py-3 text-gray-600">{subject.teacherName}</td>
                                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-gray-700">
@@ -1170,6 +1239,14 @@ export default function AssessmentPage() {
                                   >
                                     {subject.signedOff ? 'Signed Off' : subject.complete ? 'Ready to Sign Off' : 'In Progress'}
                                   </span>
+                                  {!subject.signedOff && subject.sentBack ? (
+                                    <span
+                                      title={subject.sentBack.note}
+                                      className="ml-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700"
+                                    >
+                                      Review Requested
+                                    </span>
+                                  ) : null}
                                 </td>
                                 <td className="px-4 py-3">
                                   <span
@@ -1188,8 +1265,23 @@ export default function AssessmentPage() {
                                         : 'Awaiting Subject Teacher'}
                                   </span>
                                 </td>
+                                <td className="whitespace-nowrap px-4 py-3 text-right">
+                                  {subject.canSendBack ? (
+                                    <button
+                                      type="button"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setSendBackTarget({ workflow, subject });
+                                      }}
+                                      className="rounded-full border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-50"
+                                    >
+                                      Request Review
+                                    </button>
+                                  ) : null}
+                                </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -1197,10 +1289,10 @@ export default function AssessmentPage() {
                       <p className="text-xs text-amber-700">No subjects are assigned to this class.</p>
                     )}
 
-                    {workflow.canAdminSignOff ? (
+                    {!isOpen ? null : workflow.canAdminSignOff ? (
                       <button
                         type="button"
-                        onClick={() => void handleAdminSignoff(workflow)}
+                        onClick={() => setApproveTarget(workflow)}
                         disabled={signoffBusyClassId === workflow.classSectionId}
                         className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
                       >
@@ -1209,7 +1301,7 @@ export default function AssessmentPage() {
                         ) : (
                           <ClipboardCheck className="w-4 h-4" />
                         )}
-                        Approve · Pending release
+                        Admin Sign-off
                       </button>
                     ) : workflow.status === 'pending_release' ? (
                       <button
@@ -1235,7 +1327,8 @@ export default function AssessmentPage() {
                       <p className="text-xs text-gray-500">Waiting for administrator approval.</p>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1428,6 +1521,23 @@ export default function AssessmentPage() {
             </div>
           </div>
         )}
+
+      <SendBackModal
+        target={sendBackTarget}
+        onClose={() => setSendBackTarget(null)}
+        onDone={async () => {
+          setSendBackTarget(null);
+          await loadGradeWorkflows();
+        }}
+      />
+      <ApproveClassModal
+        workflow={approveTarget}
+        onClose={() => setApproveTarget(null)}
+        onDone={async () => {
+          setApproveTarget(null);
+          await loadGradeWorkflows();
+        }}
+      />
 
       {/* Create Assessment Modal */}
       {showCreateAssessment && (
