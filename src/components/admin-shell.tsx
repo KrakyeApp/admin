@@ -59,6 +59,7 @@ import {
   type WorkspaceNotification,
 } from "@/lib/api-client";
 import { getAccessToken } from "@/lib/auth-storage";
+import { toast } from "@/lib/toast";
 
 interface SubNavItem {
   label: string;
@@ -1137,14 +1138,21 @@ export function AdminShell({ children }: { children: ReactNode }) {
                           type="button"
                           onClick={() => {
                             setNotificationsOpen(false);
-                            if (item.unread) {
-                              // Shown read straight away; saved in the background.
-                              setNotifications((prev) =>
-                                prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n)),
-                              );
-                              setUnreadCount((count) => Math.max(0, count - 1));
-                              const token = getAccessToken();
-                              if (token) void markNotificationRead(token, item.id).catch(() => undefined);
+                            const token = getAccessToken();
+                            if (item.unread && token) {
+                              // Shown read straight away and saved; if saving fails it goes back to
+                              // unread and says so, rather than only looking read until a refresh.
+                              const setRead = (unread: boolean) => {
+                                setNotifications((prev) =>
+                                  prev.map((n) => (n.id === item.id ? { ...n, unread } : n)),
+                                );
+                                setUnreadCount((count) => Math.max(0, count + (unread ? 1 : -1)));
+                              };
+                              setRead(false);
+                              markNotificationRead(token, item.id).catch(() => {
+                                setRead(true);
+                                toast.error("That notification couldn't be marked as read. Try again.");
+                              });
                             }
                             router.push(item.href);
                           }}
