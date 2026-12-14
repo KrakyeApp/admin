@@ -2,6 +2,7 @@
 
 import { X, type LucideIcon } from 'lucide-react';
 import { useEffect, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   open: boolean;
@@ -18,13 +19,15 @@ interface ModalProps {
   /** Something on the footer's left, such as a count. */
   footerNote?: ReactNode;
   size?: 'md' | 'lg' | 'xl';
+  /** Title on a purple banner with the Krakye pattern, for bigger flows such as imports. */
+  banner?: boolean;
   children: ReactNode;
 }
 
 const WIDTHS = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
 
 /** The admin's modal: dimmed backdrop, rounded card, title row with a close button, optional footer. */
-export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubmit, footer, footerNote, size = 'md', children }: ModalProps) {
+export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubmit, footer, footerNote, size = 'md', banner = false, children }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -39,11 +42,50 @@ export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubm
     };
   }, [open, busy, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const titleId = `modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
-  const card = `flex max-h-[88vh] w-full ${WIDTHS[size]} flex-col rounded-3xl border border-purple-100 bg-[var(--krakye-surface)] p-6 shadow-xl`;
-  const content = (
+  const card = `flex max-h-[88vh] w-full ${WIDTHS[size]} flex-col rounded-3xl border border-purple-100 bg-[var(--krakye-surface)] shadow-xl ${
+    banner ? 'overflow-hidden' : 'p-6'
+  }`;
+  const bannerHeader = (
+    <div className="krakye-modal-banner relative flex items-start justify-between gap-3 bg-gradient-to-br from-[var(--krakye-purple)] to-[var(--krakye-purple-deep)] px-6 py-5 text-white">
+      <div className="flex items-center gap-3">
+        {Icon ? (
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+            <Icon className="h-5 w-5 text-white" />
+          </span>
+        ) : null}
+        <div>
+          <h2 id={titleId} className="text-lg font-bold text-white">{title}</h2>
+          {subtitle ? <p className="text-xs text-white/80">{subtitle}</p> : null}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        disabled={busy}
+        aria-label="Close"
+        className="rounded-full p-1.5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer disabled:cursor-wait"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+  const content = banner ? (
+    <>
+      {bannerHeader}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-5">{children}</div>
+      {footer || footerNote ? (
+        <div className="flex items-center justify-between gap-2 px-6 pb-6 pt-4">
+          <div className="text-[11px] text-[var(--krakye-muted)]">{footerNote}</div>
+          <div className="flex items-center gap-2">{footer}</div>
+        </div>
+      ) : (
+        <div className="pb-6" />
+      )}
+    </>
+  ) : (
     <>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -73,7 +115,9 @@ export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubm
     </>
   );
 
-  return (
+  // Drawn at the top of the page, so a modal opened from inside a header or card (which may sit
+  // in a lower layer) is never covered by the rest of the page.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
       onMouseDown={(event) => {
@@ -89,7 +133,8 @@ export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubm
           {content}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

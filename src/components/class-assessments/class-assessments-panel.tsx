@@ -25,9 +25,9 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class test',
   quiz: 'Quiz',
   assignment: 'Assignment',
-  midterm: 'Midterm',
-  exam: 'Exam',
-  final_exam: 'Final exam',
+  midterm: 'Mid-Term',
+  exam: 'End of Term Exam',
+  final_exam: 'End of Term Exam',
 };
 
 const WORKFLOW_STAGE: Record<GradeSignoffWorkflow['status'], string> = {

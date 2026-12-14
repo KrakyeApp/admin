@@ -2071,6 +2071,120 @@ export function getPayments(
   return apiRequest<PaymentListResponse>(`/api/v1/fees/payments?${query.toString()}`, { accessToken });
 }
 
+export const EXPENSE_CATEGORIES = [
+  'salaries',
+  'utilities',
+  'feeding',
+  'teaching_materials',
+  'stationery',
+  'repairs',
+  'transport',
+  'rent',
+  'cleaning',
+  'events',
+  'other',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export interface Expense {
+  _id: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  currency: string;
+  paidTo?: string;
+  method: PaymentMethod;
+  reference?: string;
+  /** YYYY-MM-DD */
+  spentOn: string;
+  recordedBy: string | null;
+  createdAt: string;
+}
+
+export interface ExpenseInput {
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  paidTo?: string;
+  method: PaymentMethod;
+  reference?: string;
+  spentOn: string;
+}
+
+export interface ExpenseListResponse {
+  expenses: Expense[];
+  page: number;
+  limit: number;
+  total: number;
+  currency: string;
+  /** The total of the rows the category and search filters show, across every page. */
+  listAmount: number;
+  /** For the whole period, whatever the category or search. */
+  summary: {
+    spent: number;
+    expenseCount: number;
+    feesIn: number;
+    paymentCount: number;
+    balance: number;
+    byCategory: { category: ExpenseCategory; amount: number; count: number }[];
+  };
+}
+
+export function getExpenses(
+  accessToken: string,
+  params: { from?: string; to?: string; category?: ExpenseCategory; search?: string; page: number; limit: number },
+): Promise<ExpenseListResponse> {
+  const query = new URLSearchParams({ page: String(params.page), limit: String(params.limit) });
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.category) query.set('category', params.category);
+  if (params.search) query.set('search', params.search);
+  return apiRequest<ExpenseListResponse>(`/api/v1/fees/expenses?${query.toString()}`, { accessToken });
+}
+
+export function createExpense(accessToken: string, payload: ExpenseInput): Promise<{ expense: Expense }> {
+  return apiRequest<{ expense: Expense }>('/api/v1/fees/expenses', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateExpense(accessToken: string, expenseId: string, payload: Partial<ExpenseInput>): Promise<{ expense: Expense }> {
+  return apiRequest<{ expense: Expense }>(`/api/v1/fees/expenses/${expenseId}`, {
+    method: 'PATCH',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteExpense(accessToken: string, expenseId: string): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/fees/expenses/${expenseId}`, { method: 'DELETE', accessToken });
+}
+
+export type ExportDataset = 'pupils' | 'parents' | 'staff' | 'fee-balances' | 'payments' | 'expenses' | 'results';
+
+/** A spreadsheet as the API sends it: dates as YYYY-MM-DD, money as plain numbers. */
+export interface ExportFile {
+  fileName: string;
+  sheets: {
+    name: string;
+    columns: { header: string; kind: 'text' | 'number' | 'money' | 'date'; width: number }[];
+    rows: (string | number | null)[][];
+  }[];
+}
+
+export function getExport(
+  accessToken: string,
+  dataset: ExportDataset,
+  params: { academicYearId?: string; termId?: string; from?: string; to?: string } = {},
+): Promise<ExportFile> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+  const qs = query.toString();
+  return apiRequest<ExportFile>(`/api/v1/exports/${dataset}${qs ? `?${qs}` : ''}`, { accessToken });
+}
+
 export function getFeeSummary(
   accessToken: string,
   academicYearId?: string,
@@ -2437,6 +2551,45 @@ export interface TermResults {
   rawScore: number | null;
   rawScoreOutOf: number | null;
   classPosition: number | null;
+  /** The class teacher's and headteacher's remarks, conduct and interest (any can be empty). */
+  notes?: ReportCardNotes | null;
+  /** Days present out of days the class's attendance was taken; null when none was taken. */
+  attendance?: { present: number; total: number } | null;
+  /** The date the next term begins (YYYY-MM-DD), if known. */
+  nextTermBegins?: string | null;
+}
+
+export interface ReportCardNotes {
+  classTeacherRemark: string | null;
+  conduct: string | null;
+  interest: string | null;
+  headteacherRemark: string | null;
+}
+
+export interface ReportNotesResponse {
+  notes: (ReportCardNotes & { studentId: string })[];
+  released: boolean;
+  suggestions: { conduct: string[]; interest: string[]; classTeacherRemark: string[]; headteacherRemark: string[] };
+}
+
+export function getReportNotes(
+  accessToken: string,
+  query: { termId: string; classSectionId: string },
+): Promise<ReportNotesResponse> {
+  const params = new URLSearchParams(query);
+  return apiRequest<ReportNotesResponse>(`/api/v1/academics/report-notes?${params.toString()}`, { method: 'GET', accessToken });
+}
+
+/** Saves a pupil's report card remarks for a term (null clears a field). */
+export function saveReportNote(
+  accessToken: string,
+  payload: { termId: string; classSectionId: string; studentId: string } & Partial<ReportCardNotes>,
+): Promise<{ note: ReportCardNotes & { studentId: string } }> {
+  return apiRequest<{ note: ReportCardNotes & { studentId: string } }>('/api/v1/academics/report-notes', {
+    method: 'PUT',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
 }
 
 export interface ReportCardResponse {
@@ -2444,10 +2597,10 @@ export interface ReportCardResponse {
   termId: string | null;
   subjects: ReportCardSubjectGroup[];
   /** Only once every subject's result is complete. */
-  overall: { average: number; letterGrade: string } | null;
+  overall: { average: number; letterGrade: string; gradeRemark?: string | null } | null;
   terms: ReportCardTerm[];
   termResults: TermResults[];
-  gradeScale: { min: number; grade: string }[];
+  gradeScale: { min: number; grade: string; remark?: string }[];
 }
 
 export interface ClassResultsSubject {
@@ -2528,6 +2681,14 @@ export function getAssessments(
   const qs = params.toString() ? `?${params.toString()}` : '';
   return apiRequest<{ assessments: Assessment[] }>(`/api/v1/academics/assessments${qs}`, {
     method: 'GET',
+    accessToken,
+  });
+}
+
+/** Deletes an assessment with no scores yet. The End of Term Exam can't be deleted. */
+export function deleteAssessment(accessToken: string, assessmentId: string): Promise<{ deleted: boolean }> {
+  return apiRequest<{ deleted: boolean }>(`/api/v1/academics/assessments/${encodeURIComponent(assessmentId)}`, {
+    method: 'DELETE',
     accessToken,
   });
 }
@@ -3888,4 +4049,59 @@ export function updateSupportTicketStatus(
  */
 export function managesBilling(bootstrap: Pick<BootstrapResponse, 'user'>): boolean {
   return bootstrap.user.role === 'school_admin' && bootstrap.user.isSchoolOwner !== false;
+}
+
+/** One band of a grading scale: a percentage from `min` up earns `grade`, described by `remark`. */
+export interface GradeBand {
+  min: number;
+  grade: string;
+  remark?: string;
+}
+
+export type GradingPresetKey = 'standard' | 'ges_basic' | 'ges_standards' | 'waec';
+
+export interface GradingScaleResponse {
+  preset: GradingPresetKey | 'custom';
+  bands: GradeBand[];
+  presets: { key: GradingPresetKey; name: string; description: string; bands: GradeBand[] }[];
+}
+
+export function getGradingScale(accessToken: string): Promise<GradingScaleResponse> {
+  return apiRequest<GradingScaleResponse>('/api/v1/academics/grading-scale', { method: 'GET', accessToken });
+}
+
+/** Sets the school's scale: a ready-made one (optionally edited), or `custom` with its own bands. */
+export function saveGradingScale(
+  accessToken: string,
+  payload: { preset: GradingPresetKey | 'custom'; bands?: GradeBand[] },
+): Promise<{ preset: string; bands: GradeBand[] }> {
+  return apiRequest<{ preset: string; bands: GradeBand[] }>('/api/v1/academics/grading-scale', {
+    method: 'PUT',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+export type ImportKind = 'students' | 'teachers';
+
+export interface ImportResult {
+  /** `errors`: the row is skipped. `warnings`: worth a look, but the row imports. */
+  rows: { row: number; label: string; errors: string[]; warnings?: string[] }[];
+  valid: number;
+  invalid: number;
+  /** Set when the import ran (not just checked). */
+  imported?: number;
+}
+
+/** Checks (commit false) or imports (commit true) pupils or teachers from spreadsheet rows. */
+export function importPeople(
+  accessToken: string,
+  kind: ImportKind,
+  payload: { rows: Record<string, string>[]; commit: boolean; sendWelcome?: boolean },
+): Promise<ImportResult> {
+  return apiRequest<ImportResult>(`/api/v1/directory/import/${kind}`, {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
 }
