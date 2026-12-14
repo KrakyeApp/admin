@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Skeleton } from './skeleton';
 
 type KpiAccent = 'purple' | 'amber' | 'green' | 'blue' | 'rose';
 
@@ -20,6 +21,8 @@ interface KpiCardProps {
   href?: string;
   className?: string;
   valueClassName?: string;
+  /** Still waiting for the value: shows placeholders instead of a number that may be wrong. */
+  loading?: boolean;
 }
 
 export function KpiCard({
@@ -31,6 +34,7 @@ export function KpiCard({
   href,
   className = '',
   valueClassName = '',
+  loading = false,
 }: KpiCardProps) {
   const classes = `min-w-[130px] min-h-[154px] flex flex-1 flex-col items-start justify-between gap-2 rounded-3xl border-0 p-5 shadow-[0_1px_2px_rgba(124,58,237,0.06)] ${className}`;
   const content = (
@@ -42,12 +46,19 @@ export function KpiCard({
         <p className="text-[11px] font-medium uppercase tracking-[0.5px] text-[var(--krakye-muted)]">
           {label}
         </p>
-        <p
-          className={`mt-1 break-words text-[28px] font-bold leading-tight tracking-[-0.5px] text-[var(--krakye-text)] tabular-nums ${valueClassName}`}
-        >
-          {value}
-        </p>
-        {description ? (
+        {loading ? (
+          <>
+            <Skeleton className="mt-2 h-7 w-20" />
+            {description ? <Skeleton className="mt-2.5 h-3 w-32" /> : null}
+          </>
+        ) : (
+          <p
+            className={`mt-1 break-words text-[28px] font-bold leading-tight tracking-[-0.5px] text-[var(--krakye-text)] tabular-nums ${valueClassName}`}
+          >
+            {value}
+          </p>
+        )}
+        {description && !loading ? (
           <p className="mt-1 text-[11px] leading-relaxed text-[var(--krakye-muted)]">
             {description}
           </p>

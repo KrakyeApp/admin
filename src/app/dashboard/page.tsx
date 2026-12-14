@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
+import { Skeleton } from '@/components/skeleton';
 import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
 import { useAdmin } from '@/lib/admin-context';
 import {
@@ -47,6 +48,11 @@ export default function DashboardPage() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [events, setEvents] = useState<AcademicEvent[]>([]);
   const [feeCollected, setFeeCollected] = useState<number>(0);
+  // What has arrived: people (students, teachers), the year's figures, and today's attendance.
+  // Until then the page shows placeholders, not zeros or a first guess.
+  const [peopleLoaded, setPeopleLoaded] = useState(false);
+  const [yearLoaded, setYearLoaded] = useState(false);
+  const [attendanceLoaded, setAttendanceLoaded] = useState(false);
   const [attendanceTotals, setAttendanceTotals] = useState({
     total: 0,
     present: 0,
@@ -75,6 +81,7 @@ export default function DashboardPage() {
 
         if (stuRes.status === 'fulfilled') setStudents(stuRes.value.students);
         if (teachRes.status === 'fulfilled') setTeachers(teachRes.value.members);
+        setPeopleLoaded(true);
 
         const yearId = activeYr?._id;
         const [clsRes, enrRes, evRes, feeRes] = await Promise.allSettled([
@@ -91,6 +98,7 @@ export default function DashboardPage() {
         if (enrRes.status === 'fulfilled') setEnrollments(enrRes.value.enrollments);
         if (evRes.status === 'fulfilled') setEvents(evRes.value.events);
         if (feeRes.status === 'fulfilled') setFeeCollected(feeRes.value.totals.totalPaid);
+        setYearLoaded(true);
 
         // Today's attendance across active classes
         if (classList.length > 0) {
@@ -113,8 +121,13 @@ export default function DashboardPage() {
           }
           setAttendanceTotals({ total, present, absent, excused });
         }
+        setAttendanceLoaded(true);
       } catch {
         // Keep graceful empty states on error
+        if (cancelled) return;
+        setPeopleLoaded(true);
+        setYearLoaded(true);
+        setAttendanceLoaded(true);
       }
     }
 
@@ -225,6 +238,7 @@ export default function DashboardPage() {
               value={displayedStudentCount}
               icon={<GraduationCap />}
               href="/dashboard/people/students"
+              loading={!peopleLoaded || !yearLoaded}
               description={`${activeEnrolledCount > 0 ? 'Enrolled' : 'Total'} · ${classes.length} active class${classes.length === 1 ? '' : 'es'}`}
               className="min-w-0"
             />
@@ -234,6 +248,7 @@ export default function DashboardPage() {
               icon={<Users />}
               accent="amber"
               href="/dashboard/people/teachers"
+              loading={!peopleLoaded}
               description="Active faculty members"
               className="min-w-0"
             />
@@ -243,6 +258,7 @@ export default function DashboardPage() {
               icon={<Banknote />}
               accent="blue"
               href="/dashboard/fees"
+              loading={!yearLoaded}
               description="Payments recorded against invoices"
               valueClassName="text-xl"
               className="min-w-0"
@@ -260,6 +276,22 @@ export default function DashboardPage() {
             <h2 className="text-lg font-bold text-[var(--krakye-text)]">Today&apos;s Attendance</h2>
           </div>
 
+          {!attendanceLoaded ? (
+            <>
+              <div className="flex items-center justify-center my-6">
+                <span
+                  aria-hidden
+                  className="w-52 h-52 rounded-full border-[18px] border-[var(--krakye-border)]/70 animate-pulse"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+            </>
+          ) : (
+          <>
           <div className="relative flex items-center justify-center my-6">
             <svg className="w-52 h-52 -rotate-90 overflow-visible" viewBox="0 0 160 160">
               <circle
@@ -335,6 +367,8 @@ export default function DashboardPage() {
               <span className="font-bold text-[var(--krakye-text)]">{excusedPct}%</span>
             </div>
           </div>
+          </>
+          )}
         </Link>
       </div>
 
@@ -359,7 +393,18 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {filteredEnrollments.length === 0 ? (
+          {!peopleLoaded || !yearLoaded ? (
+            <div className="space-y-3" aria-label="Loading recent enrollments">
+              {Array.from({ length: 5 }, (_, index) => (
+                <div key={index} className="flex items-center gap-3 px-1">
+                  <Skeleton className="h-8 w-8 rounded-full shrink-0" />
+                  <Skeleton className="h-3.5 flex-1 max-w-[12rem]" />
+                  <Skeleton className="h-3 w-16 ml-auto" />
+                  <Skeleton className="h-3 w-14" />
+                </div>
+              ))}
+            </div>
+          ) : filteredEnrollments.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center py-12 px-4 rounded-2xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)]">
               <div className="w-12 h-12 rounded-2xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center mb-3">
                 <UserPlus className="w-6 h-6" strokeWidth={1.6} />
@@ -458,7 +503,12 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            {birthdayStudents.length === 0 ? (
+            {!peopleLoaded ? (
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-full rounded-xl" />
+                <Skeleton className="h-8 w-full rounded-xl" />
+              </div>
+            ) : birthdayStudents.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-5 rounded-2xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)]">
                 <Cake className="w-5 h-5 text-[var(--krakye-purple)]/60 mb-1.5" strokeWidth={1.6} />
                 <p className="text-xs font-semibold text-[var(--krakye-text)]">
@@ -507,7 +557,12 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            {upcomingEvents.length === 0 ? (
+            {!yearLoaded ? (
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-full rounded-xl" />
+                <Skeleton className="h-8 w-full rounded-xl" />
+              </div>
+            ) : upcomingEvents.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-5 rounded-2xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)]">
                 <Award className="w-5 h-5 text-[var(--krakye-amber)]/70 mb-1.5" strokeWidth={1.6} />
                 <p className="text-xs font-semibold text-[var(--krakye-text)]">
