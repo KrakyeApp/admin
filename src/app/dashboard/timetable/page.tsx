@@ -645,7 +645,9 @@ export default function TimetablePage() {
                           const teacherName =
                             teacher && typeof teacher !== 'string'
                               ? `${teacher.firstName} ${teacher.lastName}`
-                              : '';
+                              : slot.teacherUserId === null
+                                ? 'No Teacher Assigned'
+                                : '';
                           const palette = getSubjectCardPalette(slot.subjectId);
 
                           return (
