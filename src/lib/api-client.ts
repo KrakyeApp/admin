@@ -4000,7 +4000,11 @@ export interface SupportTicket {
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
-  createdByUserId: string | { _id: string; firstName: string; lastName: string; email?: string };
+  createdByUserId:
+    | string
+    | { _id: string; firstName: string; lastName: string; email?: string; phone?: string; photoUrl?: string };
+  /** Teacher, parent or other staff; null if they're no longer at the school. */
+  requesterRole?: 'school_admin' | 'teacher' | 'parent' | 'staff' | null;
   createdAt: string;
 }
 
