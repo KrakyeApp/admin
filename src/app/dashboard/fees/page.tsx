@@ -19,6 +19,7 @@ import {
   Users,
   Wallet,
   X,
+  ReceiptText,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
@@ -55,6 +56,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { PaymentsTab } from '@/components/fees/payments-tab';
+import { ExpensesTab } from '@/components/fees/expenses-tab';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import {
   PAYMENT_METHOD_LABELS,
@@ -69,7 +71,7 @@ import {
 } from '@/components/fees/student-fee-account';
 import { toast } from '@/lib/toast';
 
-type FeesTab = 'overview' | 'structures' | 'students' | 'payments';
+type FeesTab = 'overview' | 'structures' | 'students' | 'payments' | 'expenses';
 
 const SCOPE_LABELS: Record<FeeScope, string> = {
   grade_level: 'Grade Levels',
@@ -136,6 +138,10 @@ export default function FeesPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'expenses') {
+      Promise.resolve().then(() => setActiveTab('expenses'));
+      return;
+    }
     if (params.get('tab') !== 'payments') return;
     const source = params.get('source');
     Promise.resolve().then(() => {
@@ -528,6 +534,7 @@ export default function FeesPage() {
               { id: 'structures', label: 'Fee Items', icon: Layers, count: structures.length },
               { id: 'students', label: 'Students', icon: Users },
               { id: 'payments', label: 'Payments', icon: Wallet },
+              { id: 'expenses', label: 'Expenses', icon: ReceiptText },
             ] as Array<{ id: FeesTab; label: string; icon: typeof Layers; count?: number }>
           ).map((t) => {
             const Icon = t.icon;
@@ -1308,6 +1315,8 @@ export default function FeesPage() {
               )}
             </section>
           </div>
+        ) : activeTab === 'expenses' ? (
+          <ExpensesTab />
         ) : (
           <PaymentsTab
             key={initialPaymentSource}

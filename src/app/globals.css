@@ -222,3 +222,21 @@ body {
     opacity: 0.06;
   }
 }
+
+/* A modal whose title sits on a purple banner with the Krakye pattern (Modal's `banner`). */
+.krakye-modal-banner {
+  isolation: isolate;
+}
+.krakye-modal-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: url("/images/brand/krakye-banner-pattern.png");
+  background-position: left center;
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  filter: brightness(0) invert(1);
+  opacity: 0.16;
+  pointer-events: none;
+}

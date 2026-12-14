@@ -13,6 +13,7 @@ import {
   Loader2,
   Plus,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import NextImage from 'next/image';
@@ -21,11 +22,14 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
+import { ConfirmModal } from '@/components/confirm-modal';
 import { ApproveClassModal, SendBackModal } from '@/components/grade-signoff-modals';
+import { ReportCardNotesEditor } from '@/components/academics/report-card-notes-editor';
 import {
   ApiClientError,
   createAssessment,
   getAcademicYears,
+  deleteAssessment,
   getAssessments,
   getClassResults,
   getClassRoster,
@@ -46,10 +50,12 @@ import {
   type GradeEntryResult,
   type GradeSignoffWorkflow,
   type ReportCardSubjectGroup,
+  type TermResults,
   type Subject,
   type Term,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { availableAssessmentTypes, isExamType } from '@/lib/assessment-types';
 import { toast } from '@/lib/toast';
 
 type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
@@ -58,9 +64,9 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class Test',
   quiz: 'Quiz',
   assignment: 'Assignment',
-  midterm: 'Midterm',
-  exam: 'Exam',
-  final_exam: 'Final Exam',
+  midterm: 'Mid-Term',
+  exam: 'End of Term Exam',
+  final_exam: 'End of Term Exam',
 };
 
 const WORKFLOW_STATUS_LABELS: Record<string, string> = {
@@ -71,11 +77,13 @@ const WORKFLOW_STATUS_LABELS: Record<string, string> = {
   released: 'Released',
 };
 
-function gradeBadgeColor(letter: string): string {
-  if (letter.startsWith('A')) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (letter.startsWith('B')) return 'bg-blue-50 text-blue-700 border-blue-200';
-  if (letter === 'C') return 'bg-amber-50 text-amber-700 border-amber-200';
-  if (letter === 'D') return 'bg-orange-50 text-orange-700 border-orange-200';
+/** Grade badge colour from the percentage, so it works on any school's scale (A1, 1, A+...). */
+function gradeBadgeColor(percentage: number | null | undefined): string {
+  if (percentage == null) return 'bg-gray-100 text-gray-500 border-gray-200';
+  if (percentage >= 80) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (percentage >= 70) return 'bg-blue-50 text-blue-700 border-blue-200';
+  if (percentage >= 60) return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (percentage >= 50) return 'bg-orange-50 text-orange-700 border-orange-200';
   return 'bg-red-50 text-red-700 border-red-200';
 }
 
@@ -135,6 +143,18 @@ export default function AssessmentPage() {
     subject: GradeSignoffWorkflow['subjects'][number];
   } | null>(null);
   const [approveTarget, setApproveTarget] = useState<GradeSignoffWorkflow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Assessment | null>(null);
+  /** A subject's last End of Term Exam stays; an extra one (from before one per subject) can go. */
+  const hasOtherExam = (assessment: Assessment) =>
+    assessments.some(
+      (other) =>
+        other._id !== assessment._id
+        && isExamType(other.type)
+        && other.termId === assessment.termId
+        && other.classSectionId === assessment.classSectionId
+        && other.subjectId === assessment.subjectId,
+    );
+  const [deleting, setDeleting] = useState(false);
   /** Classes opened on the Sign-offs tab. A lone class (e.g. from a notification) is always open. */
   const [openClassIds, setOpenClassIds] = useState<Set<string>>(new Set());
   const toggleClass = (classSectionId: string) =>
@@ -155,6 +175,8 @@ export default function AssessmentPage() {
   const [loadingRcRoster, setLoadingRcRoster] = useState(false);
   const [rcTermId, setRcTermId] = useState('');
   const [rcSubjects, setRcSubjects] = useState<ReportCardSubjectGroup[]>([]);
+  /** The chosen term's report card page: attendance, next term, remarks. */
+  const [rcTermResult, setRcTermResult] = useState<TermResults | null>(null);
   const [loadingRc, setLoadingRc] = useState(false);
 
   // Modals
@@ -394,6 +416,7 @@ export default function AssessmentPage() {
     try {
       const res = await getStudentReportCard(token, rcStudentId, rcTermId || undefined);
       setRcSubjects(res.subjects);
+      setRcTermResult(rcTermId && res.termResults.length === 1 ? res.termResults[0] : null);
     } catch (err) {
       showError(err);
     } finally {
@@ -935,12 +958,25 @@ export default function AssessmentPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/dashboard/assessment/${a._id}`}
-                            className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
-                          >
-                            View Scores →
-                          </Link>
+                          <div className="flex items-center justify-end gap-3">
+                            <Link
+                              href={`/dashboard/assessment/${a._id}`}
+                              className="text-xs font-semibold text-[var(--krakye-purple)] hover:underline whitespace-nowrap"
+                            >
+                              View Scores →
+                            </Link>
+                            {isExamType(a.type) && !hasOtherExam(a) ? null : (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(a)}
+                                aria-label={`Delete ${a.name}`}
+                                title="Delete"
+                                className="rounded-full p-1.5 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1063,7 +1099,7 @@ export default function AssessmentPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           {row.letterGrade ? (
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${gradeBadgeColor(row.letterGrade)}`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${gradeBadgeColor(row.average)}`}>
                               {row.letterGrade}
                             </span>
                           ) : (
@@ -1481,7 +1517,7 @@ export default function AssessmentPage() {
                           </span>
                           {group.letterGrade ? (
                             <span
-                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${gradeBadgeColor(group.letterGrade)}`}
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${gradeBadgeColor(group.percentage)}`}
                             >
                               {group.letterGrade}
                             </span>
@@ -1516,11 +1552,49 @@ export default function AssessmentPage() {
                       </div>
                     </div>
                   ))}
+                  {rcTermResult ? (
+                    <ReportCardNotesEditor
+                      key={`${rcStudentId}:${rcTermResult.termId}`}
+                      term={rcTermResult}
+                      studentId={rcStudentId}
+                    />
+                  ) : !rcTermId ? (
+                    <p className="p-5 text-xs text-[var(--krakye-muted)]">
+                      Choose a term to see attendance, the next term&apos;s date and remarks.
+                    </p>
+                  ) : null}
                 </div>
               )}
             </div>
           </div>
         )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={`Delete ${deleteTarget?.name ?? 'Assessment'}?`}
+        description={
+          deleteTarget?.type === 'midterm'
+            ? 'Do this only if the class isn’t sitting a mid-term in this subject this term. You can add the Mid-Term back later from New Assessment.'
+            : 'It will be removed from this subject. Assessments that already have scores can’t be deleted.'
+        }
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          const token = getAccessToken();
+          if (!token || !deleteTarget) return;
+          setDeleting(true);
+          try {
+            await deleteAssessment(token, deleteTarget._id);
+            toast.success(`${deleteTarget.name} deleted.`);
+            setDeleteTarget(null);
+            await loadAssessmentData();
+          } catch (err) {
+            showActionError(err);
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
 
       <SendBackModal
         target={sendBackTarget}
@@ -1585,6 +1659,24 @@ function CreateAssessmentModal({
   const [weight, setWeight] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [submitting, setSubmitting] = useState(false);
+  // Mid-Term and Exam are offered only if this class subject doesn't already have one that term.
+  const [typeOptions, setTypeOptions] = useState<AssessmentType[]>(() => availableAssessmentTypes([{ type: 'midterm' }, { type: 'exam' }]));
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token || !termId || !classSectionId || !subjectId) return;
+    let active = true;
+    getAssessments(token, { termId, classSectionId, subjectId })
+      .then((response) => {
+        if (!active) return;
+        const options = availableAssessmentTypes(response.assessments);
+        setTypeOptions(options);
+        setType((current) => (options.includes(current) ? current : 'class_test'));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [termId, classSectionId, subjectId]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -1635,7 +1727,7 @@ function CreateAssessmentModal({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Midterm Mathematics"
+              placeholder="e.g. Class Test 1"
               className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
             />
           </div>
@@ -1648,9 +1740,9 @@ function CreateAssessmentModal({
                 onChange={(e) => setType(e.target.value as AssessmentType)}
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm"
               >
-                {Object.entries(TYPE_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
+                {typeOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {TYPE_LABELS[option]}
                   </option>
                 ))}
               </StyledSelect>

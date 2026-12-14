@@ -7,8 +7,10 @@ import {
   Camera,
   Clock,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
+  GraduationCap,
   KeyRound,
   Lock,
   MapPin,
@@ -20,6 +22,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CountryPicker } from '@/components/country-picker';
 import { OnlinePaymentsSettings } from '@/components/fees/online-payments-settings';
+import { GradingScaleSettings } from '@/components/academics/grading-scale-settings';
+import { ExportDataSettings } from '@/components/settings/export-data-settings';
 import { useAdmin } from '@/lib/admin-context';
 import {
   ApiClientError,
@@ -33,10 +37,17 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { TimePicker } from '@/components/time-picker';
 
-type Tab = 'school' | 'payments' | 'profile' | 'security';
+type Tab = 'school' | 'grading' | 'payments' | 'export' | 'profile' | 'security';
 
 function isTab(value: string | null): value is Tab {
-  return value === 'school' || value === 'payments' || value === 'profile' || value === 'security';
+  return (
+    value === 'school' ||
+    value === 'grading' ||
+    value === 'payments' ||
+    value === 'export' ||
+    value === 'profile' ||
+    value === 'security'
+  );
 }
 
 export default function SettingsPage() {
@@ -59,7 +70,8 @@ function SettingsContent() {
     setTab(isTab(searchTab) ? searchTab : 'school');
   }
   // Staff with a role only manage their own profile here.
-  const activeTab: Tab = !isFullAdmin && (tab === 'school' || tab === 'payments') ? 'profile' : tab;
+  const activeTab: Tab =
+    !isFullAdmin && (tab === 'school' || tab === 'grading' || tab === 'payments' || tab === 'export') ? 'profile' : tab;
 
   // --- School tab state ---
   const [schoolName, setSchoolName] = useState(bootstrap?.school.name ?? '');
@@ -322,12 +334,14 @@ function SettingsContent() {
         {(
           [
             { id: 'school', label: 'School', icon: Building2 },
+            { id: 'grading', label: 'Grading', icon: GraduationCap },
             { id: 'payments', label: 'Online Payments', icon: CreditCard },
+            { id: 'export', label: 'Export Data', icon: Download },
             { id: 'profile', label: 'Profile', icon: User },
             { id: 'security', label: 'Security', icon: KeyRound },
           ] as { id: Tab; label: string; icon: typeof User }[]
         )
-          .filter(({ id }) => isFullAdmin || (id !== 'school' && id !== 'payments'))
+          .filter(({ id }) => isFullAdmin || (id !== 'school' && id !== 'grading' && id !== 'payments' && id !== 'export'))
           .map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -776,7 +790,11 @@ function SettingsContent() {
         </form>
       )}
 
+      {activeTab === 'grading' && <GradingScaleSettings />}
+
       {activeTab === 'payments' && <OnlinePaymentsSettings />}
+
+      {activeTab === 'export' && <ExportDataSettings />}
 
       {/* Security Tab */}
       {activeTab === 'security' && (

@@ -20,6 +20,7 @@ import {
   UserCheck,
   UserX,
   X,
+  FileSpreadsheet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -33,6 +34,7 @@ import {
   type FormEvent,
 } from "react";
 import { ConfirmModal } from "@/components/confirm-modal";
+import { BulkImportModal } from "@/components/people/bulk-import-modal";
 import { DatePicker, getTodayYmd } from "@/components/date-picker";
 import {
   ApiClientError,
@@ -79,6 +81,7 @@ export default function TeachersPage() {
   const cardFileInputRef = useRef<HTMLInputElement | null>(null);
   const activeUploadTargetRef = useRef<SchoolMember | null>(null);
 
+  const [importOpen, setImportOpen] = useState(false);
   const loadTeachers = useCallback(async () => {
     const token = getAccessToken();
     if (!token) return;
@@ -302,14 +305,30 @@ export default function TeachersPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm self-start sm:self-auto shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Add Teacher
-          </button>
+          <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border border-white/70 bg-[var(--krakye-purple-deep)] hover:bg-[var(--krakye-purple)] text-white text-xs font-bold transition cursor-pointer shadow-sm"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Import
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Add Teacher
+            </button>
+          </div>
+          <BulkImportModal
+            kind="teachers"
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={() => loadTeachers()}
+          />
         </div>
 
         <BrandBannerIllustration />

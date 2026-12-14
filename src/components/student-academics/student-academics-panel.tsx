@@ -36,12 +36,12 @@ function ordinal(value: number): string {
   return `${value}${suffix}`;
 }
 
-function gradeTone(letter: string | null): string {
-  const first = (letter ?? '').trim().charAt(0).toUpperCase();
-  if (first === 'A') return 'bg-emerald-50 text-emerald-700';
-  if (first === 'B') return 'bg-sky-50 text-sky-700';
-  if (first === 'C') return 'bg-amber-50 text-amber-700';
-  if (!first) return 'bg-gray-100 text-gray-500';
+/** Grade colour from the percentage, so it works on any school's scale (A1, 1, A+...). */
+function gradeTone(percentage: number | null | undefined): string {
+  if (percentage == null) return 'bg-gray-100 text-gray-500';
+  if (percentage >= 80) return 'bg-emerald-50 text-emerald-700';
+  if (percentage >= 70) return 'bg-sky-50 text-sky-700';
+  if (percentage >= 50) return 'bg-amber-50 text-amber-700';
   return 'bg-rose-50 text-rose-700';
 }
 
@@ -340,7 +340,7 @@ function TermTable({ term, showTermName }: { term: TermResults; showTermName: bo
                 </span>
                 <span className="flex justify-center">
                   {subject.letterGrade ? (
-                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${gradeTone(subject.letterGrade)}`}>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${gradeTone(subject.percentage)}`}>
                       {subject.letterGrade}
                     </span>
                   ) : (
