@@ -1588,8 +1588,8 @@ export default function ClassWorkspacePage() {
                 const sub = subjectById.get(slot.subjectId);
                 const teacherId = typeof slot.teacherUserId === 'string'
                   ? slot.teacherUserId
-                  : slot.teacherUserId._id;
-                const t = teacherById.get(teacherId);
+                  : slot.teacherUserId?._id;
+                const t = teacherId ? teacherById.get(teacherId) : undefined;
                 return (
                   <div
                     key={slot._id}
@@ -1602,7 +1602,7 @@ export default function ClassWorkspacePage() {
                       {sub?.name ?? slot.subjectId}
                     </p>
                     <p className="text-[var(--krakye-muted)]">
-                      {t ? `${t.firstName} ${t.lastName}` : ''}
+                      {t ? `${t.firstName} ${t.lastName}` : 'No Teacher Assigned'}
                       {slot.room ? ` · ${slot.room}` : ''}
                     </p>
                   </div>

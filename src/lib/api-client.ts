@@ -3187,7 +3187,7 @@ export interface TimetableSlot {
   termId?: string;
   classSectionId: string;
   subjectId: string;
-  teacherUserId: string | { _id: string; firstName: string; lastName: string };
+  teacherUserId: string | { _id: string; firstName: string; lastName: string } | null;
   dayOfWeek: number;
   startTime: string;
   endTime: string;

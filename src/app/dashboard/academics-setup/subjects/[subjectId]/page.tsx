@@ -1054,8 +1054,8 @@ export default function SubjectProfilePage() {
                 const cls = classById.get(slot.classSectionId);
                 const teacherId = typeof slot.teacherUserId === 'string'
                   ? slot.teacherUserId
-                  : slot.teacherUserId._id;
-                const t = teacherById.get(teacherId);
+                  : slot.teacherUserId?._id;
+                const t = teacherId ? teacherById.get(teacherId) : undefined;
                 return (
                   <div
                     key={slot._id}
@@ -1068,7 +1068,7 @@ export default function SubjectProfilePage() {
                       {cls?.name ?? slot.classSectionId}
                     </p>
                     <p className="text-[var(--krakye-muted)]">
-                      {t ? `${t.firstName} ${t.lastName}` : ''}
+                      {t ? `${t.firstName} ${t.lastName}` : 'No Teacher Assigned'}
                       {slot.room ? ` · ${slot.room}` : ''}
                     </p>
                   </div>
