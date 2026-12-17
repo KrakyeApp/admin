@@ -32,8 +32,8 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   quiz: 'Quiz',
   assignment: 'Assignment',
   midterm: 'Mid-Term',
-  exam: 'End of Term Exam',
-  final_exam: 'End of Term Exam',
+  exam: 'Exam',
+  final_exam: 'Exam',
 };
 
 interface ScoreRow {

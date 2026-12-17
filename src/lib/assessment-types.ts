@@ -1,6 +1,6 @@
 import type { AssessmentType } from '@/lib/api-client';
 
-/** Every subject is given one Mid-Term and one End of Term Exam per term; these are the rest. */
+/** Every subject is given one Mid-Term and one Exam per term; these are the rest. */
 const EVERYDAY_TYPES: AssessmentType[] = ['class_test', 'quiz', 'assignment'];
 
 /** The old "final_exam" type is the same exam. */
