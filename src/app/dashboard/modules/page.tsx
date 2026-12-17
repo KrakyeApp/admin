@@ -97,7 +97,7 @@ const MODULE_META: Record<string, ModuleShowcaseMeta> = {
     gradient: 'from-[#5E17EB] to-blue-600',
     tagline: 'Assessments, bulk grade entry, and termly report cards.',
     highlights: [
-      'Every subject comes with a Mid-Term and End of Term Exam; add class tests, quizzes and assignments',
+      'Every subject comes with a Mid-Term and Exam; add class tests, quizzes and assignments',
       'Enter scores for an entire class with automatic percentage & letter grades',
       'Generate grouped subject report cards per student and term',
     ],

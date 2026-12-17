@@ -1,7 +1,6 @@
 'use client';
 
-import { Award, BookOpen, Info, Sigma, Trophy } from 'lucide-react';
-import Link from 'next/link';
+import { Award, BookOpen, Sigma, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
 import { StyledSelect } from '@/components/styled-select';
@@ -253,20 +252,6 @@ export function StudentAcademicsPanel({
         ))
       )}
 
-      {report?.gradeScale?.length ? (
-        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[var(--krakye-muted)]">
-          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span>
-            SBA is the weighted marks from class tests, quizzes, assignments and mid-terms; Exam is the weighted exam
-            marks; together they make the total out of 100. Grades:{' '}
-            {report.gradeScale.map((band) => `${band.grade} ${band.min}+`).join(' · ')}. Grades and ranks appear once a
-            subject is fully graded and signed off.{' '}
-            <Link href="/dashboard/assessment?tab=report-cards" className="font-semibold text-[var(--krakye-purple)] hover:underline">
-              Open report cards
-            </Link>
-          </span>
-        </p>
-      ) : null}
     </div>
   );
 }

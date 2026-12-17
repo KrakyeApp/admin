@@ -85,6 +85,12 @@ function SettingsContent() {
   const [teacherAttendanceStartTime, setTeacherAttendanceStartTime] = useState(
     bootstrap?.school.settings.teacherAttendanceStartTime ?? '08:00',
   );
+  const [registerRemindersEnabled, setRegisterRemindersEnabled] = useState(
+    bootstrap?.school.settings.registerRemindersEnabled ?? true,
+  );
+  const [registerReminderTime, setRegisterReminderTime] = useState(
+    bootstrap?.school.settings.registerReminderTime ?? '09:00',
+  );
   const [geofenceLatitude, setGeofenceLatitude] = useState(
     bootstrap?.school.settings.teacherAttendanceGeofence?.latitude.toString() ?? '',
   );
@@ -94,6 +100,11 @@ function SettingsContent() {
   const [geofenceRadius, setGeofenceRadius] = useState(
     bootstrap?.school.settings.teacherAttendanceGeofence?.radiusMeters.toString() ?? '100',
   );
+  const [contactPhone, setContactPhone] = useState(bootstrap?.school.contact?.phone ?? '');
+  const [contactWhatsapp, setContactWhatsapp] = useState(bootstrap?.school.contact?.whatsapp ?? '');
+  const [contactEmail, setContactEmail] = useState(bootstrap?.school.contact?.email ?? '');
+  const [contactAddress, setContactAddress] = useState(bootstrap?.school.contact?.address ?? '');
+  const [contactHours, setContactHours] = useState(bootstrap?.school.contact?.officeHours ?? '');
   const [uploadingCrest, setUploadingCrest] = useState(false);
   const [savingSchool, setSavingSchool] = useState(false);
   const crestInputRef = useRef<HTMLInputElement | null>(null);
@@ -120,6 +131,11 @@ function SettingsContent() {
     Promise.resolve().then(() => {
       setSchoolName(bootstrap.school.name ?? '');
       setCrestUrl(bootstrap.school.crestUrl ?? '');
+      setContactPhone(bootstrap.school.contact?.phone ?? '');
+      setContactWhatsapp(bootstrap.school.contact?.whatsapp ?? '');
+      setContactEmail(bootstrap.school.contact?.email ?? '');
+      setContactAddress(bootstrap.school.contact?.address ?? '');
+      setContactHours(bootstrap.school.contact?.officeHours ?? '');
       setCountry(bootstrap.school.settings.country ?? 'GH');
       setCurrency(bootstrap.school.settings.currency ?? 'GHS');
       setTimezone(bootstrap.school.settings.timezone ?? 'Africa/Accra');
@@ -127,6 +143,8 @@ function SettingsContent() {
       setTeacherAttendanceStartTime(
         bootstrap.school.settings.teacherAttendanceStartTime ?? '08:00',
       );
+      setRegisterRemindersEnabled(bootstrap.school.settings.registerRemindersEnabled ?? true);
+      setRegisterReminderTime(bootstrap.school.settings.registerReminderTime ?? '09:00');
       setGeofenceLatitude(
         bootstrap.school.settings.teacherAttendanceGeofence?.latitude.toString() ?? '',
       );
@@ -223,6 +241,13 @@ function SettingsContent() {
       await updateSchoolDetails(token, {
         name: schoolName.trim(),
         crestUrl: crestUrl || null,
+        contact: {
+          phone: contactPhone.trim(),
+          whatsapp: contactWhatsapp.trim(),
+          email: contactEmail.trim(),
+          address: contactAddress.trim(),
+          officeHours: contactHours.trim(),
+        },
         settings: {
           country: country.trim().toUpperCase(),
           currency: currency.trim().toUpperCase(),
@@ -230,6 +255,8 @@ function SettingsContent() {
           academicCalendarType: calendarType,
           teacherAttendanceStartTime,
           teacherAttendanceGeofence,
+          registerRemindersEnabled,
+          registerReminderTime,
         },
       });
       await refreshBootstrap();
@@ -534,6 +561,101 @@ function SettingsContent() {
             <div className="border-t border-[var(--krakye-border)]/70 pt-5 space-y-4">
               <div>
                 <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide">
+                  Contact Details
+                </p>
+                <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                  Parents see these on the Contact School screen in the Parent app, and can call,
+                  message or email the school from there. Leave a field blank to hide it.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div>
+                <label
+                  htmlFor="contactPhone"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  Phone
+                </label>
+                <input
+                  id="contactPhone"
+                  type="tel"
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder="0302 123 456"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="contactWhatsapp"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  WhatsApp
+                </label>
+                <input
+                  id="contactWhatsapp"
+                  type="tel"
+                  value={contactWhatsapp}
+                  onChange={(e) => setContactWhatsapp(e.target.value)}
+                  placeholder="024 000 0000"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="contactEmail"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  Email
+                </label>
+                <input
+                  id="contactEmail"
+                  type="email"
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  placeholder="office@school.edu.gh"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="contactAddress"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  Address
+                </label>
+                <input
+                  id="contactAddress"
+                  type="text"
+                  value={contactAddress}
+                  onChange={(e) => setContactAddress(e.target.value)}
+                  placeholder="12 School Road, Accra"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="contactHours"
+                  className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                >
+                  Office Hours
+                </label>
+                <input
+                  id="contactHours"
+                  type="text"
+                  value={contactHours}
+                  onChange={(e) => setContactHours(e.target.value)}
+                  placeholder="Mon to Fri, 7:30am to 4pm"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
+                />
+              </div>
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--krakye-border)]/70 pt-5 space-y-4">
+              <div>
+                <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide">
                   Teacher Attendance
                 </p>
                 <p className="text-xs text-[var(--krakye-muted)] mt-1">
@@ -621,6 +743,56 @@ function SettingsContent() {
                 Check-ins after the Late After time are marked late. Leave both coordinates blank to
                 allow check-in without location verification.
               </p>
+            </div>
+
+            <div className="border-t border-[var(--krakye-border)]/70 pt-5 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide">
+                    Daily Register Reminder
+                  </p>
+                  <p className="text-xs text-[var(--krakye-muted)] mt-1">
+                    Every school weekday, class teachers who have not recorded the register by this
+                    time get a reminder on their phone. Weekends, holidays and days outside a term are
+                    skipped.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={registerRemindersEnabled}
+                  aria-label="Daily register reminder"
+                  onClick={() => setRegisterRemindersEnabled((on) => !on)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition cursor-pointer ${
+                    registerRemindersEnabled ? 'bg-[var(--krakye-purple)]' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      registerRemindersEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div
+                  className={registerRemindersEnabled ? '' : 'pointer-events-none opacity-50'}
+                  aria-disabled={!registerRemindersEnabled}
+                >
+                  <label
+                    htmlFor="registerReminderTime"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    Remind At
+                  </label>
+                  <TimePicker
+                    id="registerReminderTime"
+                    value={registerReminderTime}
+                    onChange={setRegisterReminderTime}
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="flex justify-end pt-1">

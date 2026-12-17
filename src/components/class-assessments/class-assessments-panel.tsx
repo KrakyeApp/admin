@@ -26,8 +26,8 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   quiz: 'Quiz',
   assignment: 'Assignment',
   midterm: 'Mid-Term',
-  exam: 'End of Term Exam',
-  final_exam: 'End of Term Exam',
+  exam: 'Exam',
+  final_exam: 'Exam',
 };
 
 const WORKFLOW_STAGE: Record<GradeSignoffWorkflow['status'], string> = {
@@ -594,7 +594,7 @@ export function ClassAssessmentsPanel({
                   studentColumn<ClassResultsRow>(),
                   ...(subjectResults.assessments ?? []).map<Column<ClassResultsRow>>((assessment) => ({
                     key: assessment._id,
-                    title: `${assessment.name} (${formatScore(assessment.weight)})`,
+                    title: assessment.name,
                     width: 110,
                     align: 'right',
                     render: (row) => {

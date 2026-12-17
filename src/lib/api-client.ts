@@ -169,12 +169,16 @@ export interface BootstrapResponse {
     code: string;
     slug: string;
     crestUrl?: string;
+    /** How parents reach the school, shown in the Parent app. */
+    contact?: SchoolContact;
     settings: {
       country?: string;
       timezone: string;
       currency: string;
       academicCalendarType: 'terms' | 'semesters';
       teacherAttendanceStartTime?: string;
+      registerRemindersEnabled?: boolean;
+      registerReminderTime?: string;
       teacherAttendanceGeofence?: {
         latitude: number;
         longitude: number;
@@ -558,6 +562,10 @@ export interface SubscriptionInfo {
   graceEndsAt: string | null;
   daysRemaining: number;
   graceDaysRemaining: number;
+  /** Set when Standard was paid during the trial: Pro modules stay on until this date. */
+  proModulesUntil?: string | null;
+  /** The switched-on modules that lock at proModulesUntil, by name. */
+  proModulesLocking?: string[];
 }
 
 export interface SubscriptionPlan {
@@ -641,15 +649,27 @@ export function verifyBillingPayment(
   });
 }
 
+export interface SchoolContact {
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  address?: string;
+  officeHours?: string;
+}
+
 export interface UpdateSchoolDetailsRequest {
   name?: string;
   crestUrl?: string | null;
+  /** An empty string clears a field. */
+  contact?: SchoolContact;
   settings?: {
     country?: string;
     timezone?: string;
     currency?: string;
     academicCalendarType?: 'terms' | 'semesters';
     teacherAttendanceStartTime?: string;
+    registerRemindersEnabled?: boolean;
+    registerReminderTime?: string;
     teacherAttendanceGeofence?: {
       latitude: number;
       longitude: number;
@@ -2685,7 +2705,7 @@ export function getAssessments(
   });
 }
 
-/** Deletes an assessment with no scores yet. The End of Term Exam can't be deleted. */
+/** Deletes an assessment with no scores yet. The Exam can't be deleted. */
 export function deleteAssessment(accessToken: string, assessmentId: string): Promise<{ deleted: boolean }> {
   return apiRequest<{ deleted: boolean }>(`/api/v1/academics/assessments/${encodeURIComponent(assessmentId)}`, {
     method: 'DELETE',
@@ -2788,6 +2808,24 @@ export function approveGradeSignoff(
 }
 
 /** Reopens a signed-off subject so its teacher can correct it; the teacher is notified. */
+export interface GradeSignoffReminderResult {
+  reminded: { teacherUserId: string; teacherName: string; tasks: string[]; phonesReached: number }[];
+  skipped: { teacherUserId: string; teacherName: string; reason: 'recently_reminded' }[];
+  subjectsWithoutTeacher: number;
+}
+
+/** Reminds every teacher who still has grades to enter, sign off or review for the term. */
+export function remindGradeSignoffs(
+  accessToken: string,
+  payload: { termId: string },
+): Promise<GradeSignoffReminderResult> {
+  return apiRequest<GradeSignoffReminderResult>('/api/v1/academics/grade-signoffs/remind', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
 export function sendBackGradeSignoff(
   accessToken: string,
   payload: { termId: string; classSectionId: string; subjectId: string; note?: string },

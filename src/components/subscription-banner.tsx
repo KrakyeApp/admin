@@ -9,6 +9,7 @@ import type { SubscriptionInfo } from '@/lib/api-client';
 /** Days before the end of a trial or paid year when the reminder banner appears. */
 const TRIAL_REMINDER_DAYS = 7;
 const RENEWAL_REMINDER_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Tone = 'info' | 'warning' | 'danger';
 
@@ -34,6 +35,13 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** "Library", "Library and Clubs", "Library, Clubs and HR", "Library, Clubs, HR and 2 more". */
+function moduleList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? 'Pro modules';
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+}
+
 interface BannerContent {
   tone: Tone;
   message: string;
@@ -41,7 +49,7 @@ interface BannerContent {
   dismissible: boolean;
 }
 
-export function getBannerContent(sub: SubscriptionInfo): BannerContent | null {
+export function getBannerContent(sub: SubscriptionInfo, now: number): BannerContent | null {
   switch (sub.status) {
     case 'trialing':
       if (sub.daysRemaining > TRIAL_REMINDER_DAYS) return null;
@@ -55,6 +63,22 @@ export function getBannerContent(sub: SubscriptionInfo): BannerContent | null {
         dismissible: true,
       };
     case 'active':
+      if (sub.proModulesUntil) {
+        // Paid for Standard during the trial. Lead with what is paid, so it never reads as if
+        // the school still owes money; then say exactly which modules switch off, and when.
+        const lockAt = new Date(sub.proModulesUntil);
+        const daysLeft = Math.max(0, Math.ceil((lockAt.getTime() - now) / DAY_MS));
+        if (daysLeft > TRIAL_REMINDER_DAYS) return null;
+        const names = sub.proModulesLocking ?? [];
+        const day = lockAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        const one = names.length === 1;
+        return {
+          tone: 'info',
+          message: `Your ${sub.planName} plan is paid and starts on ${day}. That day, ${moduleList(names)} ${one ? 'switches' : 'switch'} off, because ${sub.planName} doesn't include ${one ? 'it' : 'them'}. Nothing is deleted.`,
+          cta: 'Upgrade to Pro',
+          dismissible: true,
+        };
+      }
       if (sub.daysRemaining > RENEWAL_REMINDER_DAYS) return null;
       return {
         tone: 'info',
@@ -86,9 +110,11 @@ export function getBannerContent(sub: SubscriptionInfo): BannerContent | null {
 export function SubscriptionBanner({ subscription }: { subscription?: SubscriptionInfo }) {
   const pathname = usePathname();
   const [dismissedStatus, setDismissedStatus] = useState<string | null>(null);
+  // Read once per mount: the banner only needs the day, not a ticking clock.
+  const [now] = useState(() => Date.now());
 
   if (!subscription) return null;
-  const content = getBannerContent(subscription);
+  const content = getBannerContent(subscription, now);
   if (!content) return null;
   if (content.dismissible && dismissedStatus === subscription.status) return null;
 

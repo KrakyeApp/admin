@@ -237,7 +237,13 @@ export default function BillingPage() {
             label="Current plan"
             value={sub.isTrial ? 'Free trial' : sub.planName}
             icon={<Crown />}
-            description={sub.isTrial ? 'Every module is unlocked during the trial.' : 'Billed yearly'}
+            description={
+              sub.isTrial
+                ? 'Every module is unlocked during the trial.'
+                : sub.proModulesUntil
+                  ? `Paid. Starts on ${formatDate(sub.proModulesUntil)}, when ${(sub.proModulesLocking ?? []).join(', ') || 'Pro modules'} switch off.`
+                  : 'Billed yearly'
+            }
           />
           <KpiCard
             label="Status"

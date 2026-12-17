@@ -8,6 +8,7 @@ import {
   Award,
   BookOpen,
   ChevronRight,
+  BellRing,
   ClipboardCheck,
   FileSpreadsheet,
   Loader2,
@@ -41,6 +42,7 @@ import {
   getSubjects,
   getTerms,
   releaseGradeSignoff,
+  remindGradeSignoffs,
   type AcademicYear,
   type Assessment,
   type AssessmentType,
@@ -57,6 +59,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { availableAssessmentTypes, isExamType } from '@/lib/assessment-types';
 import { toast } from '@/lib/toast';
+import { useAdmin } from '@/lib/admin-context';
 
 type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
 
@@ -65,8 +68,8 @@ const TYPE_LABELS: Record<AssessmentType, string> = {
   quiz: 'Quiz',
   assignment: 'Assignment',
   midterm: 'Mid-Term',
-  exam: 'End of Term Exam',
-  final_exam: 'End of Term Exam',
+  exam: 'Exam',
+  final_exam: 'Exam',
 };
 
 const WORKFLOW_STATUS_LABELS: Record<string, string> = {
@@ -94,6 +97,22 @@ const RESULT_STATUS_COPY: Record<ClassResultsResponse['status'], string> = {
   released: 'Released.',
 };
 
+/**
+ * The term to open the page on: the one in session today, else the one marked current, else the
+ * latest that has started (in the holidays, the term that just ended).
+ */
+function getDefaultTermId(terms: Term[]): string {
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    getInSessionTermId(terms)
+    || terms.find((term) => term.isCurrent)?._id
+    || [...terms]
+      .filter((term) => term.startDate.slice(0, 10) <= today)
+      .sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?._id
+    || ''
+  );
+}
+
 function getInSessionTermId(terms: Term[]): string {
   const today = new Date().toISOString().slice(0, 10);
   return terms.find((term) => {
@@ -110,6 +129,10 @@ function errorText(err: unknown) {
 export default function AssessmentPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AssessmentTab>('assessments');
+  const { bootstrap } = useAdmin();
+  const isFullAdmin = bootstrap?.user.role === 'school_admin';
+  const [remindOpen, setRemindOpen] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -144,7 +167,7 @@ export default function AssessmentPage() {
   } | null>(null);
   const [approveTarget, setApproveTarget] = useState<GradeSignoffWorkflow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Assessment | null>(null);
-  /** A subject's last End of Term Exam stays; an extra one (from before one per subject) can go. */
+  /** A subject's last Exam stays; an extra one (from before one per subject) can go. */
   const hasOtherExam = (assessment: Assessment) =>
     assessments.some(
       (other) =>
@@ -184,6 +207,19 @@ export default function AssessmentPage() {
   const classSubjectsKey = `${selectedYearId}:${filterClassId}`;
   const classSubjectsLoading = Boolean(filterClassId && selectedYearId)
     && classSubjectsLoadedFor !== classSubjectsKey;
+
+  // Gradebooks still waiting on a teacher: subjects to sign off, and signed-off ones the class
+  // teacher has not reviewed. Classes the office has approved are done.
+  const pendingGradebooks = useMemo(
+    () =>
+      gradeWorkflows
+        .filter((w) => w.status === 'awaiting_subject_signoffs' || w.status === 'awaiting_class_teacher')
+        .reduce(
+          (total, w) => total + w.subjects.filter((s) => !s.signedOff || !s.classTeacherSignedOff).length,
+          0,
+        ),
+    [gradeWorkflows],
+  );
 
   const showSuccess = (text: string) => toast.success(text);
 
@@ -248,13 +284,13 @@ export default function AssessmentPage() {
         setTerms(trmRes.terms);
         setClasses(clsRes.classes);
         setFilterTermId((prev) =>
-          prev && trmRes.terms.some((t) => t._id === prev) ? prev : '',
+          prev && trmRes.terms.some((t) => t._id === prev) ? prev : getDefaultTermId(trmRes.terms),
         );
         setFilterClassId((prev) =>
           prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
         );
         setRcTermId((prev) =>
-          prev && trmRes.terms.some((t) => t._id === prev) ? prev : '',
+          prev && trmRes.terms.some((t) => t._id === prev) ? prev : getDefaultTermId(trmRes.terms),
         );
         setRcClassId((prev) =>
           prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
@@ -1119,10 +1155,24 @@ export default function AssessmentPage() {
         ) : activeTab === 'sign-offs' ? (
           <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-gray-100">
-              <h2 className="text-base font-bold text-gray-900">Term Grade Approvals</h2>
-              <p className="text-xs text-gray-500 mt-1">
-                Review subject-by-subject sign-offs, approve completed gradebooks, then release results when ready.
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Term Grade Approvals</h2>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Review subject-by-subject sign-offs, approve completed gradebooks, then release results when ready.
+                  </p>
+                </div>
+                {isFullAdmin && filterTermId && !signoffLoading && pendingGradebooks > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setRemindOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs font-semibold text-[var(--krakye-purple)] hover:bg-purple-50 transition cursor-pointer"
+                  >
+                    <BellRing className="w-3.5 h-3.5" />
+                    Remind Teachers
+                  </button>
+                ) : null}
+              </div>
             </div>
             {signoffLoading ? (
               <div className="flex items-center justify-center py-16">
@@ -1592,6 +1642,44 @@ export default function AssessmentPage() {
             showActionError(err);
           } finally {
             setDeleting(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        open={remindOpen}
+        title="Remind Teachers?"
+        description={`Teachers with grades still to enter, sign off or review for ${terms.find((term) => term._id === filterTermId)?.name ?? 'this term'} get a reminder on their phone and in their notifications. ${pendingGradebooks} ${pendingGradebooks === 1 ? 'gradebook is' : 'gradebooks are'} still waiting on a teacher.`}
+        confirmLabel="Send Reminders"
+        busyLabel="Sending..."
+        busy={reminding}
+        onCancel={() => setRemindOpen(false)}
+        onConfirm={async () => {
+          const token = getAccessToken();
+          if (!token || !filterTermId) return;
+          setReminding(true);
+          try {
+            const result = await remindGradeSignoffs(token, { termId: filterTermId });
+            const count = result.reminded.length;
+            const noPhone = result.reminded.filter((r) => r.phonesReached === 0).length;
+            const unassigned = result.subjectsWithoutTeacher
+              ? ` ${result.subjectsWithoutTeacher} ${result.subjectsWithoutTeacher === 1 ? 'subject has' : 'subjects have'} no teacher, so no one was reminded about ${result.subjectsWithoutTeacher === 1 ? 'it' : 'them'}.`
+              : '';
+            if (count === 0 && result.skipped.length > 0) {
+              toast.info(`Those teachers were reminded in the last hour. Try again later.${unassigned}`);
+            } else if (count === 0) {
+              toast.info(unassigned.trim() || 'Every gradebook is already signed off.');
+            } else {
+              const phoneNote = noPhone
+                ? ` ${noPhone} ${noPhone === 1 ? 'has' : 'have'} no phone with notifications on, so they will see it in the app.`
+                : '';
+              toast.success(`Reminded ${count} ${count === 1 ? 'teacher' : 'teachers'}.${phoneNote}${unassigned}`);
+            }
+            setRemindOpen(false);
+          } catch (err) {
+            showActionError(err);
+          } finally {
+            setReminding(false);
           }
         }}
       />
