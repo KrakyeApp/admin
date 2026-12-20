@@ -36,6 +36,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { TimePicker } from '@/components/time-picker';
+import { SchoolLocationPicker } from '@/components/school-location-picker';
 
 type Tab = 'school' | 'grading' | 'payments' | 'export' | 'profile' | 'security';
 
@@ -100,6 +101,14 @@ function SettingsContent() {
   const [geofenceRadius, setGeofenceRadius] = useState(
     bootstrap?.school.settings.teacherAttendanceGeofence?.radiusMeters.toString() ?? '100',
   );
+  // The pin on the map, once both coordinates are valid numbers.
+  const geofencePoint = (() => {
+    const lat = Number(geofenceLatitude);
+    const lng = Number(geofenceLongitude);
+    if (!geofenceLatitude.trim() || !geofenceLongitude.trim()) return null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { latitude: lat, longitude: lng };
+  })();
   const [contactPhone, setContactPhone] = useState(bootstrap?.school.contact?.phone ?? '');
   const [contactWhatsapp, setContactWhatsapp] = useState(bootstrap?.school.contact?.whatsapp ?? '');
   const [contactEmail, setContactEmail] = useState(bootstrap?.school.contact?.email ?? '');
@@ -393,7 +402,7 @@ function SettingsContent() {
           className="bg-[var(--krakye-surface)] rounded-2xl border border-[var(--krakye-border)] overflow-hidden lg:grid lg:grid-cols-[220px_minmax(0,1fr)]"
         >
           {/* School Crest section */}
-          <div className="p-6 border-b lg:border-b-0 lg:border-r border-[var(--krakye-border)]/70 lg:flex lg:flex-col lg:items-center lg:justify-center lg:text-center">
+          <div className="p-6 border-b lg:border-b-0 lg:border-r border-[var(--krakye-border)]/70 lg:flex lg:flex-col lg:items-center lg:justify-start lg:text-center">
             <p className="text-xs font-semibold text-[var(--krakye-text)] tracking-wide mb-4">
               School Crest
             </p>
@@ -663,7 +672,7 @@ function SettingsContent() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="teacherAttendanceStartTime"
@@ -678,13 +687,36 @@ function SettingsContent() {
                     onChange={setTeacherAttendanceStartTime}
                   />
                 </div>
-                <div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)]">
+                  <MapPin className="w-3.5 h-3.5" />
+                  School Location
+                </p>
+                <SchoolLocationPicker
+                  latitude={geofencePoint?.latitude ?? null}
+                  longitude={geofencePoint?.longitude ?? null}
+                  radiusMeters={Number(geofenceRadius)}
+                  onChange={(lat, lng) => {
+                    setGeofenceLatitude(String(lat));
+                    setGeofenceLongitude(String(lng));
+                  }}
+                  onClear={() => {
+                    setGeofenceLatitude('');
+                    setGeofenceLongitude('');
+                  }}
+                />
+              </div>
+
+              {/* The radius only means something once the school is on the map. */}
+              {geofencePoint ? (
+                <div className="max-w-xs">
                   <label
                     htmlFor="geofenceRadius"
                     className="flex items-center gap-1.5 text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
                   >
-                    <MapPin className="w-3.5 h-3.5" />
-                    Geofence Radius (Metres)
+                    Check-In Radius (Metres)
                   </label>
                   <input
                     id="geofenceRadius"
@@ -694,10 +726,19 @@ function SettingsContent() {
                     step="1"
                     value={geofenceRadius}
                     onChange={(e) => setGeofenceRadius(e.target.value)}
-                    disabled={!geofenceLatitude.trim() && !geofenceLongitude.trim()}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition disabled:opacity-50"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                   />
+                  <p className="mt-1.5 text-xs text-[var(--krakye-muted)]">
+                    How far from the pin teachers can check in. 100 m suits most schools.
+                  </p>
                 </div>
+              ) : null}
+
+              <details className="group">
+                <summary className="cursor-pointer text-xs font-semibold text-[var(--krakye-purple)] hover:underline">
+                  Enter coordinates instead
+                </summary>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
                     htmlFor="geofenceLatitude"
@@ -718,7 +759,7 @@ function SettingsContent() {
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                   />
                 </div>
-                <div>
+                  <div>
                   <label
                     htmlFor="geofenceLongitude"
                     className="block text-xs font-semibold text-[var(--krakye-text)] mb-1.5"
@@ -738,10 +779,11 @@ function SettingsContent() {
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[var(--krakye-border)] bg-[var(--krakye-tint)]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--krakye-purple)]/25 focus:border-[var(--krakye-purple)] transition"
                   />
                 </div>
-              </div>
+                </div>
+              </details>
               <p className="text-xs text-[var(--krakye-muted)]">
-                Check-ins after the Late After time are marked late. Leave both coordinates blank to
-                allow check-in without location verification.
+                Check-ins after the Late After time are marked late. With no school location set,
+                teachers can check in without location verification.
               </p>
             </div>
 
