@@ -114,12 +114,22 @@ export interface AttendanceFilterContextProps {
   initialDate?: string;
 }
 
+type AttendanceCounts = {
+  total: number;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  /** Set when `total` is everyone who should be marked: how many have no mark yet. */
+  unmarked?: number;
+};
+
 function AttendanceKpiRow({
   summary,
   totalLabel,
   contextLabel,
 }: {
-  summary: { total: number; present: number; absent: number; late: number; excused: number };
+  summary: AttendanceCounts;
   totalLabel: string;
   contextLabel: string;
 }) {
@@ -133,7 +143,7 @@ function AttendanceKpiRow({
         label={totalLabel}
         value={summary.total}
         icon={<Users />}
-        description={contextLabel}
+        description={summary.unmarked !== undefined ? `${summary.unmarked} unmarked · ${contextLabel}` : contextLabel}
         className="min-w-0"
       />
       <KpiCard
@@ -206,11 +216,11 @@ function AttendanceDonutPanel({
   trendSeries,
   subjectLabel,
 }: {
-  summary: { total: number; present: number; absent: number; late: number; excused: number };
+  summary: AttendanceCounts;
   trendSeries: TrendPoint[];
   subjectLabel: string;
 }) {
-  const [hoveredKey, setHoveredKey] = useState<AttendanceStatus | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<AttendanceStatus | 'unmarked' | null>(null);
   const [hoveredRateIndex, setHoveredRateIndex] = useState<number | null>(null);
   const total = summary.total;
   const attendanceRate =
@@ -219,7 +229,7 @@ function AttendanceDonutPanel({
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
   const segments: Array<{
-    key: AttendanceStatus;
+    key: AttendanceStatus | 'unmarked';
     label: string;
     count: number;
     color: string;
@@ -258,6 +268,17 @@ function AttendanceDonutPanel({
       dotClass: 'bg-slate-300',
       baseWidth: 16,
     },
+    // Only when the total is everyone who should be marked (a teacher roll call for one day).
+    ...(summary.unmarked !== undefined
+      ? [{
+          key: 'unmarked' as const,
+          label: 'Unmarked',
+          count: summary.unmarked,
+          color: '#E5E7EB',
+          dotClass: 'bg-gray-200 border border-gray-300',
+          baseWidth: 14,
+        }]
+      : []),
   ];
 
   let accumulatedDash = 0;
@@ -1311,7 +1332,8 @@ interface TeacherRow {
   lastName: string;
   email?: string;
   photoUrl?: string;
-  status: AttendanceStatus;
+  /** Null until someone marks this teacher (by check-in or here): never assumed present. */
+  status: AttendanceStatus | null;
   checkInTime: string;
   remarks: string;
 }
@@ -1325,6 +1347,16 @@ interface TeacherHistoryRow {
   status: AttendanceStatus;
   checkInTime: string;
   remarks: string;
+}
+
+/** One day's roll call over every teacher: each mark counted, the rest unmarked. */
+function rollCallCounts(rows: TeacherRow[]): AttendanceCounts {
+  const counts = { total: rows.length, present: 0, absent: 0, late: 0, excused: 0, unmarked: 0 };
+  for (const row of rows) {
+    if (row.status === null) counts.unmarked += 1;
+    else counts[row.status] += 1;
+  }
+  return counts;
 }
 
 export function TeacherAttendanceTab({
@@ -1341,7 +1373,7 @@ export function TeacherAttendanceTab({
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [rows, setRows] = useState<TeacherRow[]>([]);
   const [historyRows, setHistoryRows] = useState<TeacherHistoryRow[]>([]);
-  const [savedSummary, setSavedSummary] = useState({
+  const [savedSummary, setSavedSummary] = useState<AttendanceCounts>({
     total: 0,
     present: 0,
     absent: 0,
@@ -1409,7 +1441,8 @@ export function TeacherAttendanceTab({
     Promise.resolve().then(() => {
       setLoadingTeachers(true);
       getMembers(token, 'teacher')
-        .then(({ members }) => setTeachers(members))
+        // The roll call is for teachers still at the school.
+        .then(({ members }) => setTeachers(members.filter((m) => m.status === 'active')))
         .catch((e: Error) => setError(e.message))
         .finally(() => setLoadingTeachers(false));
     });
@@ -1425,11 +1458,6 @@ export function TeacherAttendanceTab({
       if (isMarkable) {
         getTeacherAttendance(token, date)
           .then(({ records }) => {
-            const counts = { total: records.length, present: 0, absent: 0, late: 0, excused: 0 };
-            for (const r of records) {
-              if (r.status in counts) counts[r.status as keyof typeof counts]++;
-            }
-            setSavedSummary(counts);
             const recordMap = new Map(
               (records as TeacherAttendanceRecord[]).map((r) => [
                 typeof r.teacherUserId === 'string' ? r.teacherUserId : r.teacherUserId._id,
@@ -1437,22 +1465,22 @@ export function TeacherAttendanceTab({
               ]),
             );
             setHistoryRows([]);
-            setRows(
-              teachers.map((t) => {
-                const existing = recordMap.get(t.userId);
-                return {
-                  userId: t.userId,
-                  membershipId: t.membershipId,
-                  firstName: t.firstName,
-                  lastName: t.lastName,
-                  email: t.email,
-                  photoUrl: t.photoUrl,
-                  status: existing?.status ?? 'present',
-                  checkInTime: existing?.checkInTime ?? '',
-                  remarks: existing?.remarks ?? '',
-                };
-              }),
-            );
+            const nextRows: TeacherRow[] = teachers.map((t) => {
+              const existing = recordMap.get(t.userId);
+              return {
+                userId: t.userId,
+                membershipId: t.membershipId,
+                firstName: t.firstName,
+                lastName: t.lastName,
+                email: t.email,
+                photoUrl: t.photoUrl,
+                status: existing?.status ?? null,
+                checkInTime: existing?.checkInTime ?? '',
+                remarks: existing?.remarks ?? '',
+              };
+            });
+            setRows(nextRows);
+            setSavedSummary(rollCallCounts(nextRows));
           })
           .catch(() => {
             setSavedSummary({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
@@ -1465,7 +1493,7 @@ export function TeacherAttendanceTab({
                 lastName: t.lastName,
                 email: t.email,
                 photoUrl: t.photoUrl,
-                status: 'present',
+                status: null,
                 checkInTime: '',
                 remarks: '',
               })),
@@ -1518,8 +1546,10 @@ export function TeacherAttendanceTab({
   const summary = savedSummary;
   const trendSeries = useMemo(() => buildAttendanceTrendSeries(trendRecords), [trendRecords]);
 
+  const markedRows = rows.filter((r): r is TeacherRow & { status: AttendanceStatus } => r.status !== null);
+
   const handleSave = async () => {
-    if (!isMarkable || rows.length === 0 || holiday) return;
+    if (!isMarkable || markedRows.length === 0 || holiday) return;
     const token = getAccessToken();
     if (!token) return;
     setSaving(true);
@@ -1527,18 +1557,15 @@ export function TeacherAttendanceTab({
     try {
       await markTeacherAttendance(token, {
         date,
-        records: rows.map((r) => ({
+        // Only the teachers someone marked; the rest stay unmarked.
+        records: markedRows.map((r) => ({
           teacherUserId: r.userId,
           status: r.status,
           checkInTime: r.checkInTime || undefined,
           remarks: r.remarks || undefined,
         })),
       });
-      const counts = { total: rows.length, present: 0, absent: 0, late: 0, excused: 0 };
-      for (const r of rows) {
-        if (r.status in counts) counts[r.status as keyof typeof counts]++;
-      }
-      setSavedSummary(counts);
+      setSavedSummary(rollCallCounts(rows));
       void loadTrend();
       toast.success('Attendance saved.');
     } catch (e) {
@@ -1560,7 +1587,7 @@ export function TeacherAttendanceTab({
       {!holiday && (
         <AttendanceKpiRow
           summary={summary}
-          totalLabel="Records marked"
+          totalLabel={isMarkable ? 'Teachers' : 'Records marked'}
           contextLabel={contextLabel}
         />
       )}
@@ -1643,7 +1670,7 @@ export function TeacherAttendanceTab({
         <AttendanceDonutPanel
           summary={summary}
           trendSeries={trendSeries}
-          subjectLabel="records"
+          subjectLabel={isMarkable ? 'teachers' : 'records'}
         />
       )}
 
@@ -1657,7 +1684,7 @@ export function TeacherAttendanceTab({
                   ? `${rows.length} teacher${rows.length !== 1 ? 's' : ''}`
                   : `${historyRows.length} attendance record${historyRows.length !== 1 ? 's' : ''}`}
             </h3>
-            {!loading && isMarkable && rows.length > 0 && savedSummary.total === 0 && !holiday && (
+            {!loading && isMarkable && rows.length > 0 && savedSummary.unmarked === rows.length && !holiday && (
               <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
                 Not yet saved for {date}
               </span>
@@ -1755,12 +1782,16 @@ export function TeacherAttendanceTab({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-gray-50/90">
                 <tr>
                   <th className="w-12 px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">#</th>
                   <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Teacher</th>
-                  <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Status</th>
+                  {STATUS_OPTIONS.map((s) => (
+                    <th key={s.value} className="w-20 px-2 py-2.5 text-center text-xs font-semibold text-gray-500 whitespace-nowrap">
+                      {s.label}
+                    </th>
+                  ))}
                   <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Check-In</th>
                   <th className="px-4 py-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Remark</th>
                 </tr>
@@ -1789,27 +1820,20 @@ export function TeacherAttendanceTab({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-1.5">
-                        {STATUS_OPTIONS.map((s) => (
-                          <button
-                            key={s.value}
-                            type="button"
-                            onClick={() => updateRow(row.userId, 'status', s.value)}
-                            disabled={Boolean(holiday)}
-                            className={`whitespace-nowrap px-3 py-1 rounded-full border text-[11px] font-semibold transition cursor-pointer ${
-                              row.status !== s.value
-                                ? 'bg-gray-50 border-gray-200/80 text-gray-500 hover:text-gray-700 hover:bg-white'
-                                : savedSummary.total > 0
-                                  ? s.activeClass
-                                  : 'bg-white border-dashed border-gray-400 text-gray-700'
-                            }`}
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
+                    {STATUS_OPTIONS.map((s) => (
+                      <td key={s.value} className="px-2 py-3 text-center">
+                        <input
+                          type="radio"
+                          name={`teacher-status-${row.userId}`}
+                          value={s.value}
+                          checked={row.status === s.value}
+                          onChange={() => updateRow(row.userId, 'status', s.value)}
+                          disabled={Boolean(holiday)}
+                          aria-label={`${row.firstName} ${row.lastName}: ${s.label}`}
+                          className="h-4 w-4 cursor-pointer accent-[var(--krakye-purple)] disabled:cursor-not-allowed"
+                        />
+                      </td>
+                    ))}
                     <td className="px-4 py-3">
                       <div className={`w-32 ${holiday ? 'pointer-events-none opacity-50' : ''}`}>
                         <TimePicker
@@ -1843,8 +1867,8 @@ export function TeacherAttendanceTab({
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving || Boolean(holiday)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold rounded-full transition cursor-pointer shadow-sm"
+              disabled={saving || Boolean(holiday) || markedRows.length === 0}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-full transition cursor-pointer shadow-sm"
             >
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

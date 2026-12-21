@@ -4,14 +4,25 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import { StudentAttendanceTab, TeacherAttendanceTab } from '@/components/attendance/attendance-panels';
 import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
 import { CalendarCheck, GraduationCap, Users } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { getAcademicYears, getTerms, type AcademicYear, type Term } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 
 type Tab = 'students' | 'teachers';
 
 export default function AttendancePage() {
-  const [activeTab, setActiveTab] = useState<Tab>('students');
+  return (
+    <Suspense fallback={null}>
+      <AttendanceContent />
+    </Suspense>
+  );
+}
+
+function AttendanceContent() {
+  // The dashboard's attendance card links here with ?tab=teachers when it was showing teachers.
+  const linkedTab = useSearchParams().get('tab');
+  const [activeTab, setActiveTab] = useState<Tab>(linkedTab === 'teachers' ? 'teachers' : 'students');
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [selectedYearId, setSelectedYearId] = useState('');

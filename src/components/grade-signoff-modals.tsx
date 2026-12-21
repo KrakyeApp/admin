@@ -21,7 +21,11 @@ const cancelClass =
 const confirmClass =
   'inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60';
 
-/** Confirms sending a signed-off subject back to its teacher, with an optional note for them. */
+/**
+ * Sends a signed-off subject back, with a comment: to its teacher to correct and sign off again,
+ * or (once the class teacher has reviewed it) to the class teacher to look at again. The comment
+ * joins the subject's review conversation, which both teachers see.
+ */
 export function SendBackModal({
   target,
   onClose,
@@ -32,12 +36,23 @@ export function SendBackModal({
   onDone: () => void | Promise<void>;
 }) {
   const [note, setNote] = useState('');
+  const [to, setTo] = useState<'subject_teacher' | 'class_teacher'>('subject_teacher');
   const [busy, setBusy] = useState(false);
+
+  const classTeacherName = target?.workflow.classTeacher?.name ?? 'The class teacher';
+  const canPickClassTeacher = Boolean(target?.subject.canSendBackToClassTeacher);
+  const sendTo = canPickClassTeacher ? to : 'subject_teacher';
+
+  function close() {
+    setNote('');
+    setTo('subject_teacher');
+    onClose();
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const token = getAccessToken();
-    if (!token || !target) return;
+    if (!token || !target || !note.trim()) return;
     const { workflow, subject } = target;
     setBusy(true);
     try {
@@ -45,63 +60,101 @@ export function SendBackModal({
         termId: workflow.termId,
         classSectionId: workflow.classSectionId,
         subjectId: subject.subjectId,
-        ...(note.trim() ? { note: note.trim() } : {}),
+        to: sendTo,
+        note: note.trim(),
       });
-      toast.success(`Review requested from ${subject.teacherName} for ${subject.subjectName}. They've been notified.`);
+      toast.success(
+        sendTo === 'class_teacher'
+          ? `${subject.subjectName} returned to ${classTeacherName}. They've been notified.`
+          : `${subject.subjectName} sent back to ${subject.teacherName}. They've been notified.`,
+      );
       setNote('');
+      setTo('subject_teacher');
       await onDone();
     } catch (error) {
-      toast.error(errorText(error, "The review couldn't be requested. Try again."));
+      toast.error(errorText(error, "It couldn't be sent back. Try again."));
     } finally {
       setBusy(false);
     }
   }
 
+  const option = (value: 'subject_teacher' | 'class_teacher', title: string, body: string) => (
+    <label
+      className={`flex cursor-pointer gap-3 rounded-2xl border px-3.5 py-3 transition ${
+        sendTo === value
+          ? 'border-[var(--krakye-purple)] bg-[var(--krakye-tint)]'
+          : 'border-[var(--krakye-border)] hover:bg-gray-50'
+      }`}
+    >
+      <input
+        type="radio"
+        name="send-back-to"
+        value={value}
+        checked={sendTo === value}
+        onChange={() => setTo(value)}
+        className="mt-0.5 accent-[var(--krakye-purple)]"
+      />
+      <span className="space-y-0.5">
+        <span className="block text-sm font-semibold text-[var(--krakye-text)]">{title}</span>
+        <span className="block text-xs leading-relaxed text-[var(--krakye-muted)]">{body}</span>
+      </span>
+    </label>
+  );
+
   return (
     <Modal
       open={Boolean(target)}
-      onClose={() => {
-        setNote('');
-        onClose();
-      }}
+      onClose={close}
       busy={busy}
       icon={CornerUpLeft}
-      title="Request Review"
+      title="Send Back for Review"
       subtitle={target ? `${target.subject.subjectName} · ${target.workflow.className}` : undefined}
       onSubmit={submit}
       footer={
         <>
-          <button type="button" onClick={onClose} disabled={busy} className={cancelClass}>
+          <button type="button" onClick={close} disabled={busy} className={cancelClass}>
             Cancel
           </button>
-          <button type="submit" disabled={busy} className={confirmClass}>
+          <button type="submit" disabled={busy || !note.trim()} className={confirmClass}>
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            Request Review
+            Send Back
           </button>
         </>
       }
     >
       {target ? (
         <div className="space-y-3">
-          <p className="text-sm leading-relaxed text-[var(--krakye-muted)]">
-            {target.subject.teacherName} will be able to change these grades again and will get a notification.
-            They sign off again when done, then the class teacher reviews it again
-            {target.workflow.adminSignedAt ? ', and the class needs your approval again' : ''}.
-          </p>
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[var(--krakye-text)]">Send To</span>
+            {option(
+              'subject_teacher',
+              `${target.subject.teacherName} (Subject Teacher)`,
+              `They can change these grades again and sign off again, then ${target.workflow.classTeacher?.name ?? 'the class teacher'} reviews it again.`,
+            )}
+            {canPickClassTeacher
+              ? option(
+                  'class_teacher',
+                  `${classTeacherName} (Class Teacher)`,
+                  'They look at it again: approve it, or send it on to the subject teacher. The grades stay locked meanwhile.',
+                )
+              : null}
+          </div>
+          {target.workflow.adminSignedAt ? (
+            <p className="text-xs text-[var(--krakye-muted)]">The class will need your sign-off again afterwards.</p>
+          ) : null}
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-[var(--krakye-text)]">
-              Comment <span className="font-normal text-[var(--krakye-muted)]">(Optional)</span>
-            </span>
+            <span className="mb-1.5 block text-xs font-semibold text-[var(--krakye-text)]">What needs looking at</span>
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
               maxLength={500}
               rows={3}
+              required
               placeholder="e.g. Kofi's class test score looks wrong"
               className="w-full rounded-2xl border border-[var(--krakye-border)] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[var(--krakye-purple)]"
             />
             <span className="mt-1 block text-xs text-[var(--krakye-muted)]">
-              The teacher sees this in their notification.
+              They get it in a notification, and it stays in the subject&apos;s review comments.
             </span>
           </label>
         </div>
