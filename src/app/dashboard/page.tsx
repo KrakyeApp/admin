@@ -17,11 +17,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
 import { Skeleton } from '@/components/skeleton';
 import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
+import { TodayAttendanceCard } from '@/components/attendance/today-attendance-card';
 import { useAdmin } from '@/lib/admin-context';
 import {
   getAcademicEvents,
   getAcademicYears,
-  getClassAttendance,
   getClasses,
   getEnrollments,
   getFeeSummary,
@@ -48,17 +48,10 @@ export default function DashboardPage() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [events, setEvents] = useState<AcademicEvent[]>([]);
   const [feeCollected, setFeeCollected] = useState<number>(0);
-  // What has arrived: people (students, teachers), the year's figures, and today's attendance.
+  // What has arrived: people (students, teachers) and the year's figures.
   // Until then the page shows placeholders, not zeros or a first guess.
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [yearLoaded, setYearLoaded] = useState(false);
-  const [attendanceLoaded, setAttendanceLoaded] = useState(false);
-  const [attendanceTotals, setAttendanceTotals] = useState({
-    total: 0,
-    present: 0,
-    absent: 0,
-    excused: 0,
-  });
 
   useEffect(() => {
     const token = getAccessToken();
@@ -100,34 +93,11 @@ export default function DashboardPage() {
         if (feeRes.status === 'fulfilled') setFeeCollected(feeRes.value.totals.totalPaid);
         setYearLoaded(true);
 
-        // Today's attendance across active classes
-        if (classList.length > 0) {
-          const today = new Date().toISOString().slice(0, 10);
-          const attResults = await Promise.allSettled(
-            classList.slice(0, 12).map((c) => getClassAttendance(token!, c._id, today, 'daily')),
-          );
-          if (cancelled) return;
-          let total = 0;
-          let present = 0;
-          let absent = 0;
-          let excused = 0;
-          for (const r of attResults) {
-            if (r.status === 'fulfilled') {
-              total += r.value.summary.total;
-              present += r.value.summary.present + r.value.summary.late;
-              absent += r.value.summary.absent;
-              excused += r.value.summary.excused;
-            }
-          }
-          setAttendanceTotals({ total, present, absent, excused });
-        }
-        setAttendanceLoaded(true);
       } catch {
         // Keep graceful empty states on error
         if (cancelled) return;
         setPeopleLoaded(true);
         setYearLoaded(true);
-        setAttendanceLoaded(true);
       }
     }
 
@@ -162,16 +132,54 @@ export default function DashboardPage() {
       .slice(0, 6);
   }, [enrollments, searchQuery, studentById]);
 
-  const birthdayStudents = useMemo(() => {
-    const currentMonth = new Date().getMonth();
-    return students
-      .filter((s) => {
-        if (!s.dateOfBirth) return false;
-        const d = new Date(s.dateOfBirth);
-        return !Number.isNaN(d.getTime()) && d.getMonth() === currentMonth;
+  // This month's birthdays, students and active teachers together, in date order. Dates of birth
+  // are calendar dates, so they are read as written (no time zone shift).
+  const birthdays = useMemo(() => {
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const today = now.getDate();
+    const people: BirthdayPerson[] = [
+      ...students.map((st) => ({
+        id: st._id,
+        name: `${st.firstName} ${st.lastName}`.trim(),
+        photoUrl: st.photoUrl,
+        dateOfBirth: st.dateOfBirth,
+        role: 'Student' as const,
+        href: `/dashboard/people/students/${st._id}`,
+      })),
+      ...teachers
+        .filter((t) => t.status === 'active')
+        .map((t) => ({
+          id: t.userId,
+          name: `${t.firstName} ${t.lastName}`.trim(),
+          photoUrl: t.photoUrl,
+          dateOfBirth: t.dateOfBirth,
+          role: 'Teacher' as const,
+          href: `/dashboard/people/teachers/${t.userId}`,
+        })),
+    ];
+    return people
+      .flatMap((person) => {
+        const match = person.dateOfBirth?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!match || Number(match[2]) !== month) return [];
+        const day = Number(match[3]);
+        const date = new Date(2000, month - 1, day);
+        return [{
+          ...person,
+          day,
+          isToday: day === today,
+          dateLabel: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        }];
       })
-      .slice(0, 3);
-  }, [students]);
+      // Pick the four that matter most (today's, then the ones still to come, then past ones)…
+      .sort((a, b) => {
+        const rank = (d: number) => (d === today ? 0 : d > today ? 1 : 2);
+        return rank(a.day) - rank(b.day) || a.day - b.day || a.name.localeCompare(b.name);
+      })
+      .slice(0, 4)
+      // …then show them in date order.
+      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
+  }, [students, teachers]);
 
   const upcomingEvents = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -179,17 +187,6 @@ export default function DashboardPage() {
   }, [events]);
 
   if (!bootstrap) return null;
-
-  const attTotal = attendanceTotals.total;
-  const presentPct = attTotal > 0 ? Math.round((attendanceTotals.present / attTotal) * 100) : 0;
-  const absentPct = attTotal > 0 ? Math.round((attendanceTotals.absent / attTotal) * 100) : 0;
-  const excusedPct = attTotal > 0 ? Math.max(0, 100 - presentPct - absentPct) : 0;
-
-  const radius = 58;
-  const circumference = 2 * Math.PI * radius;
-  const presentDash = (presentPct / 100) * circumference;
-  const absentDash = (absentPct / 100) * circumference;
-  const excusedDash = (excusedPct / 100) * circumference;
 
   const currency = bootstrap.school.settings.currency || 'GHS';
   const displayedStudentCount = activeEnrolledCount > 0 ? activeEnrolledCount : students.length;
@@ -266,110 +263,8 @@ export default function DashboardPage() {
           </section>
         </div>
 
-        {/* Right 4 Columns: Tall Attendance Donut Card */}
-        <Link
-          href="/dashboard/attendance"
-          aria-label="View today's attendance details"
-          className="lg:col-span-4 bg-[var(--krakye-surface)] rounded-3xl p-6 sm:p-7 border border-[var(--krakye-border)]/70 shadow-sm flex flex-col justify-between hover:border-[var(--krakye-purple)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--krakye-purple)]/50 transition-colors"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-[var(--krakye-text)]">Today&apos;s Attendance</h2>
-          </div>
-
-          {!attendanceLoaded ? (
-            <>
-              <div className="flex items-center justify-center my-6">
-                <span
-                  aria-hidden
-                  className="w-52 h-52 rounded-full border-[18px] border-[var(--krakye-border)]/70 animate-pulse"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-3 w-20" />
-              </div>
-            </>
-          ) : (
-          <>
-          <div className="relative flex items-center justify-center my-6">
-            <svg className="w-52 h-52 -rotate-90 overflow-visible" viewBox="0 0 160 160">
-              <circle
-                cx="80"
-                cy="80"
-                r={radius}
-                fill="none"
-                stroke="#F3F4F6"
-                strokeWidth="18"
-              />
-              {excusedPct > 0 && (
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  fill="none"
-                  stroke="#E5E7EB"
-                  strokeWidth="14"
-                  strokeDasharray={`${excusedDash} ${circumference}`}
-                  strokeDashoffset={-(presentDash + absentDash)}
-                  strokeLinecap="butt"
-                />
-              )}
-              {absentPct > 0 && (
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  fill="none"
-                  stroke="#F5A623"
-                  strokeWidth="20"
-                  strokeDasharray={`${absentDash} ${circumference}`}
-                  strokeDashoffset={-presentDash}
-                  strokeLinecap="butt"
-                />
-              )}
-              {presentPct > 0 && (
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  fill="none"
-                  stroke="#7C3AED"
-                  strokeWidth="26"
-                  strokeDasharray={`${presentDash} ${circumference}`}
-                  strokeLinecap="butt"
-                />
-              )}
-            </svg>
-
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-2xl font-bold text-[var(--krakye-text)] tabular-nums">
-                {attTotal}
-              </span>
-              <span className="text-xs text-[var(--krakye-muted)]">Marked Today</span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs pt-2">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[var(--krakye-purple)]" />
-              <span className="text-[var(--krakye-muted)]">Present</span>
-              <span className="font-bold text-[var(--krakye-text)]">{presentPct}%</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[var(--krakye-amber)]" />
-              <span className="text-[var(--krakye-muted)]">Absent</span>
-              <span className="font-bold text-[var(--krakye-text)]">{absentPct}%</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-gray-200 border border-gray-300" />
-              <span className="text-[var(--krakye-muted)]">Excused</span>
-              <span className="font-bold text-[var(--krakye-text)]">{excusedPct}%</span>
-            </div>
-          </div>
-          </>
-          )}
-        </Link>
+        {/* Right 4 Columns: today's attendance for every student or teacher */}
+        <TodayAttendanceCard teachers={teachers} teachersLoaded={peopleLoaded} />
       </div>
 
       {/* Today's class registers: which classes still need to take attendance */}
@@ -504,39 +399,48 @@ export default function DashboardPage() {
             </div>
 
             {!peopleLoaded ? (
-              <div className="space-y-2">
-                <Skeleton className="h-8 w-full rounded-xl" />
-                <Skeleton className="h-8 w-full rounded-xl" />
+              <div className="grid grid-cols-2 gap-2">
+                {[0, 1].map((index) => (
+                  <div key={index} className="flex flex-col items-center gap-1.5 rounded-2xl bg-[var(--krakye-bg)]/60 px-2 pt-3 pb-2.5">
+                    <Skeleton className="h-16 w-16 rounded-full" />
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-2.5 w-12" />
+                  </div>
+                ))}
               </div>
-            ) : birthdayStudents.length === 0 ? (
+            ) : birthdays.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-5 rounded-2xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)]">
                 <Cake className="w-5 h-5 text-[var(--krakye-purple)]/60 mb-1.5" strokeWidth={1.6} />
                 <p className="text-xs font-semibold text-[var(--krakye-text)]">
                   No birthdays this month
                 </p>
                 <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
-                  Student celebrations will show here.
+                  Student and teacher birthdays will show here.
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {birthdayStudents.map((st) => (
+              <div className="grid grid-cols-2 gap-2">
+                {birthdays.map((person) => (
                   <Link
-                    key={st._id}
-                    href={`/dashboard/people/students/${st._id}`}
-                    className="flex items-center justify-between rounded-xl bg-[var(--krakye-bg)]/60 px-3 py-2 text-xs hover:bg-[var(--krakye-tint)]/45 transition"
+                    key={`${person.role}-${person.id}`}
+                    href={person.href}
+                    className={`flex flex-col items-center gap-1 rounded-2xl px-2 pt-3 pb-2.5 text-center transition ${
+                      person.isToday
+                        ? 'bg-[var(--krakye-tint)] ring-1 ring-[var(--krakye-purple)]/25 hover:bg-[var(--krakye-tint)]/80'
+                        : 'bg-[var(--krakye-bg)]/60 hover:bg-[var(--krakye-tint)]/45'
+                    }`}
                   >
-                    <span className="font-semibold text-[var(--krakye-text)]">
-                      {st.firstName} {st.lastName}
-                    </span>
-                    <span className="text-[var(--krakye-muted)]">
-                      {st.dateOfBirth
-                        ? new Date(st.dateOfBirth).toLocaleDateString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                          })
-                        : ''}
-                    </span>
+                    <BirthdayAvatar name={person.name} photoUrl={person.photoUrl} highlight={person.isToday} />
+                    <span className="mt-1 w-full truncate text-xs font-semibold text-[var(--krakye-text)]">{person.name}</span>
+                    {person.isToday ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--krakye-purple)] px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <Cake className="w-3 h-3" />
+                        Today
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium text-[var(--krakye-text)]/80">{person.dateLabel}</span>
+                    )}
+                    <span className="text-[10px] text-[var(--krakye-muted)]">{person.role}</span>
                   </Link>
                 ))}
               </div>
@@ -596,5 +500,33 @@ export default function DashboardPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+interface BirthdayPerson {
+  id: string;
+  name: string;
+  photoUrl?: string;
+  dateOfBirth?: string;
+  role: 'Student' | 'Teacher';
+  href: string;
+}
+
+/** The person's photo, large, or their initials on a soft circle when there is none. */
+function BirthdayAvatar({ name, photoUrl, highlight }: { name: string; photoUrl?: string; highlight: boolean }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  const ring = highlight ? 'ring-[3px] ring-[var(--krakye-purple)]' : 'ring-2 ring-[var(--krakye-surface)]';
+  return photoUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={photoUrl} alt={name} className={`w-16 h-16 rounded-full object-cover shrink-0 ${ring}`} />
+  ) : (
+    <span className={`w-16 h-16 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-lg font-bold flex items-center justify-center shrink-0 ${ring}`}>
+      {initials || '?'}
+    </span>
   );
 }

@@ -2456,8 +2456,32 @@ export interface GradeSignoffSubject {
   canClassTeacherSignOff: boolean;
   /** An administrator may send a signed-off subject back to its teacher until results are released. */
   canSendBack?: boolean;
-  /** Set while a subject sent back for review waits to be signed off again. */
-  sentBack?: { at: string; note?: string };
+  /** An administrator may return a class-reviewed subject to the class teacher. */
+  canSendBackToClassTeacher?: boolean;
+  /** Set while a subject sent back for changes waits to be signed off again. */
+  sentBack?: GradeReviewRequest;
+  /** Set while a subject returned to the class teacher waits for their review again. */
+  returnedToClassTeacher?: GradeReviewRequest;
+  /** How many steps its sign-off conversation has. */
+  reviewEventCount?: number;
+}
+
+export type GradeReviewRole = 'subject_teacher' | 'class_teacher' | 'admin';
+
+export interface GradeReviewRequest {
+  at: string;
+  note?: string;
+  by?: { name: string; role: GradeReviewRole };
+}
+
+/** One step in a subject's sign-off conversation. */
+export interface GradeReviewEvent {
+  id: string;
+  kind: 'signed_off' | 'reviewed' | 'sent_back';
+  at: string;
+  from: { id: string; name: string; role: GradeReviewRole };
+  to: { role: GradeReviewRole; id?: string; name?: string } | null;
+  note: string | null;
 }
 
 export interface GradeSignoffWorkflow {
@@ -2472,6 +2496,8 @@ export interface GradeSignoffWorkflow {
     | 'pending_release'
     | 'released';
   subjects: GradeSignoffSubject[];
+  /** The class teacher, who reviews each subject after its teacher. */
+  classTeacher?: { id: string; name: string } | null;
   subjectCount: number;
   signedSubjectCount: number;
   classTeacherSignedSubjectCount: number;
@@ -2828,12 +2854,31 @@ export function remindGradeSignoffs(
 
 export function sendBackGradeSignoff(
   accessToken: string,
-  payload: { termId: string; classSectionId: string; subjectId: string; note?: string },
+  payload: {
+    termId: string;
+    classSectionId: string;
+    subjectId: string;
+    /** Who it goes to: the subject teacher (the default) or the class teacher. */
+    to?: 'subject_teacher' | 'class_teacher';
+    note?: string;
+  },
 ): Promise<{ workflow: GradeSignoffWorkflow }> {
   return apiRequest<{ workflow: GradeSignoffWorkflow }>('/api/v1/academics/grade-signoffs/send-back', {
     method: 'POST',
     accessToken,
     body: JSON.stringify(payload),
+  });
+}
+
+/** A subject's sign-off conversation for a class and term, oldest first. */
+export function getGradeReviewThread(
+  accessToken: string,
+  query: { termId: string; classSectionId: string; subjectId: string },
+): Promise<{ events: GradeReviewEvent[] }> {
+  const params = new URLSearchParams(query);
+  return apiRequest<{ events: GradeReviewEvent[] }>(`/api/v1/academics/grade-signoffs/thread?${params.toString()}`, {
+    method: 'GET',
+    accessToken,
   });
 }
 

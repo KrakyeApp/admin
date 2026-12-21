@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
 import { SendBackModal } from '@/components/grade-signoff-modals';
+import { GradeReviewThread, REVIEW_ROLE_LABEL } from '@/components/grade-review-thread';
 import {
   getClassResults,
   getGradeSignoffs,
@@ -50,6 +51,7 @@ export default function SignedOffSubjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sendBackOpen, setSendBackOpen] = useState(false);
+  const [threadKey, setThreadKey] = useState(0);
 
   const load = useCallback(async () => {
     if (termParam === null) return;
@@ -99,12 +101,13 @@ export default function SignedOffSubjectPage() {
   const reviewBlocked = !workflow || !subject
     ? ''
     : workflow.releasedAt
-      ? `Results were released ${formatDate(workflow.releasedAt)}, so a review can no longer be requested.`
+      ? `Results were released ${formatDate(workflow.releasedAt)}, so it can no longer be sent back.`
       : !subject.signedOff
         ? subject.sentBack
-          ? `Review already requested from ${subject.teacherName}. They need to sign off again first.`
+          ? `Sent back to ${subject.teacherName}. They need to sign off again first.`
           : `${subject.teacherName} hasn't signed off this subject yet, so they can still change it.`
         : '';
+  const classTeacherName = workflow?.classTeacher?.name ?? 'the class teacher';
 
   return (
     <div className="w-full space-y-6">
@@ -121,7 +124,13 @@ export default function SignedOffSubjectPage() {
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md">
               <ClipboardCheck className="h-3.5 w-3.5" />
-              {subject?.signedOff ? 'Signed Off' : subject?.sentBack ? 'Review Requested' : 'Not Signed Off'}
+              {subject?.returnedToClassTeacher
+                ? 'With Class Teacher'
+                : subject?.signedOff
+                  ? 'Signed Off'
+                  : subject?.sentBack
+                    ? 'Sent Back'
+                    : 'Not Signed Off'}
             </span>
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{subject?.subjectName ?? 'Subject Grades'}</h1>
             {workflow ? (
@@ -154,16 +163,26 @@ export default function SignedOffSubjectPage() {
         <>
           {subject.sentBack && !subject.signedOff ? (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              Review requested from {subject.teacherName} on {formatDate(subject.sentBack.at)}
+              Sent back to {subject.teacherName} on {formatDate(subject.sentBack.at)}
+              {subject.sentBack.by ? ` by ${subject.sentBack.by.name} (${REVIEW_ROLE_LABEL[subject.sentBack.by.role]})` : ''}
               {subject.sentBack.note ? `: “${subject.sentBack.note}”` : '.'} Waiting for them to sign off again.
+            </div>
+          ) : null}
+          {subject.returnedToClassTeacher ? (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Returned to {classTeacherName} on {formatDate(subject.returnedToClassTeacher.at)}
+              {subject.returnedToClassTeacher.note ? `: “${subject.returnedToClassTeacher.note}”` : '.'} Waiting
+              for them to review it again.
             </div>
           ) : null}
           <div className="flex flex-col gap-3 rounded-3xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div className="min-w-0 space-y-1 text-xs text-[var(--krakye-muted)]">
-              <p className="text-sm font-bold text-gray-900">Request Review</p>
+              <p className="text-sm font-bold text-gray-900">Send Back for Review</p>
               <p>
                 {reviewBlocked ||
-                  `Found a mistake? Ask ${subject.teacherName} to review this subject. They'll be able to change it and sign off again.`}
+                  (subject.canSendBackToClassTeacher
+                    ? `Found a mistake? Send it back to ${subject.teacherName} to correct, or to ${classTeacherName} to look at again.`
+                    : `Found a mistake? Send it back to ${subject.teacherName}. They'll be able to change it and sign off again.`)}
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -175,10 +194,12 @@ export default function SignedOffSubjectPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CornerUpLeft className="h-4 w-4" />
-                Request Review
+                Send Back
               </button>
             </div>
           </div>
+
+          <GradeReviewThread termId={termId} classSectionId={classId} subjectId={subjectId} reloadKey={threadKey} />
 
           <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -291,6 +312,7 @@ export default function SignedOffSubjectPage() {
         onClose={() => setSendBackOpen(false)}
         onDone={async () => {
           setSendBackOpen(false);
+          setThreadKey((key) => key + 1);
           await load();
         }}
       />

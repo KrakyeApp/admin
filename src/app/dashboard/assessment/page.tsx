@@ -1330,7 +1330,7 @@ export default function AssessmentPage() {
                                       title={subject.sentBack.note}
                                       className="ml-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700"
                                     >
-                                      Review Requested
+                                      Sent Back
                                     </span>
                                   ) : null}
                                 </td>
@@ -1350,6 +1350,14 @@ export default function AssessmentPage() {
                                         ? 'Review Pending'
                                         : 'Awaiting Subject Teacher'}
                                   </span>
+                                  {subject.returnedToClassTeacher ? (
+                                    <span
+                                      title={subject.returnedToClassTeacher.note}
+                                      className="ml-1.5 whitespace-nowrap rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700"
+                                    >
+                                      Returned
+                                    </span>
+                                  ) : null}
                                 </td>
                                 <td className="whitespace-nowrap px-4 py-3 text-right">
                                   {subject.canSendBack ? (
@@ -1361,7 +1369,7 @@ export default function AssessmentPage() {
                                       }}
                                       className="rounded-full border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-50"
                                     >
-                                      Request Review
+                                      Send Back
                                     </button>
                                   ) : null}
                                 </td>
