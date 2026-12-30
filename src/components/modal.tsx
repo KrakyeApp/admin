@@ -1,7 +1,7 @@
 'use client';
 
 import { X, type LucideIcon } from 'lucide-react';
-import { useEffect, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ModalProps {
@@ -18,20 +18,34 @@ interface ModalProps {
   footer?: ReactNode;
   /** Something on the footer's left, such as a count. */
   footerNote?: ReactNode;
-  size?: 'md' | 'lg' | 'xl';
+  size?: 'md' | 'lg' | 'xl' | '2xl';
   /** Title on a purple banner with the Krakye pattern, for bigger flows such as imports. */
   banner?: boolean;
   children: ReactNode;
 }
 
-const WIDTHS = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+const WIDTHS = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', '2xl': 'max-w-6xl' };
+
+/** Open modals, newest last: Escape closes only the one on top when modals are stacked. */
+const openStack: symbol[] = [];
 
 /** The admin's modal: dimmed backdrop, rounded card, title row with a close button, optional footer. */
 export function Modal({ open, onClose, title, subtitle, icon: Icon, busy, onSubmit, footer, footerNote, size = 'md', banner = false, children }: ModalProps) {
+  const token = useRef(Symbol('modal'));
+  useEffect(() => {
+    if (!open) return;
+    const own = token.current;
+    openStack.push(own);
+    return () => {
+      const index = openStack.lastIndexOf(own);
+      if (index >= 0) openStack.splice(index, 1);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key === 'Escape' && !busy && openStack.at(-1) === token.current) onClose();
     };
     window.addEventListener('keydown', onKey);
     const before = document.body.style.overflow;

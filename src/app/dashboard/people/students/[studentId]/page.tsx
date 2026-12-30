@@ -84,6 +84,8 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { PromotionModal } from '@/components/admissions/promotion-modal';
+import { StudentReportCardModal } from '@/components/academics/student-report-card-modal';
 
 type ProfileTab =
   | 'overview'
@@ -150,6 +152,8 @@ export default function StudentProfilePage() {
   const studentId = params?.studentId ?? '';
 
   const [tab, setTab] = useState<ProfileTab>('overview');
+  const [promotionOpen, setPromotionOpen] = useState(false);
+  const [reportCardYearId, setReportCardYearId] = useState('');
   const [student, setStudent] = useState<Student | null>(null);
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
@@ -668,15 +672,44 @@ export default function StudentProfilePage() {
           <span className="font-semibold text-[var(--krakye-text)]">{fullName}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setTab('settings')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
-        >
-          <Settings className="w-3.5 h-3.5 text-[var(--krakye-purple)]" />
-          Administration
-        </button>
+        <div className="flex items-center gap-2">
+          {currentEnrollment?.status === 'enrolled' ? (
+            <button
+              type="button"
+              onClick={() => setPromotionOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] text-xs font-semibold text-white transition cursor-pointer shadow-sm"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              Promote Student
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setTab('settings')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5 text-[var(--krakye-purple)]" />
+            Administration
+          </button>
+        </div>
       </div>
+
+      <PromotionModal
+        open={promotionOpen}
+        onClose={() => setPromotionOpen(false)}
+        yearId={currentEnrollment?.academicYearId}
+        classId={currentEnrollment?.classSectionId}
+        studentId={studentId}
+        onChanged={() => void loadProfile()}
+      />
+      <StudentReportCardModal
+        open={Boolean(reportCardYearId)}
+        onClose={() => setReportCardYearId('')}
+        studentId={studentId}
+        studentName={fullName}
+        academicYearName={yearById.get(reportCardYearId)?.name ?? ''}
+        terms={terms.filter((t) => t.academicYearId === reportCardYearId)}
+      />
 
       {/* Permanent Identity Hero Header */}
       <div className="relative krakye-brand-banner overflow-hidden rounded-3xl bg-[var(--krakye-purple-deep)] text-white p-6 sm:p-8 shadow-sm">
@@ -1203,7 +1236,7 @@ export default function StudentProfilePage() {
                             ) : null}
                             <button
                               type="button"
-                              onClick={() => setTab('academics')}
+                              onClick={() => setReportCardYearId(enrollment.academicYearId)}
                               className="whitespace-nowrap rounded-full bg-[var(--krakye-tint)] px-3 py-1.5 text-xs font-semibold text-[var(--krakye-purple)] cursor-pointer"
                             >
                               View Report Card

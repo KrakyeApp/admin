@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
 import {
@@ -267,6 +267,9 @@ export default function TermWorkspacePage() {
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [overview, setOverview] = useState<TermOverviewResponse | null>(null);
   const [readiness, setReadiness] = useState<TermReadiness | null>(null);
+  /** A school day with no register, being marked as a day with no school. */
+  const [noSchoolDate, setNoSchoolDate] = useState<string | null>(null);
+  const [markingNoSchool, setMarkingNoSchool] = useState(false);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [events, setEvents] = useState<AcademicEvent[]>([]);
   const [performance, setPerformance] = useState<PerformanceAnalyticsResponse | null>(null);
@@ -361,6 +364,30 @@ export default function TermWorkspacePage() {
   useEffect(() => {
     void Promise.resolve().then(() => loadWorkspace());
   }, [loadWorkspace]);
+
+  /** Records a day with no school (a holiday), so no register is expected that day. */
+  async function markNoSchool(date: string) {
+    const token = getAccessToken();
+    if (!token || !overview) return;
+    setMarkingNoSchool(true);
+    try {
+      const { event } = await createAcademicEvent(token, {
+        academicYearId: overview.academicYear._id,
+        termId: overview.term._id,
+        title: 'No School',
+        category: 'holiday',
+        startDate: date,
+      });
+      setEvents((prev) => [...prev, event].sort((a, b) => a.startDate.localeCompare(b.startDate)));
+      setReadiness((await getTermReadiness(token, overview.term._id)).readiness);
+      setNoSchoolDate(null);
+      toast.success('Marked as a day with no school.');
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : 'Could not mark the day.');
+    } finally {
+      setMarkingNoSchool(false);
+    }
+  }
 
   async function handleAddEvent(e: FormEvent) {
     e.preventDefault();
@@ -1020,8 +1047,8 @@ export default function TermWorkspacePage() {
                           );
                           const isSelected = selectedClassId === classroom.classSectionId;
                           return (
+                            <Fragment key={classroom.classSectionId}>
                             <tr
-                              key={classroom.classSectionId}
                               className={isSelected ? 'bg-purple-50/60' : 'hover:bg-gray-50'}
                             >
                               <td className="px-4 py-3">
@@ -1118,6 +1145,143 @@ export default function TermWorkspacePage() {
                                 </button>
                               </td>
                             </tr>
+                            {isSelected && selectedClass ? (
+                              <tr>
+                                <td colSpan={7} className="bg-purple-50/30 px-3 py-3">
+                        <div className="rounded-xl border border-[var(--krakye-border)] overflow-hidden">
+                          <div className="flex items-center justify-between gap-3 flex-wrap bg-[var(--krakye-bg)]/60 px-4 py-3">
+                            <div>
+                              <h3 className="text-sm font-bold text-[var(--krakye-text)]">
+                                {selectedClass.className} completion details
+                              </h3>
+                              <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
+                                Daily attendance {selectedClass.dailyAttendance.completeDays}/
+                                {selectedClass.dailyAttendance.expectedDays} days · Scheduled attendance{' '}
+                                {selectedClass.periodAttendance.completePeriods}/
+                                {selectedClass.periodAttendance.expectedPeriods} periods
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/dashboard/assessment?yearId=${academicYear._id}&termId=${term._id}&classId=${selectedClass.classSectionId}&tab=assessments`}
+                                className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-2 text-[11px] font-semibold text-[var(--krakye-purple)]"
+                              >
+                                View assessments
+                              </Link>
+                              <Link
+                                href={`/dashboard/assessment?yearId=${academicYear._id}&termId=${term._id}&classId=${selectedClass.classSectionId}&tab=sign-offs`}
+                                className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-2 text-[11px] font-semibold text-[var(--krakye-purple)]"
+                              >
+                                Review sign-offs
+                              </Link>
+                            </div>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="min-w-full text-left text-xs">
+                              <thead className="text-[var(--krakye-muted)]">
+                                <tr>
+                                  <th className="px-4 py-3 font-semibold">Subject</th>
+                                  <th className="px-4 py-3 font-semibold">Assessments graded</th>
+                                  <th className="px-4 py-3 font-semibold">Grade entries</th>
+                                  <th className="px-4 py-3 font-semibold">Weights</th>
+                                  <th className="px-4 py-3 font-semibold">Teacher sign-off</th>
+                                  <th className="px-4 py-3 font-semibold">Class review</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[var(--krakye-border)]">
+                                {selectedClass.subjects.map((subject) => (
+                                  <tr key={subject.subjectId}>
+                                    <td className="px-4 py-3 font-semibold text-[var(--krakye-text)]">
+                                      {subject.subjectName}
+                                      {subject.subjectCode ? (
+                                        <span className="ml-1.5 text-[10px] font-medium text-[var(--krakye-muted)]">
+                                          {subject.subjectCode}
+                                        </span>
+                                      ) : null}
+                                      {!subject.teacherAssigned && (
+                                        <span className="block text-[10px] font-medium text-amber-700">
+                                          Teacher unassigned
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      {subject.assessmentsWithCompleteGrades}/{subject.assessmentCount}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      {subject.recordedGrades}/{subject.expectedGrades}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      {subject.weightsComplete ? '100% complete' : 'Incomplete'}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      {subject.teacherSignedOff ? 'Signed off' : 'Pending'}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      {subject.classTeacherReviewed ? 'Reviewed' : 'Pending'}
+                                    </td>
+                                  </tr>
+                                ))}
+                                {selectedClass.subjects.length === 0 && (
+                                  <tr>
+                                    <td
+                                      colSpan={6}
+                                      className="px-4 py-5 text-center text-amber-700"
+                                    >
+                                      Assign subjects to this class before term completion.
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                          {selectedClass.dailyAttendance.missingDates.length > 0 && (
+                            <div className="border-t border-[var(--krakye-border)] px-5 py-3 space-y-2">
+                              <p className="text-[11px] font-semibold text-[var(--krakye-text)]">
+                                School days without a full register
+                              </p>
+                              <ul className="space-y-1.5">
+                                {selectedClass.dailyAttendance.missingDates.map((date) => (
+                                  <li key={date} className="flex flex-wrap items-center gap-2 text-[11px]">
+                                    <span className="w-36 font-semibold text-[var(--krakye-text)]">
+                                      {new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+                                        weekday: 'short',
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      })}
+                                    </span>
+                                    <Link
+                                      href={`/dashboard/attendance?classId=${selectedClass.classSectionId}&date=${date}`}
+                                      className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-1 font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)]/50"
+                                    >
+                                      Take Attendance
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      onClick={() => setNoSchoolDate(date)}
+                                      className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-1 font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/50 cursor-pointer"
+                                    >
+                                      There Was No School
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {selectedClass.blockers.length > 0 && (
+                            <ul className="border-t border-[var(--krakye-border)] bg-amber-50/60 px-5 py-3 space-y-1">
+                              {selectedClass.blockers.map((blocker) => (
+                                <li key={blocker} className="text-[11px] text-amber-800">
+                                  {blocker}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                                </td>
+                              </tr>
+                            ) : null}
+                            </Fragment>
                           );
                         })}
                       </tbody>
@@ -1125,104 +1289,38 @@ export default function TermWorkspacePage() {
                   </div>
                 )}
 
-                {selectedClass && (
-                  <div className="rounded-xl border border-[var(--krakye-border)] overflow-hidden">
-                    <div className="flex items-center justify-between gap-3 flex-wrap bg-[var(--krakye-bg)]/60 px-4 py-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-[var(--krakye-text)]">
-                          {selectedClass.className} completion details
-                        </h3>
-                        <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
-                          Daily attendance {selectedClass.dailyAttendance.completeDays}/
-                          {selectedClass.dailyAttendance.expectedDays} days · Scheduled attendance{' '}
-                          {selectedClass.periodAttendance.completePeriods}/
-                          {selectedClass.periodAttendance.expectedPeriods} periods
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/dashboard/assessment?yearId=${academicYear._id}&termId=${term._id}&classId=${selectedClass.classSectionId}&tab=assessments`}
-                          className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-2 text-[11px] font-semibold text-[var(--krakye-purple)]"
-                        >
-                          View assessments
-                        </Link>
-                        <Link
-                          href={`/dashboard/assessment?yearId=${academicYear._id}&termId=${term._id}&classId=${selectedClass.classSectionId}&tab=sign-offs`}
-                          className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-2 text-[11px] font-semibold text-[var(--krakye-purple)]"
-                        >
-                          Review sign-offs
-                        </Link>
-                      </div>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="min-w-full text-left text-xs">
-                        <thead className="text-[var(--krakye-muted)]">
-                          <tr>
-                            <th className="px-4 py-3 font-semibold">Subject</th>
-                            <th className="px-4 py-3 font-semibold">Assessments graded</th>
-                            <th className="px-4 py-3 font-semibold">Grade entries</th>
-                            <th className="px-4 py-3 font-semibold">Weights</th>
-                            <th className="px-4 py-3 font-semibold">Teacher sign-off</th>
-                            <th className="px-4 py-3 font-semibold">Class review</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--krakye-border)]">
-                          {selectedClass.subjects.map((subject) => (
-                            <tr key={subject.subjectId}>
-                              <td className="px-4 py-3 font-semibold text-[var(--krakye-text)]">
-                                {subject.subjectName}
-                                {subject.subjectCode ? (
-                                  <span className="ml-1.5 text-[10px] font-medium text-[var(--krakye-muted)]">
-                                    {subject.subjectCode}
-                                  </span>
-                                ) : null}
-                                {!subject.teacherAssigned && (
-                                  <span className="block text-[10px] font-medium text-amber-700">
-                                    Teacher unassigned
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-4 py-3">
-                                {subject.assessmentsWithCompleteGrades}/{subject.assessmentCount}
-                              </td>
-                              <td className="px-4 py-3">
-                                {subject.recordedGrades}/{subject.expectedGrades}
-                              </td>
-                              <td className="px-4 py-3">
-                                {subject.weightsComplete ? '100% complete' : 'Incomplete'}
-                              </td>
-                              <td className="px-4 py-3">
-                                {subject.teacherSignedOff ? 'Signed off' : 'Pending'}
-                              </td>
-                              <td className="px-4 py-3">
-                                {subject.classTeacherReviewed ? 'Reviewed' : 'Pending'}
-                              </td>
-                            </tr>
-                          ))}
-                          {selectedClass.subjects.length === 0 && (
-                            <tr>
-                              <td
-                                colSpan={6}
-                                className="px-4 py-5 text-center text-amber-700"
-                              >
-                                Assign subjects to this class before term completion.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                    {selectedClass.blockers.length > 0 && (
-                      <ul className="border-t border-[var(--krakye-border)] bg-amber-50/60 px-5 py-3 space-y-1">
-                        {selectedClass.blockers.map((blocker) => (
-                          <li key={blocker} className="text-[11px] text-amber-800">
-                            {blocker}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
+                <Modal
+                  open={Boolean(noSchoolDate)}
+                  onClose={() => setNoSchoolDate(null)}
+                  busy={markingNoSchool}
+                  title="There Was No School?"
+                  subtitle={
+                    noSchoolDate
+                      ? new Date(`${noSchoolDate}T00:00:00`).toLocaleDateString('en-GB', {
+                          weekday: 'long',
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        })
+                      : undefined
+                  }
+                  footer={
+                    <>
+                      <ModalCancel onClick={() => setNoSchoolDate(null)} disabled={markingNoSchool} />
+                      <ModalAction
+                        disabled={markingNoSchool}
+                        onClick={() => noSchoolDate && void markNoSchool(noSchoolDate)}
+                      >
+                        {markingNoSchool ? 'Saving...' : 'Mark as No School'}
+                      </ModalAction>
+                    </>
+                  }
+                >
+                  <p className="text-sm text-[var(--krakye-text)]">
+                    This adds a holiday to the term calendar for the whole school, so no register is
+                    expected that day in any class. If school did open, take the attendance instead.
+                  </p>
+                </Modal>
 
                 {effectiveStatus !== 'completed' && readiness.blockers.length > 0 && (
                   <details className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3">
@@ -2206,7 +2304,7 @@ export default function TermWorkspacePage() {
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Back to top"
           title="Back to top"
-          className="fixed bottom-5 right-5 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--krakye-purple)] text-white shadow-lg transition hover:scale-105 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--krakye-purple)] cursor-pointer"
+          className="fixed bottom-[164px] right-5 md:bottom-[92px] md:right-6 z-50 inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--krakye-purple)] text-white shadow-lg transition hover:scale-105 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--krakye-purple)] cursor-pointer"
         >
           <ArrowUp className="h-5 w-5" />
         </button>

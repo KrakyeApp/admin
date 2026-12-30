@@ -7,7 +7,7 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import { ArrowRightLeft, ChevronDown, GraduationCap, LayoutGrid, List, Plus, Search, UserCheck, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ApiClientError,
   createEnrollment,
@@ -15,19 +15,19 @@ import {
   getClasses,
   getEnrollments,
   getStudents,
-  promoteStudents,
   updateEnrollment,
   type AcademicYear,
   type ClassSection,
   type Enrollment,
   type EnrollmentStatus,
-  type PromotionDecision,
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { useAdmissionsStatus } from '@/lib/use-admissions-status';
+import { PromotionModal } from '@/components/admissions/promotion-modal';
 
 const STATUS_BADGE: Record<EnrollmentStatus, string> = {
   enrolled: 'bg-emerald-50 text-emerald-700',
@@ -41,6 +41,8 @@ export default function AdmissionsPage() {
   const router = useRouter();
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [selectedYearId, setSelectedYearId] = useState('');
+  const admissions = useAdmissionsStatus(selectedYearId);
+  const [promotionOpen, setPromotionOpen] = useState(false);
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -72,16 +74,6 @@ export default function AdmissionsPage() {
   const [editNotes, setEditNotes] = useState('');
   const [updating, setUpdating] = useState(false);
 
-  // Bulk Promote / Repeat modal
-  const [promoteModalOpen, setPromoteModalOpen] = useState(false);
-  const [promoSourceClassId, setPromoSourceClassId] = useState('');
-  const [promoTargetYearId, setPromoTargetYearId] = useState('');
-  const [promoTargetClasses, setPromoTargetClasses] = useState<ClassSection[]>([]);
-  const [promoDefaultTargetClassId, setPromoDefaultTargetClassId] = useState('');
-  const [promoDecisions, setPromoDecisions] = useState<
-    Record<string, { action: 'promote' | 'repeat' | 'graduate'; targetClassSectionId: string }>
-  >({});
-  const [promoting, setPromoting] = useState(false);
   const [promoResult, setPromoResult] = useState<string | null>(null);
 
   const loadYearData = useCallback(async (yearId: string) => {
@@ -205,118 +197,22 @@ export default function AdmissionsPage() {
     setEnrollModalOpen(true);
   }
 
+  // A Quick Action on the dashboard links here with ?action=enroll to open Enroll Student straight away.
+  const enrollLinkHandled = useRef(false);
+  useEffect(() => {
+    if (loading || enrollLinkHandled.current || typeof window === 'undefined') return;
+    enrollLinkHandled.current = true;
+    if (new URLSearchParams(window.location.search).get('action') !== 'enroll') return;
+    router.replace('/dashboard/admissions');
+    if (admissions.open) void Promise.resolve().then(openEnrollModal);
+  });
+
   function openEditModal(enrollment: Enrollment) {
     setError(null);
     setEditingEnrollment(enrollment);
     setEditClassId(enrollment.classSectionId);
     setEditStatus(enrollment.status);
     setEditNotes(enrollment.notes ?? '');
-  }
-
-  async function openPromoteModal() {
-    setError(null);
-    setPromoResult(null);
-    const firstClassId = classes[0]?._id ?? '';
-    setPromoSourceClassId(firstClassId);
-    const otherYear = years.find((y) => y._id !== selectedYearId) ?? years[0];
-    const targetYearId = otherYear?._id ?? selectedYearId;
-    setPromoTargetYearId(targetYearId);
-    setPromoteModalOpen(true);
-
-    if (targetYearId) {
-      const token = getAccessToken();
-      if (token) {
-        try {
-          const res = await getClasses(token, { academicYearId: targetYearId });
-          setPromoTargetClasses(res.classes);
-          const defTarget = res.classes[0]?._id ?? '';
-          setPromoDefaultTargetClassId(defTarget);
-          const enrolledInSource = enrollments.filter(
-            (e) => e.classSectionId === firstClassId && e.status === 'enrolled',
-          );
-          const map: Record<
-            string,
-            { action: 'promote' | 'repeat' | 'graduate'; targetClassSectionId: string }
-          > = {};
-          for (const e of enrolledInSource) {
-            map[e.studentId] = { action: 'promote', targetClassSectionId: defTarget };
-          }
-          setPromoDecisions(map);
-        } catch {
-          setPromoTargetClasses([]);
-        }
-      }
-    }
-  }
-
-  async function handlePromoTargetYearChange(newTargetYearId: string) {
-    setPromoTargetYearId(newTargetYearId);
-    const token = getAccessToken();
-    if (!token || !newTargetYearId) return;
-    try {
-      const res = await getClasses(token, { academicYearId: newTargetYearId });
-      setPromoTargetClasses(res.classes);
-      const defTarget = res.classes[0]?._id ?? '';
-      setPromoDefaultTargetClassId(defTarget);
-      setPromoDecisions((prev) => {
-        const next: typeof prev = {};
-        for (const [sid, d] of Object.entries(prev)) {
-          next[sid] = { ...d, targetClassSectionId: defTarget };
-        }
-        return next;
-      });
-    } catch {
-      setPromoTargetClasses([]);
-    }
-  }
-
-  function handlePromoSourceClassChange(newSourceClassId: string) {
-    setPromoSourceClassId(newSourceClassId);
-    const enrolledInSource = enrollments.filter(
-      (e) => e.classSectionId === newSourceClassId && e.status === 'enrolled',
-    );
-    const map: Record<
-      string,
-      { action: 'promote' | 'repeat' | 'graduate'; targetClassSectionId: string }
-    > = {};
-    for (const e of enrolledInSource) {
-      map[e.studentId] = { action: 'promote', targetClassSectionId: promoDefaultTargetClassId };
-    }
-    setPromoDecisions(map);
-  }
-
-  async function handlePromoteSubmit(e: FormEvent) {
-    e.preventDefault();
-    const token = getAccessToken();
-    if (!token || !selectedYearId || !promoSourceClassId || !promoTargetYearId) return;
-    const decisions: PromotionDecision[] = Object.entries(promoDecisions).map(([sid, d]) => ({
-      studentId: sid,
-      action: d.action,
-      ...(d.action !== 'graduate' ? { targetClassSectionId: d.targetClassSectionId } : {}),
-    }));
-    if (decisions.length === 0) return;
-
-    setPromoting(true);
-    setError(null);
-    try {
-      const res = await promoteStudents(token, {
-        sourceAcademicYearId: selectedYearId,
-        sourceClassSectionId: promoSourceClassId,
-        targetAcademicYearId: promoTargetYearId,
-        decisions,
-      });
-      setPromoteModalOpen(false);
-      setPromoResult(
-        `Processed: ${res.promoted} promoted, ${res.repeated} repeated, ${res.graduated} graduated${
-          res.skipped > 0 ? `, ${res.skipped} skipped` : ''
-        }.`,
-      );
-      await loadYearData(selectedYearId);
-    } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to process promotion.');
-    } finally {
-      setPromoting(false);
-    }
   }
 
   async function handleEnrollSubmit(e: FormEvent) {
@@ -440,13 +336,13 @@ export default function AdmissionsPage() {
             )}
             <button
               type="button"
-              onClick={() => void openPromoteModal()}
-              disabled={!selectedYearId || classes.length === 0 || enrollments.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/20 disabled:opacity-50 text-xs font-semibold transition cursor-pointer"
+              onClick={() => setPromotionOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[var(--krakye-purple)] text-xs font-bold transition cursor-pointer shadow-sm"
             >
               <GraduationCap className="w-4 h-4" />
-              Promote / Repeat
+              Promote Pupils
             </button>
+            {admissions.open ? (
             <button
               type="button"
               onClick={openEnrollModal}
@@ -456,6 +352,14 @@ export default function AdmissionsPage() {
               <Plus className="w-4 h-4" />
               Enroll Student
             </button>
+            ) : (
+            <span
+              title={admissions.closedReason ?? undefined}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/15 text-white/80 border border-white/20 text-xs font-semibold"
+            >
+              Admissions Closed
+            </span>
+            )}
           </div>
         </div>
 
@@ -1112,176 +1016,12 @@ export default function AdmissionsPage() {
           </div>
         </div>
       )}
-
-      {/* Bulk Promote / Repeat / Graduate Modal */}
-      {promoteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4">
-          <div className="w-full max-w-2xl bg-[var(--krakye-surface)] rounded-3xl p-6 shadow-xl border border-purple-100 space-y-4 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-[var(--krakye-purple)]" />
-                <h2 className="text-base font-bold text-[var(--krakye-text)]">
-                  Promote, Repeat or Graduate Class
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPromoteModalOpen(false)}
-                aria-label="Close modal"
-                className="p-1.5 rounded-full text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handlePromoteSubmit} className="flex-1 flex flex-col min-h-0 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Source Class</label>
-                  <StyledSelect
-                    value={promoSourceClassId}
-                    onChange={(e) => handlePromoSourceClassChange(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-gray-50"
-                  >
-                    {classes.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Target Academic Year</label>
-                  <StyledSelect
-                    value={promoTargetYearId}
-                    onChange={(e) => void handlePromoTargetYearChange(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-gray-50"
-                  >
-                    {years.map((y) => (
-                      <option key={y._id} value={y._id}>
-                        {y.name}
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Default Target Class</label>
-                  <StyledSelect
-                    value={promoDefaultTargetClassId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setPromoDefaultTargetClassId(val);
-                      setPromoDecisions((prev) => {
-                        const next: typeof prev = {};
-                        for (const [sid, d] of Object.entries(prev)) {
-                          next[sid] = { ...d, targetClassSectionId: val };
-                        }
-                        return next;
-                      });
-                    }}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--krakye-border)] bg-gray-50"
-                  >
-                    {promoTargetClasses.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </StyledSelect>
-                </div>
-              </div>
-
-              {Object.keys(promoDecisions).length === 0 ? (
-                <p className="text-xs text-[var(--krakye-muted)] py-8 text-center">
-                  No actively enrolled students in the selected source class.
-                </p>
-              ) : (
-                <div className="overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded-2xl">
-                  {Object.entries(promoDecisions).map(([sid, decision]) => {
-                    const st = studentById.get(sid);
-                    return (
-                      <div
-                        key={sid}
-                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-gray-800 truncate">
-                            {st ? `${st.firstName} ${st.lastName}` : sid}
-                          </p>
-                          <p className="text-[10px] font-mono text-gray-400">
-                            {st?.studentNumber ?? ''}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100">
-                            {(['promote', 'repeat', 'graduate'] as const).map((act) => (
-                              <button
-                                key={act}
-                                type="button"
-                                onClick={() =>
-                                  setPromoDecisions((prev) => ({
-                                    ...prev,
-                                    [sid]: { ...prev[sid], action: act },
-                                  }))
-                                }
-                                className={`px-2 py-1 rounded-full text-[10px] font-semibold capitalize transition cursor-pointer ${
-                                  decision.action === act
-                                    ? 'bg-white text-[var(--krakye-purple)] shadow-2xs'
-                                    : 'text-gray-500'
-                                }`}
-                              >
-                                {act}
-                              </button>
-                            ))}
-                          </div>
-
-                          {decision.action !== 'graduate' && (
-                            <StyledSelect
-                              value={decision.targetClassSectionId}
-                              onChange={(e) =>
-                                setPromoDecisions((prev) => ({
-                                  ...prev,
-                                  [sid]: { ...prev[sid], targetClassSectionId: e.target.value },
-                                }))
-                              }
-                              className="px-2.5 py-1 text-[11px] font-medium rounded-lg border border-gray-200 bg-gray-50"
-                            >
-                              {promoTargetClasses.map((c) => (
-                                <option key={c._id} value={c._id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </StyledSelect>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPromoteModalOpen(false)}
-                  className="px-4 py-2 rounded-full text-xs font-semibold text-[var(--krakye-muted)] hover:bg-[var(--krakye-bg)] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={promoting || Object.keys(promoDecisions).length === 0}
-                  className="px-5 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold transition cursor-pointer"
-                >
-                  {promoting ? 'Processing...' : 'Apply Decisions'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <PromotionModal
+        open={promotionOpen}
+        onClose={() => setPromotionOpen(false)}
+        yearId={selectedYearId}
+        onChanged={() => void loadYearData(selectedYearId)}
+      />
     </div>
   );
 }
