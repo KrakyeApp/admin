@@ -70,6 +70,8 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { useAdmissionsStatus } from '@/lib/use-admissions-status';
+import { PromotionModal } from '@/components/admissions/promotion-modal';
 
 function getRefId(val: string | { _id: string } | null): string {
   return val ? (typeof val === 'string' ? val : val._id) : '';
@@ -94,6 +96,8 @@ export default function ClassWorkspacePage() {
   const [tab, setTab] = useState<ClassTab>('overview');
   const [selectedTermId, setSelectedTermId] = useState<string>('');
   const [overview, setOverview] = useState<ClassOverviewResponse | null>(null);
+  const admissions = useAdmissionsStatus(overview?.academicYear._id);
+  const [promotionOpen, setPromotionOpen] = useState(false);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -841,16 +845,32 @@ export default function ClassWorkspacePage() {
               </Link>
               <button
                 type="button"
-                onClick={() => {
-                  setEnrollStudentId('');
-                  setEnrollSearch('');
-                  setShowEnrollForm(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+                onClick={() => setPromotionOpen(true)}
+                className="px-3 py-2 rounded-full border border-[var(--krakye-border)] bg-white text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 transition cursor-pointer"
               >
-                <UserPlus className="w-4 h-4" />
-                Add Student
+                Promote Class
               </button>
+              {admissions.open ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEnrollStudentId('');
+                    setEnrollSearch('');
+                    setShowEnrollForm(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--krakye-purple)] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Add Student
+                </button>
+              ) : (
+                <span
+                  title={admissions.closedReason ?? undefined}
+                  className="px-3 py-2 rounded-full bg-gray-100 text-xs font-semibold text-gray-500"
+                >
+                  Admissions Closed
+                </span>
+              )}
             </div>
           </div>
 
@@ -1741,6 +1761,12 @@ export default function ClassWorkspacePage() {
         busy={deletingClass}
         onCancel={() => setConfirmDeleteOpen(false)}
         onConfirm={() => void handleDeleteClass()}
+      />
+      <PromotionModal
+        open={promotionOpen}
+        onClose={() => setPromotionOpen(false)}
+        yearId={overview?.academicYear._id}
+        classId={classId}
       />
     </div>
   );

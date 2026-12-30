@@ -5,6 +5,7 @@ import { StyledSelect } from '@/components/styled-select';
 import { BrandBannerIllustration } from '@/components/brand-banner-illustration';
 
 import {
+  AlertTriangle,
   Award,
   BookOpen,
   ChevronRight,
@@ -24,6 +25,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
 import { ConfirmModal } from '@/components/confirm-modal';
+import { Modal, ModalAction } from '@/components/modal';
 import { ApproveClassModal, SendBackModal } from '@/components/grade-signoff-modals';
 import { ReportCardRoster } from '@/components/academics/report-card-roster';
 import {
@@ -186,6 +188,8 @@ export default function AssessmentPage() {
   /** Whether next term's bill is set for each class: report cards carry it, so release warns without it. */
   const [billCoverage, setBillCoverage] = useState<NextTermBillCoverage | null>(null);
   const [releaseTarget, setReleaseTarget] = useState<GradeSignoffWorkflow | null>(null);
+  /** Classes whose release was refused, with the items still open in each. */
+  const [releaseBlocked, setReleaseBlocked] = useState<{ className: string; issues: string[] }[] | null>(null);
 
   // Report card state
   const [rcClassId, setRcClassId] = useState('');
@@ -525,7 +529,11 @@ export default function AssessmentPage() {
       showSuccess(`${workflow.className} results released.`);
       await loadGradeWorkflows();
     } catch (err) {
-      showActionError(err);
+      const issues = err instanceof ApiClientError && err.code === 'RELEASE_BLOCKED'
+        ? (err.details as { issues?: string[] } | undefined)?.issues
+        : undefined;
+      if (issues) setReleaseBlocked([{ className: workflow.className, issues }]);
+      else showActionError(err);
     } finally {
       setSignoffBusyClassId('');
     }
@@ -1568,13 +1576,14 @@ export default function AssessmentPage() {
           if (!token || !filterTermId) return;
           setReleasingAll(true);
           try {
-            const { released } = await releaseAllGradeSignoffs(token, { termId: filterTermId });
+            const { released, blocked } = await releaseAllGradeSignoffs(token, { termId: filterTermId });
             setReleaseAllOpen(false);
-            showSuccess(
-              released.length === 0
-                ? 'No approved results were waiting to be released.'
-                : `Results released for ${released.length} ${released.length === 1 ? 'class' : 'classes'}.`,
-            );
+            if (released.length > 0) {
+              showSuccess(`Results released for ${released.length} ${released.length === 1 ? 'class' : 'classes'}.`);
+            } else if (blocked.length === 0) {
+              showSuccess('No approved results were waiting to be released.');
+            }
+            if (blocked.length > 0) setReleaseBlocked(blocked);
             await loadGradeWorkflows();
           } catch (err) {
             showActionError(err);
@@ -1598,6 +1607,44 @@ export default function AssessmentPage() {
           setReleaseTarget(null);
         }}
       />
+
+      <Modal
+        open={Boolean(releaseBlocked)}
+        onClose={() => setReleaseBlocked(null)}
+        size="lg"
+        icon={AlertTriangle}
+        title="Some Results Weren't Released"
+        subtitle="These classes still have open items. Their report cards stay unreleased until they're done."
+        footer={
+          <>
+            {filterTermId ? (
+              <Link
+                href={`/dashboard/academics-setup/terms/${filterTermId}`}
+                className="rounded-full border border-purple-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)]"
+              >
+                Open Term Completion
+              </Link>
+            ) : null}
+            <ModalAction onClick={() => setReleaseBlocked(null)}>Got It</ModalAction>
+          </>
+        }
+      >
+        <div className="space-y-4 pb-1">
+          {releaseBlocked?.map((item) => (
+            <div key={item.className}>
+              <p className="mb-1.5 text-sm font-bold text-gray-900">{item.className}</p>
+              <ul className="space-y-1">
+                {item.issues.map((issue) => (
+                  <li key={issue} className="flex gap-2 text-xs text-amber-900">
+                    <span aria-hidden className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                    {issue}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       <ConfirmModal
         open={remindOpen}

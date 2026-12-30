@@ -839,6 +839,8 @@ export interface TermClassReadiness {
     completeDays: number;
     expectedRecords: number;
     recordedRecords: number;
+    /** School days with the register not (fully) taken. */
+    missingDates: string[];
   };
   periodAttendance: {
     expectedPeriods: number;
@@ -2556,11 +2558,31 @@ export interface ReportCardTerm {
 }
 
 /** One subject in a term's results table: SBA + exam = total (out of 100), grade and rank in the subject. */
+/** One assessment of a subject in a term, with what the pupil got on it. */
+export interface ReportCardAssessment {
+  id: string;
+  name: string;
+  type: string;
+  date: string;
+  maxScore: number;
+  /** Its share of the subject's 100; null when no weight is set. */
+  weight: number | null;
+  /** The raw score, out of `maxScore`; null when not graded. */
+  score: number | null;
+  percentage: number | null;
+  /** What it adds to the subject total (weight × percentage); null when not graded or unweighted. */
+  marks: number | null;
+}
+
 export interface TermSubjectResult {
   subjectId: string;
   name: string;
   code?: string;
   teacherName: string | null;
+  /** The subject teacher's user id, for their profile page. */
+  teacherUserId?: string | null;
+  /** Every assessment of the subject this term, oldest first. */
+  assessments?: ReportCardAssessment[];
   teacherPhotoUrl: string | null;
   /** Marks from school-based assessment (everything but exams), out of `sbaOutOf`. */
   sba: number | null;
@@ -2932,6 +2954,17 @@ export interface NextTermBillCoverage {
 }
 
 /** For each class, how many pupils already have next term's bill (report cards carry it). */
+/** Whether pupils can still be admitted into a year's classes (not once every term, or the year, is closed). */
+export function getAdmissionsStatus(
+  accessToken: string,
+  academicYearId: string,
+): Promise<{ open: boolean; closedReason: string | null }> {
+  return apiRequest(`/api/v1/admissions/admissions-status?academicYearId=${encodeURIComponent(academicYearId)}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
 export function getNextTermBills(accessToken: string, termId: string): Promise<NextTermBillCoverage> {
   return apiRequest<NextTermBillCoverage>(`/api/v1/academics/next-term-bills?termId=${encodeURIComponent(termId)}`, {
     method: 'GET',
@@ -2943,7 +2976,11 @@ export function getNextTermBills(accessToken: string, termId: string): Promise<N
 export function releaseAllGradeSignoffs(
   accessToken: string,
   payload: { termId: string },
-): Promise<{ released: { classSectionId: string; className: string }[] }> {
+): Promise<{
+  released: { classSectionId: string; className: string }[];
+  /** Approved classes held back because items are still open, with what's left. */
+  blocked: { classSectionId: string; className: string; issues: string[] }[];
+}> {
   return apiRequest('/api/v1/academics/grade-signoffs/release-all', {
     method: 'POST',
     accessToken,
@@ -3180,23 +3217,53 @@ export interface PromotionDecision {
   targetClassSectionId?: string;
 }
 
+export interface PromotionClass {
+  classSectionId: string;
+  name: string;
+  section: string;
+  gradeLevelId: string;
+  gradeLevelName: string;
+  gradeLevelOrder: number;
+  /** The school's highest level: its pupils graduate. */
+  isTopLevel: boolean;
+  students: number;
+}
+
+export interface PromotionOverview {
+  sourceYear: { id: string; name: string; endDate: string };
+  /** Years that start after this one ends and haven't ended; the first is the default. */
+  targetYears: { id: string; name: string; startDate: string; endDate: string }[];
+  /** The year's terms in order; promotion opens once every one is closed. */
+  terms: { id: string; name: string; closed: boolean }[];
+  openTerms: string[];
+  allTermsClosed: boolean;
+  classes: PromotionClass[];
+}
+
+export interface PromotionResult {
+  promoted: number;
+  repeated: number;
+  graduated: number;
+  skipped: { studentId: string; reason: string }[];
+}
+
+export function getPromotionOverview(accessToken: string, academicYearId: string): Promise<PromotionOverview> {
+  return apiRequest<PromotionOverview>(
+    `/api/v1/admissions/promotion?academicYearId=${encodeURIComponent(academicYearId)}`,
+    { method: 'GET', accessToken },
+  );
+}
+
+/** Promote, repeat or graduate pupils into a later year; pupils who can't move come back in `skipped`. */
 export function promoteStudents(
   accessToken: string,
-  payload: {
-    sourceAcademicYearId: string;
-    sourceClassSectionId: string;
-    targetAcademicYearId: string;
-    decisions: PromotionDecision[];
-  },
-): Promise<{ promoted: number; repeated: number; graduated: number; skipped: number }> {
-  return apiRequest<{ promoted: number; repeated: number; graduated: number; skipped: number }>(
-    '/api/v1/admissions/enrollments/promote',
-    {
-      method: 'POST',
-      accessToken,
-      body: JSON.stringify(payload),
-    },
-  );
+  payload: { sourceAcademicYearId: string; targetAcademicYearId: string; decisions: PromotionDecision[] },
+): Promise<PromotionResult> {
+  return apiRequest<PromotionResult>('/api/v1/admissions/promotions', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
 }
 
 // --- Performance Analytics ---

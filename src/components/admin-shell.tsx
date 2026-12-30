@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   CheckCheck,
   X,
+  CirclePlay,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -64,6 +65,7 @@ import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { QuickActions } from "@/components/quick-actions";
 
 interface SubNavItem {
   label: string;
@@ -119,12 +121,6 @@ const NAV_ITEMS: NavItem[] = [
         href: "/dashboard/people/parents",
       },
     ],
-  },
-  {
-    label: "Parent Concerns",
-    href: "/dashboard/concerns",
-    icon: MessageCircleWarning,
-    accessKey: "directory",
   },
   {
     label: "Admissions",
@@ -230,6 +226,18 @@ const NAV_ITEMS: NavItem[] = [
     ownerOnly: true,
   },
   {
+    label: "How To",
+    href: "/dashboard/how-to",
+    icon: CirclePlay,
+    everyone: true,
+  },
+  {
+    label: "Parent Concerns",
+    href: "/dashboard/concerns",
+    icon: MessageCircleWarning,
+    accessKey: "directory",
+  },
+  {
     label: "Settings",
     href: "/dashboard/settings",
     icon: Settings,
@@ -265,7 +273,7 @@ function canOpenPage(
     return managesBilling(bootstrap);
   }
   if (bootstrap.user.role === "school_admin") return true;
-  if (pathname === "/dashboard/settings") return true;
+  if (pathname === "/dashboard/settings" || pathname === "/dashboard/how-to") return true;
   const granted = new Set(
     (bootstrap.access?.modules ?? []).map((grant) => grant.module),
   );
@@ -1292,6 +1300,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {/* Phones leave room below for the tab bar. */}
         <main className="flex-1 overflow-y-auto p-4 pb-28 md:p-6 lg:p-8">
           {children}
+          <QuickActions />
         </main>
       </div>
 
