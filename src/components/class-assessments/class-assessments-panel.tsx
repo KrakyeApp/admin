@@ -20,6 +20,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class test',
@@ -75,8 +77,7 @@ function StudentAvatar({ name, photoUrl, size = 28 }: { name: string; photoUrl?:
     .map((part) => part[0]?.toUpperCase())
     .join('');
   return photoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={photoUrl} alt="" width={size} height={size} className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
+    <NextImage src={photoUrl} width={size} height={size} unoptimized={!canOptimizeImage(photoUrl)} alt="" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
   ) : (
     <span
       className="rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] font-bold flex items-center justify-center shrink-0"
@@ -223,7 +224,7 @@ function rankColumn(): Column<ClassResultsRow> {
     width: 60,
     align: 'right',
     render: (row) =>
-      row.position ? <span className="font-bold text-[var(--krakye-purple-deep)]">{ordinal(row.position)}</span> : <Muted />,
+      row.position ? <span>{ordinal(row.position)}</span> : <Muted />,
   };
 }
 

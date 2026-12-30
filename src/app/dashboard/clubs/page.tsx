@@ -36,6 +36,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function ClubsPage() {
   const [clubs, setClubs] = useState<Club[]>([]);
@@ -366,7 +367,7 @@ export default function ClubsPage() {
                         src={clubImagePreview}
                         alt="Club image preview"
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(clubImagePreview)}
                         sizes="64px"
                         className="object-cover"
                       />
@@ -658,7 +659,7 @@ export default function ClubsPage() {
                           src={club.imageUrl}
                           alt={`${club.name} image`}
                           fill
-                          unoptimized
+                          unoptimized={!canOptimizeImage(club.imageUrl)}
                           sizes="48px"
                           className="object-cover"
                         />
@@ -771,7 +772,7 @@ export default function ClubsPage() {
                                 src={club.imageUrl}
                                 alt={`${club.name} image`}
                                 fill
-                                unoptimized
+                                unoptimized={!canOptimizeImage(club.imageUrl)}
                                 sizes="40px"
                                 className="object-cover"
                               />

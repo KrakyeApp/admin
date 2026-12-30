@@ -16,6 +16,8 @@ import {
   type GradeSignoffWorkflow,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import { canOptimizeImage } from '@/lib/images';
+import { GradeText } from '@/components/grade-text';
 
 function formatDate(value?: string): string {
   if (!value) return '';
@@ -261,7 +263,7 @@ export default function SignedOffSubjectPage() {
                                 alt=""
                                 width={34}
                                 height={34}
-                                unoptimized
+                                unoptimized={!canOptimizeImage(row.student.photoUrl)}
                                 className="h-8 w-8 shrink-0 rounded-full object-cover"
                               />
                             ) : (
@@ -295,7 +297,7 @@ export default function SignedOffSubjectPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold text-gray-900">
-                          {result?.letterGrade ?? <span className="text-gray-300">—</span>}
+                          {result?.letterGrade ? <GradeText grade={result.letterGrade} /> : <span className="inline-block w-7 text-left text-gray-300">—</span>}
                         </td>
                       </tr>
                     ))

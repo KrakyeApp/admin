@@ -32,6 +32,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function HostelDetailPage() {
   const params = useParams<{ hostelId: string }>();
@@ -370,7 +371,7 @@ export default function HostelDetailPage() {
                                         src={st.photoUrl}
                                         alt={`${st.firstName} ${st.lastName}`}
                                         fill
-                                        unoptimized
+                                        unoptimized={!canOptimizeImage(st.photoUrl)}
                                         sizes="32px"
                                         className="object-cover"
                                       />
@@ -432,7 +433,7 @@ export default function HostelDetailPage() {
                           src={housemaster.photoUrl}
                           alt=""
                           fill
-                          unoptimized
+                          unoptimized={!canOptimizeImage(housemaster.photoUrl)}
                           sizes="44px"
                           className="object-cover"
                         />

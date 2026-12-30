@@ -43,6 +43,8 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { Loader } from '@/components/loader';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 
 const STATUS_OPTIONS: {
@@ -1232,7 +1234,7 @@ export function StudentAttendanceTab({
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {row.photoUrl ? (
-                          <img src={row.photoUrl} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                          <NextImage src={row.photoUrl} width={36} height={36} unoptimized={!canOptimizeImage(row.photoUrl)} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
                         ) : (
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)]">
                             <span className="text-xs font-bold text-[var(--krakye-purple)]">
@@ -1803,7 +1805,7 @@ export function TeacherAttendanceTab({
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {row.photoUrl ? (
-                          <img src={row.photoUrl} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                          <NextImage src={row.photoUrl} width={36} height={36} unoptimized={!canOptimizeImage(row.photoUrl)} alt={row.firstName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
                         ) : (
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)]">
                             <span className="text-xs font-bold text-[var(--krakye-purple)]">

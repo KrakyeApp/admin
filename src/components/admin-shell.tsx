@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   LogOut,
   Megaphone,
+  MessageCircleWarning,
   Search,
   ShoppingBag,
   Sparkles,
@@ -61,6 +62,8 @@ import {
 } from "@/lib/api-client";
 import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 interface SubNavItem {
   label: string;
@@ -116,6 +119,12 @@ const NAV_ITEMS: NavItem[] = [
         href: "/dashboard/people/parents",
       },
     ],
+  },
+  {
+    label: "Parent Concerns",
+    href: "/dashboard/concerns",
+    icon: MessageCircleWarning,
+    accessKey: "directory",
   },
   {
     label: "Admissions",
@@ -823,9 +832,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 className="relative inline-flex items-center justify-center group cursor-pointer disabled:opacity-60 shrink-0"
               >
                 {bootstrap.school.crestUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={bootstrap.school.crestUrl}
+                  <NextImage
+                    src={bootstrap.school.crestUrl} width={36} height={36} unoptimized={!canOptimizeImage(bootstrap.school.crestUrl)}
                     alt={`${formattedSchoolName} crest`}
                     className="w-9 h-9 rounded-full object-contain border-2 border-white/50 bg-white p-0.5"
                   />
@@ -976,9 +984,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             className="flex min-w-0 items-center gap-2 md:hidden cursor-pointer"
           >
             {bootstrap.school.crestUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={bootstrap.school.crestUrl}
+              <NextImage
+                src={bootstrap.school.crestUrl} width={32} height={32} unoptimized={!canOptimizeImage(bootstrap.school.crestUrl)}
                 alt=""
                 className="h-8 w-8 shrink-0 rounded-full border border-white/40 bg-white object-contain p-0.5"
               />
@@ -1202,9 +1209,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
               >
                 <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 bg-[var(--krakye-purple)] max-md:bg-white/15 text-white text-xs font-bold flex items-center justify-center border-2 border-[var(--krakye-purple)]/40 max-md:border-white/40">
                   {bootstrap.user.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={bootstrap.user.photoUrl}
+                    <NextImage
+                      src={bootstrap.user.photoUrl} width={36} height={36} unoptimized={!canOptimizeImage(bootstrap.user.photoUrl)}
                       alt={`${bootstrap.user.firstName} ${bootstrap.user.lastName}`}
                       className="w-full h-full object-cover"
                     />
@@ -1333,9 +1339,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
             <div className="mt-1 flex flex-col items-center">
               {bootstrap.school.crestUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={bootstrap.school.crestUrl}
+                <NextImage
+                  src={bootstrap.school.crestUrl} width={288} height={288} unoptimized={!canOptimizeImage(bootstrap.school.crestUrl)}
                   alt={`${formattedSchoolName} crest`}
                   className="w-64 h-64 sm:w-72 sm:h-72 rounded-full object-contain border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)]/30 p-3 shadow-md"
                 />

@@ -31,6 +31,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function StaffHrDetailPage() {
   const params = useParams<{ userId: string }>();
@@ -219,9 +221,8 @@ export default function StaffHrDetailPage() {
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 rounded-full border-2 border-white/60 bg-white/20 flex items-center justify-center shrink-0 overflow-hidden">
                 {member.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={member.photoUrl}
+                  <NextImage
+                    src={member.photoUrl} width={64} height={64} unoptimized={!canOptimizeImage(member.photoUrl)}
                     alt={`${member.firstName} ${member.lastName}`}
                     className="w-full h-full object-cover"
                   />

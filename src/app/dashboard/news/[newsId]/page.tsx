@@ -32,6 +32,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -346,7 +347,7 @@ export default function NewsDetailPage() {
                     src={coverImagePreview}
                     alt="Cover preview"
                     fill
-                    unoptimized
+                    unoptimized={!canOptimizeImage(coverImagePreview)}
                     sizes="100vw"
                     className="object-cover"
                   />
@@ -413,7 +414,7 @@ export default function NewsDetailPage() {
                 src={announcement.imageUrl}
                 alt={`${announcement.title} cover`}
                 fill
-                unoptimized
+                unoptimized={!canOptimizeImage(announcement.imageUrl)}
                 sizes="(max-width: 896px) 100vw, 896px"
                 className="object-cover"
               />

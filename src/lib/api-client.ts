@@ -2573,6 +2573,8 @@ export interface TermSubjectResult {
   /** The total out of 100; only once complete. */
   percentage: number | null;
   letterGrade: string | null;
+  /** The grade's remark on the school's scale, e.g. "Excellent". */
+  gradeRemark?: string | null;
   provisional: boolean;
   gradedCount: number;
   assessmentCount: number;
@@ -2603,6 +2605,8 @@ export interface TermResults {
   attendance?: { present: number; total: number } | null;
   /** The date the next term begins (YYYY-MM-DD), if known. */
   nextTermBegins?: string | null;
+  /** The pupil's bill: only for staff with fees access and the pupil's parents. */
+  bill?: ReportCardBill;
 }
 
 export interface ReportCardNotes {
@@ -2638,7 +2642,45 @@ export function saveReportNote(
   });
 }
 
+export interface ReportCardTermBill {
+  termName: string;
+  currency: string;
+  items: { label: string; amount: number }[];
+  total: number;
+  discount: number;
+  paid: number;
+  balance: number;
+  /** Earlier bills still owed, carried onto this bill as arrears. */
+  arrearsItems: { label: string; termName: string | null; amount: number }[];
+  arrears: number;
+  /** Balance plus arrears. */
+  totalToPay: number;
+}
+
+/** The bill printed on a report card: this term's, and next term's with arrears carried in. */
+export interface ReportCardBill {
+  thisTerm: ReportCardTermBill | null;
+  nextTerm: ReportCardTermBill | null;
+}
+
+/** The report card's letterhead and the pupil's details. */
+export interface ReportCardProfile {
+  school: { name: string; crestUrl: string | null; contact: SchoolContact };
+  student: {
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    studentNumber: string;
+    dateOfBirth: string | null;
+    gender: 'male' | 'female' | 'other' | null;
+    photoUrl: string | null;
+  };
+  guardians: { name: string; relationship: string; isPrimary: boolean }[];
+}
+
 export interface ReportCardResponse {
+  /** Older API versions leave it out. */
+  profile?: ReportCardProfile;
   studentId: string;
   termId: string | null;
   subjects: ReportCardSubjectGroup[];
@@ -2879,6 +2921,33 @@ export function getGradeReviewThread(
   return apiRequest<{ events: GradeReviewEvent[] }>(`/api/v1/academics/grade-signoffs/thread?${params.toString()}`, {
     method: 'GET',
     accessToken,
+  });
+}
+
+export interface NextTermBillCoverage {
+  feesEnabled: boolean;
+  /** The term after this one; null when none is set up yet. */
+  nextTerm: { id: string; name: string } | null;
+  classes: { classSectionId: string; students: number; billed: number }[];
+}
+
+/** For each class, how many pupils already have next term's bill (report cards carry it). */
+export function getNextTermBills(accessToken: string, termId: string): Promise<NextTermBillCoverage> {
+  return apiRequest<NextTermBillCoverage>(`/api/v1/academics/next-term-bills?termId=${encodeURIComponent(termId)}`, {
+    method: 'GET',
+    accessToken,
+  });
+}
+
+/** Releases every approved gradebook in the term that isn't released yet. */
+export function releaseAllGradeSignoffs(
+  accessToken: string,
+  payload: { termId: string },
+): Promise<{ released: { classSectionId: string; className: string }[] }> {
+  return apiRequest('/api/v1/academics/grade-signoffs/release-all', {
+    method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
   });
 }
 
@@ -4188,6 +4257,42 @@ export function importPeople(
 ): Promise<ImportResult> {
   return apiRequest<ImportResult>(`/api/v1/directory/import/${kind}`, {
     method: 'POST',
+    accessToken,
+    body: JSON.stringify(payload),
+  });
+}
+
+// ─── Parent concerns ─────────────────────────────────────────────────────────
+
+export type ConcernTopic = 'performance' | 'attendance' | 'other';
+export type ConcernStatus = 'open' | 'in_progress' | 'resolved';
+
+/** A parent's general concern about their child; the school sets a status and replies once. */
+export interface Concern {
+  _id: string;
+  topic: ConcernTopic;
+  message: string;
+  status: ConcernStatus;
+  createdAt: string;
+  updatedAt: string;
+  student: { _id: string; firstName: string; lastName: string; photoUrl?: string } | null;
+  className?: string;
+  parent?: { _id: string; firstName: string; lastName: string; phone?: string; photoUrl?: string } | null;
+  classTeacherName?: string;
+  reply: { text: string; at: string; byName?: string } | null;
+}
+
+export function getConcerns(accessToken: string): Promise<{ concerns: Concern[] }> {
+  return apiRequest<{ concerns: Concern[] }>('/api/v1/directory/concerns', { method: 'GET', accessToken });
+}
+
+export function updateConcern(
+  accessToken: string,
+  concernId: string,
+  payload: { status?: ConcernStatus; reply?: string },
+): Promise<{ concern: Concern }> {
+  return apiRequest<{ concern: Concern }>(`/api/v1/directory/concerns/${concernId}`, {
+    method: 'PATCH',
     accessToken,
     body: JSON.stringify(payload),
   });

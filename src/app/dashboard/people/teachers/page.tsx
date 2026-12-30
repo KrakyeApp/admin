@@ -47,6 +47,8 @@ import {
 } from "@/lib/api-client";
 import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function TeachersPage() {
   const router = useRouter();
@@ -452,8 +454,8 @@ export default function TeachersPage() {
                       className="relative w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden group/photo cursor-pointer border-2 border-[var(--krakye-purple)]/40"
                     >
                       {teacher.photoUrl ? (
-                        <img
-                          src={teacher.photoUrl}
+                        <NextImage
+                          src={teacher.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(teacher.photoUrl)}
                           alt={`${teacher.firstName} ${teacher.lastName}`}
                           className="w-full h-full object-cover"
                         />
@@ -538,8 +540,8 @@ export default function TeachersPage() {
                             className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
                           >
                             {teacher.photoUrl ? (
-                              <img
-                                src={teacher.photoUrl}
+                              <NextImage
+                                src={teacher.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(teacher.photoUrl)}
                                 alt={`${teacher.firstName} ${teacher.lastName}`}
                                 className="w-full h-full object-cover"
                               />
@@ -650,8 +652,8 @@ export default function TeachersPage() {
               <div className="flex items-center gap-3">
                 <label className="relative w-14 h-14 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center overflow-hidden cursor-pointer shrink-0 border border-[var(--krakye-border)]">
                   {photoPreview ? (
-                    <img
-                      src={photoPreview}
+                    <NextImage
+                      src={photoPreview} width={56} height={56} unoptimized={!canOptimizeImage(photoPreview)}
                       alt="Preview"
                       className="w-full h-full object-cover"
                     />

@@ -35,6 +35,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -394,7 +395,7 @@ export default function MessagingPage() {
                       src={coverImagePreview}
                       alt="Selected cover image preview"
                       fill
-                      unoptimized
+                      unoptimized={!canOptimizeImage(coverImagePreview)}
                       sizes="100vw"
                       className="object-cover"
                     />
@@ -529,7 +530,7 @@ export default function MessagingPage() {
                   src={leadStory.imageUrl}
                   alt={leadStory.title}
                   fill
-                  unoptimized
+                  unoptimized={!canOptimizeImage(leadStory.imageUrl)}
                   sizes="(max-width: 1024px) 100vw, 50vw"
                   className="object-cover group-hover:scale-[1.02] transition-transform duration-300"
                 />
@@ -630,7 +631,7 @@ export default function MessagingPage() {
                           src={ann.imageUrl}
                           alt={ann.title}
                           fill
-                          unoptimized
+                          unoptimized={!canOptimizeImage(ann.imageUrl)}
                           sizes="(max-width: 768px) 100vw, 33vw"
                           className="object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />

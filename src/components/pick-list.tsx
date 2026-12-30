@@ -3,6 +3,7 @@
 import { Check, Search } from 'lucide-react';
 import Image from 'next/image';
 import { useMemo, useState, type ReactNode } from 'react';
+import { canOptimizeImage } from '@/lib/images';
 
 export interface PickItem {
   id: string;
@@ -91,7 +92,7 @@ export function PickList({ items, selected, onChange, multiple, searchPlaceholde
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
                   {item.photoUrl ? (
-                    <Image src={item.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                    <Image src={item.photoUrl} alt="" width={32} height={32} unoptimized={!canOptimizeImage(item.photoUrl)} className="h-full w-full object-cover" />
                   ) : (
                     item.icon ?? initials(item.title)
                   )}

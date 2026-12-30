@@ -71,6 +71,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 type TeacherTab = 'overview' | 'personal' | 'assignments' | 'duties' | 'history' | 'account';
 
@@ -444,8 +446,8 @@ export default function TeacherProfilePage() {
           <div className="flex items-center gap-5">
             <div className="relative w-20 h-20 shrink-0">
               {teacher.photoUrl ? (
-                <img
-                  src={teacher.photoUrl}
+                <NextImage
+                  src={teacher.photoUrl} width={80} height={80} unoptimized={!canOptimizeImage(teacher.photoUrl)}
                   alt={fullName}
                   className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20"
                 />

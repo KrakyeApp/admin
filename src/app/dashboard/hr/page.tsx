@@ -32,6 +32,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 type HrTab = 'teaching' | 'non-teaching';
 
@@ -392,9 +394,8 @@ export default function HrPage() {
                 >
                   <div className="w-11 h-11 rounded-full border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-purple)]/10 flex items-center justify-center shrink-0 overflow-hidden">
                     {m.photoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={m.photoUrl}
+                      <NextImage
+                        src={m.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(m.photoUrl)}
                         alt={`${m.firstName} ${m.lastName}`}
                         className="w-full h-full object-cover"
                       />
@@ -467,9 +468,8 @@ export default function HrPage() {
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-8 h-8 rounded-full border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden">
                             {m.photoUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={m.photoUrl}
+                              <NextImage
+                                src={m.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(m.photoUrl)}
                                 alt={`${m.firstName} ${m.lastName}`}
                                 className="w-full h-full object-cover"
                               />

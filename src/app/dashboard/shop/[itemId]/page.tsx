@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function ShopItemDetailPage() {
   const params = useParams<{ itemId: string }>();
@@ -268,7 +269,7 @@ export default function ShopItemDetailPage() {
                   src={item.imageUrl}
                   alt={item.name}
                   fill
-                  unoptimized
+                  unoptimized={!canOptimizeImage(item.imageUrl)}
                   sizes="(max-width: 768px) 100vw, 40vw"
                   className="object-cover"
                 />
@@ -553,7 +554,7 @@ export default function ShopItemDetailPage() {
                         src={editImagePreview}
                         alt="Shop item preview"
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(editImagePreview)}
                         sizes="96px"
                         className="object-cover"
                       />

@@ -25,7 +25,7 @@ import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { ApproveClassModal, SendBackModal } from '@/components/grade-signoff-modals';
-import { ReportCardNotesEditor } from '@/components/academics/report-card-notes-editor';
+import { ReportCardRoster } from '@/components/academics/report-card-roster';
 import {
   ApiClientError,
   createAssessment,
@@ -37,10 +37,11 @@ import {
   getClasses,
   getExamResults,
   getGradeSignoffs,
+  getNextTermBills,
   getSubjectAssignments,
-  getStudentReportCard,
   getSubjects,
   getTerms,
+  releaseAllGradeSignoffs,
   releaseGradeSignoff,
   remindGradeSignoffs,
   type AcademicYear,
@@ -51,8 +52,7 @@ import {
   type ClassSection,
   type GradeEntryResult,
   type GradeSignoffWorkflow,
-  type ReportCardSubjectGroup,
-  type TermResults,
+  type NextTermBillCoverage,
   type Subject,
   type Term,
 } from '@/lib/api-client';
@@ -60,6 +60,8 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { availableAssessmentTypes, isExamType } from '@/lib/assessment-types';
 import { toast } from '@/lib/toast';
 import { useAdmin } from '@/lib/admin-context';
+import { canOptimizeImage } from '@/lib/images';
+import { GradeText } from '@/components/grade-text';
 
 type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
 
@@ -79,16 +81,6 @@ const WORKFLOW_STATUS_LABELS: Record<string, string> = {
   pending_release: 'Pending Release',
   released: 'Released',
 };
-
-/** Grade badge colour from the percentage, so it works on any school's scale (A1, 1, A+...). */
-function gradeBadgeColor(percentage: number | null | undefined): string {
-  if (percentage == null) return 'bg-gray-100 text-gray-500 border-gray-200';
-  if (percentage >= 80) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (percentage >= 70) return 'bg-blue-50 text-blue-700 border-blue-200';
-  if (percentage >= 60) return 'bg-amber-50 text-amber-700 border-amber-200';
-  if (percentage >= 50) return 'bg-orange-50 text-orange-700 border-orange-200';
-  return 'bg-red-50 text-red-700 border-red-200';
-}
 
 const RESULT_STATUS_COPY: Record<ClassResultsResponse['status'], string> = {
   in_progress: 'Grades are still being entered and signed off.',
@@ -166,6 +158,8 @@ export default function AssessmentPage() {
     subject: GradeSignoffWorkflow['subjects'][number];
   } | null>(null);
   const [approveTarget, setApproveTarget] = useState<GradeSignoffWorkflow | null>(null);
+  const [releaseAllOpen, setReleaseAllOpen] = useState(false);
+  const [releasingAll, setReleasingAll] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Assessment | null>(null);
   /** A subject's last Exam stays; an extra one (from before one per subject) can go. */
   const hasOtherExam = (assessment: Assessment) =>
@@ -189,18 +183,16 @@ export default function AssessmentPage() {
     });
   const [signoffLoading, setSignoffLoading] = useState(false);
   const [signoffBusyClassId, setSignoffBusyClassId] = useState('');
+  /** Whether next term's bill is set for each class: report cards carry it, so release warns without it. */
+  const [billCoverage, setBillCoverage] = useState<NextTermBillCoverage | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<GradeSignoffWorkflow | null>(null);
 
   // Report card state
-  const [rcStudentId, setRcStudentId] = useState('');
   const [rcClassId, setRcClassId] = useState('');
   const [rcRoster, setRcRoster] = useState<ClassRosterItem['student'][]>([]);
   const [rcSearchQuery, setRcSearchQuery] = useState('');
   const [loadingRcRoster, setLoadingRcRoster] = useState(false);
   const [rcTermId, setRcTermId] = useState('');
-  const [rcSubjects, setRcSubjects] = useState<ReportCardSubjectGroup[]>([]);
-  /** The chosen term's report card page: attendance, next term, remarks. */
-  const [rcTermResult, setRcTermResult] = useState<TermResults | null>(null);
-  const [loadingRc, setLoadingRc] = useState(false);
 
   // Modals
   const [showCreateAssessment, setShowCreateAssessment] = useState(false);
@@ -210,6 +202,10 @@ export default function AssessmentPage() {
 
   // Gradebooks still waiting on a teacher: subjects to sign off, and signed-off ones the class
   // teacher has not reviewed. Classes the office has approved are done.
+  const readyToRelease = useMemo(
+    () => gradeWorkflows.filter((w) => w.status === 'pending_release').length,
+    [gradeWorkflows],
+  );
   const pendingGradebooks = useMemo(
     () =>
       gradeWorkflows
@@ -423,17 +419,22 @@ export default function AssessmentPage() {
     if (!token) return;
     setSignoffLoading(true);
     try {
-      const response = await getGradeSignoffs(token, {
-        termId: filterTermId,
-        ...(filterClassId ? { classSectionId: filterClassId } : {}),
-      });
+      const [response, coverage] = await Promise.all([
+        getGradeSignoffs(token, {
+          termId: filterTermId,
+          ...(filterClassId ? { classSectionId: filterClassId } : {}),
+        }),
+        // Only the school admin releases results, so only they need the bill check.
+        isFullAdmin ? getNextTermBills(token, filterTermId).catch(() => null) : Promise.resolve(null),
+      ]);
       setGradeWorkflows(response.workflows);
+      setBillCoverage(coverage);
     } catch (err) {
       showError(err);
     } finally {
       setSignoffLoading(false);
     }
-  }, [filterClassId, filterTermId, showError]);
+  }, [filterClassId, filterTermId, isFullAdmin, showError]);
 
   useEffect(() => {
     if (activeTab === 'sign-offs') {
@@ -441,30 +442,6 @@ export default function AssessmentPage() {
     }
   }, [activeTab, loadGradeWorkflows]);
 
-  const loadReportCard = useCallback(async () => {
-    if (!rcClassId || !rcStudentId) {
-      setRcSubjects([]);
-      return;
-    }
-    const token = getAccessToken();
-    if (!token) return;
-    setLoadingRc(true);
-    try {
-      const res = await getStudentReportCard(token, rcStudentId, rcTermId || undefined);
-      setRcSubjects(res.subjects);
-      setRcTermResult(rcTermId && res.termResults.length === 1 ? res.termResults[0] : null);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setLoadingRc(false);
-    }
-  }, [rcClassId, rcStudentId, rcTermId, showError]);
-
-  useEffect(() => {
-    if (activeTab === 'report-cards') {
-      void Promise.resolve().then(() => loadReportCard());
-    }
-  }, [activeTab, loadReportCard]);
 
   useEffect(() => {
     if (!rcClassId) return;
@@ -510,6 +487,31 @@ export default function AssessmentPage() {
         .includes(query),
     );
   }, [rcRoster, rcSearchQuery]);
+
+  /** Why a class's report cards would go out without next term's bill, or null when the bill is set. */
+  function missingBillNote(classSectionId: string): string | null {
+    if (!billCoverage?.feesEnabled) return null;
+    if (!billCoverage.nextTerm) return "Next term hasn't been set up yet, so there is no bill for it.";
+    const coverage = billCoverage.classes.find((c) => c.classSectionId === classSectionId);
+    if (!coverage || coverage.students === 0 || coverage.billed >= coverage.students) return null;
+    return coverage.billed === 0
+      ? `${billCoverage.nextTerm.name}'s bill hasn't been set for this class.`
+      : `${billCoverage.nextTerm.name}'s bill is set for only ${coverage.billed} of ${coverage.students} pupils.`;
+  }
+
+  function requestRelease(workflow: GradeSignoffWorkflow) {
+    if (missingBillNote(workflow.classSectionId)) setReleaseTarget(workflow);
+    else void handleReleaseGradebook(workflow);
+  }
+
+  const classesMissingBill = useMemo(
+    () =>
+      gradeWorkflows
+        .filter((w) => w.status === 'pending_release' && missingBillNote(w.classSectionId))
+        .map((w) => w.className),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- missingBillNote reads billCoverage
+    [gradeWorkflows, billCoverage],
+  );
 
   async function handleReleaseGradebook(workflow: GradeSignoffWorkflow) {
     const token = getAccessToken();
@@ -604,8 +606,6 @@ export default function AssessmentPage() {
     setRcTermId('');
     setRcRoster([]);
     setLoadingRcRoster(false);
-    setRcStudentId('');
-    setRcSubjects([]);
   }
 
   return (
@@ -1064,8 +1064,8 @@ export default function AssessmentPage() {
                     averages and grades appear once a subject is fully graded with weights at 100%.
                   </p>
                 ) : null}
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-gray-50 text-xs text-gray-500">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-[11px] text-gray-500">
                     <tr>
                       <th className="sticky left-0 z-10 bg-gray-50 px-4 py-3 font-semibold">Student</th>
                       {resultSubjectIds.map((subjectId) => (
@@ -1096,7 +1096,7 @@ export default function AssessmentPage() {
                                 alt=""
                                 width={28}
                                 height={28}
-                                unoptimized
+                                unoptimized={!canOptimizeImage(row.photoUrl)}
                                 className="h-7 w-7 shrink-0 rounded-full object-cover"
                               />
                             ) : (
@@ -1135,14 +1135,12 @@ export default function AssessmentPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           {row.letterGrade ? (
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${gradeBadgeColor(row.average)}`}>
-                              {row.letterGrade}
-                            </span>
+                            <GradeText grade={row.letterGrade} className="text-gray-900" />
                           ) : (
                             <span className="text-gray-300">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-purple-700">
+                        <td className="px-4 py-3 text-right tabular-nums text-gray-700">
                           {row.position ?? '—'}
                         </td>
                       </tr>
@@ -1162,16 +1160,28 @@ export default function AssessmentPage() {
                     Review subject-by-subject sign-offs, approve completed gradebooks, then release results when ready.
                   </p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                {isFullAdmin && filterTermId && !signoffLoading && readyToRelease > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setReleaseAllOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--krakye-purple-deep)] transition cursor-pointer"
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5" />
+                    Release All Results ({readyToRelease})
+                  </button>
+                ) : null}
                 {isFullAdmin && filterTermId && !signoffLoading && pendingGradebooks > 0 ? (
                   <button
                     type="button"
                     onClick={() => setRemindOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs font-semibold text-[var(--krakye-purple)] hover:bg-purple-50 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)] hover:bg-purple-50 transition cursor-pointer"
                   >
                     <BellRing className="w-3.5 h-3.5" />
                     Remind Teachers
                   </button>
                 ) : null}
+                </div>
               </div>
             </div>
             {signoffLoading ? (
@@ -1223,17 +1233,44 @@ export default function AssessmentPage() {
                         </span>
                       </button>
                       <div className="flex w-40 shrink-0 flex-col items-end gap-1.5 sm:w-48">
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          workflow.status === 'pending_release'
-                            ? 'bg-blue-50 text-blue-700'
-                            : workflow.status === 'released'
-                              ? 'bg-emerald-50 text-emerald-700'
-                            : workflow.status === 'awaiting_admin'
-                              ? 'bg-purple-50 text-purple-700'
-                              : 'bg-amber-50 text-amber-700'
-                        }`}>
-                          {WORKFLOW_STATUS_LABELS[workflow.status] ?? workflow.status}
-                        </span>
+                        {workflow.status === 'pending_release' ? (
+                          <button
+                            type="button"
+                            onClick={() => requestRelease(workflow)}
+                            disabled={signoffBusyClassId === workflow.classSectionId}
+                            title={missingBillNote(workflow.classSectionId) ?? RESULT_STATUS_COPY.pending_release}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 transition cursor-pointer disabled:cursor-wait"
+                          >
+                            {signoffBusyClassId === workflow.classSectionId ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ClipboardCheck className="w-3.5 h-3.5" />
+                            )}
+                            Release Results
+                          </button>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                              workflow.status === 'released'
+                                ? 'text-emerald-700'
+                                : workflow.status === 'awaiting_admin'
+                                  ? 'text-[var(--krakye-purple)]'
+                                  : 'text-amber-700'
+                            }`}
+                          >
+                            <span
+                              aria-hidden
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                workflow.status === 'released'
+                                  ? 'bg-emerald-500'
+                                  : workflow.status === 'awaiting_admin'
+                                    ? 'bg-[var(--krakye-purple)]'
+                                    : 'bg-amber-500'
+                              }`}
+                            />
+                            {WORKFLOW_STATUS_LABELS[workflow.status] ?? workflow.status}
+                          </span>
+                        )}
                         {workflow.status === 'awaiting_subject_signoffs' || workflow.status === 'awaiting_class_teacher' ? (() => {
                           const done = workflow.status === 'awaiting_subject_signoffs'
                             ? workflow.signedSubjectCount
@@ -1388,7 +1425,7 @@ export default function AssessmentPage() {
                         type="button"
                         onClick={() => setApproveTarget(workflow)}
                         disabled={signoffBusyClassId === workflow.classSectionId}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[var(--krakye-purple)] hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors"
                       >
                         {signoffBusyClassId === workflow.classSectionId ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -1398,19 +1435,7 @@ export default function AssessmentPage() {
                         Admin Sign-off
                       </button>
                     ) : workflow.status === 'pending_release' ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleReleaseGradebook(workflow)}
-                        disabled={signoffBusyClassId === workflow.classSectionId}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
-                      >
-                        {signoffBusyClassId === workflow.classSectionId ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <ClipboardCheck className="w-4 h-4" />
-                        )}
-                        Release Results
-                      </button>
+                      <p className="text-xs text-gray-500">{RESULT_STATUS_COPY.pending_release}</p>
                     ) : workflow.status === 'released' ? (
                       <p className="text-xs font-semibold text-emerald-700">Results released.</p>
                     ) : workflow.status === 'awaiting_subject_signoffs' ? (
@@ -1451,8 +1476,6 @@ export default function AssessmentPage() {
                   setRcClassId(classId);
                   setRcRoster([]);
                   setLoadingRcRoster(Boolean(classId));
-                  setRcStudentId('');
-                  setRcSubjects([]);
                 }}
                 aria-label="Class for report cards"
                 className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
@@ -1470,7 +1493,7 @@ export default function AssessmentPage() {
                 aria-label="Term for report cards"
                 className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
               >
-                <option value="">All Terms</option>
+                <option value="">Select term...</option>
                 {terms.map((t) => (
                   <option key={t._id} value={t._id}>
                     {t.name}
@@ -1490,140 +1513,14 @@ export default function AssessmentPage() {
               </div>
             </div>
 
-            {rcClassId && (
-              <div className="bg-white rounded-2xl border border-gray-100 p-4">
-                {loadingRcRoster ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="w-5 h-5 animate-spin text-purple-500" />
-                  </div>
-                ) : filteredRcRoster.length === 0 ? (
-                  <p className="text-center text-sm text-gray-500 py-8">
-                    {rcRoster.length === 0 ? 'No students enrolled in this class.' : 'No students match your search.'}
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {filteredRcRoster.map((student) => (
-                      <button
-                        key={student._id}
-                        type="button"
-                        onClick={() => setRcStudentId(student._id)}
-                        className={`text-left rounded-xl border px-3.5 py-3 transition-colors ${
-                          rcStudentId === student._id
-                            ? 'border-purple-300 bg-purple-50'
-                            : 'border-gray-100 hover:border-purple-200 hover:bg-gray-50'
-                        }`}
-                      >
-                        <span className="block text-sm font-semibold text-gray-900">
-                          {student.firstName} {student.lastName}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-              {!rcClassId ? (
-                <div className="text-center py-14">
-                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-600 font-medium">Select a class first</p>
-                  <p className="text-xs text-gray-400 mt-1">Then choose a student to view their report.</p>
-                </div>
-              ) : !rcStudentId ? (
-                <div className="text-center py-14">
-                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500">Choose a student to view their report card.</p>
-                </div>
-              ) : loadingRc ? (
-                <div className="flex items-center justify-center py-16">
-                  <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
-                </div>
-              ) : rcSubjects.length === 0 ? (
-                <div className="text-center py-16">
-                  <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                  <p className="text-sm text-gray-500">No grades recorded for this student yet</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-100">
-                  {rcSubjects.map((group) => (
-                    <div key={typeof group.subject === 'string' ? group.subject : group.subject._id} className="p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="text-sm font-bold text-gray-900">
-                            {typeof group.subject === 'string' ? group.subject : group.subject.name}{' '}
-                            <span className="text-xs font-normal text-gray-400">
-                              {typeof group.subject === 'string' || !group.subject.code ? '' : `(${group.subject.code})`}
-                            </span>
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {group.provisional ? (
-                            <span
-                              title={`${group.gradedCount} of ${group.assessmentCount} assessments graded${group.weightsComplete ? '' : '; weights don\'t add up to 100% yet'}`}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
-                            >
-                              Provisional
-                            </span>
-                          ) : null}
-                          <span className="text-sm font-bold text-gray-900">
-                            {group.percentage != null
-                              ? `${group.percentage}%`
-                              : group.score != null
-                                ? group.score
-                                : '—'}
-                          </span>
-                          {group.letterGrade ? (
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${gradeBadgeColor(group.percentage)}`}
-                            >
-                              {group.letterGrade}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {group.assessments.map((a) => (
-                          <div
-                            key={a._id}
-                            className="flex items-center justify-between bg-gray-50 rounded-xl px-3 py-2 text-xs"
-                          >
-                            <div>
-                              <p className="font-semibold text-gray-700">
-                                {typeof a.assessmentId === 'string' ? a.assessmentId : a.assessmentId.name}
-                              </p>
-                              <p className="text-gray-400">
-                                {typeof a.assessmentId === 'string'
-                                  ? 'Assessment'
-                                  : `${TYPE_LABELS[a.assessmentId.type]} · ${a.assessmentId.date}`}
-                              </p>
-                            </div>
-                            <span className="font-bold text-gray-900">
-                              {a.score}
-                              {typeof a.assessmentId !== 'string' && a.assessmentId.weight != null ? (
-                                <span className="ml-1.5 font-medium text-gray-400">· {a.assessmentId.weight}%</span>
-                              ) : null}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  {rcTermResult ? (
-                    <ReportCardNotesEditor
-                      key={`${rcStudentId}:${rcTermResult.termId}`}
-                      term={rcTermResult}
-                      studentId={rcStudentId}
-                    />
-                  ) : !rcTermId ? (
-                    <p className="p-5 text-xs text-[var(--krakye-muted)]">
-                      Choose a term to see attendance, the next term&apos;s date and remarks.
-                    </p>
-                  ) : null}
-                </div>
-              )}
-            </div>
+            <ReportCardRoster
+              classId={rcClassId}
+              termId={rcTermId}
+              academicYearName={years.find((y) => y._id === selectedYearId)?.name ?? ''}
+              students={filteredRcRoster}
+              rosterSize={rcRoster.length}
+              loading={loadingRcRoster}
+            />
           </div>
         )}
 
@@ -1651,6 +1548,54 @@ export default function AssessmentPage() {
           } finally {
             setDeleting(false);
           }
+        }}
+      />
+
+      <ConfirmModal
+        open={releaseAllOpen}
+        title="Release All Results?"
+        description={`Results for the ${readyToRelease} approved ${readyToRelease === 1 ? 'class' : 'classes'} in ${terms.find((term) => term._id === filterTermId)?.name ?? 'this term'} go out to parents, who get a notification on their phone. This can't be undone.${
+          classesMissingBill.length > 0
+            ? ` Next term's bill isn't fully set for ${classesMissingBill.join(', ')}, so their report cards will go out without it. You can set it under Fees first.`
+            : ''
+        }`}
+        confirmLabel={classesMissingBill.length > 0 ? 'Release Without Bill' : 'Release All'}
+        busyLabel="Releasing..."
+        busy={releasingAll}
+        onCancel={() => setReleaseAllOpen(false)}
+        onConfirm={async () => {
+          const token = getAccessToken();
+          if (!token || !filterTermId) return;
+          setReleasingAll(true);
+          try {
+            const { released } = await releaseAllGradeSignoffs(token, { termId: filterTermId });
+            setReleaseAllOpen(false);
+            showSuccess(
+              released.length === 0
+                ? 'No approved results were waiting to be released.'
+                : `Results released for ${released.length} ${released.length === 1 ? 'class' : 'classes'}.`,
+            );
+            await loadGradeWorkflows();
+          } catch (err) {
+            showActionError(err);
+          } finally {
+            setReleasingAll(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        open={Boolean(releaseTarget)}
+        title={`Release ${releaseTarget?.className ?? ''} Results Without Next Term's Bill?`}
+        description={`${releaseTarget ? missingBillNote(releaseTarget.classSectionId) ?? '' : ''} Report cards will go out to parents without it, and this can't be undone. You can set the bill under Fees first.`}
+        confirmLabel="Release Without Bill"
+        busyLabel="Releasing..."
+        busy={Boolean(releaseTarget) && signoffBusyClassId === releaseTarget?.classSectionId}
+        onCancel={() => setReleaseTarget(null)}
+        onConfirm={async () => {
+          if (!releaseTarget) return;
+          await handleReleaseGradebook(releaseTarget);
+          setReleaseTarget(null);
         }}
       />
 

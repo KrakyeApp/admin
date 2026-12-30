@@ -56,6 +56,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 type SubjectTab = 'overview' | 'assignments' | 'assessments' | 'performance' | 'timetable' | 'settings';
 
@@ -817,7 +818,7 @@ export default function SubjectProfilePage() {
                                         alt=""
                                         width={32}
                                         height={32}
-                                        unoptimized
+                                        unoptimized={!canOptimizeImage(student.photoUrl)}
                                         className="h-full w-full object-cover"
                                       />
                                     ) : (

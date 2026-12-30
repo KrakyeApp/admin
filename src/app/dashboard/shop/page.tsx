@@ -32,6 +32,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function ShopPage() {
   const [tab, setTab] = useState<'items' | 'orders'>('items');
@@ -409,7 +410,7 @@ export default function ShopPage() {
                         src={itemImagePreview}
                         alt="Shop item preview"
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(itemImagePreview)}
                         sizes="96px"
                         className="object-cover"
                       />
@@ -741,7 +742,7 @@ export default function ShopPage() {
                         src={item.imageUrl}
                         alt={item.name}
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(item.imageUrl)}
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
                       />

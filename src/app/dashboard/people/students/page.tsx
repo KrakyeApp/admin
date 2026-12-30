@@ -50,6 +50,8 @@ import {
 } from "@/lib/api-client";
 import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 const STATUS_BADGE: Record<StudentStatus, string> = {
   active: "bg-emerald-50 text-emerald-700",
@@ -484,8 +486,8 @@ export default function StudentsPage() {
                       className="relative w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden group/photo cursor-pointer border-2 border-[var(--krakye-purple)]/40"
                     >
                       {student.photoUrl ? (
-                        <img
-                          src={student.photoUrl}
+                        <NextImage
+                          src={student.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(student.photoUrl)}
                           alt={`${student.firstName} ${student.lastName}`}
                           className="w-full h-full object-cover"
                         />
@@ -565,8 +567,8 @@ export default function StudentsPage() {
                             className="w-8 h-8 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
                           >
                             {student.photoUrl ? (
-                              <img
-                                src={student.photoUrl}
+                              <NextImage
+                                src={student.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(student.photoUrl)}
                                 alt={`${student.firstName} ${student.lastName}`}
                                 className="w-full h-full object-cover"
                               />
@@ -681,8 +683,8 @@ export default function StudentsPage() {
               <div className="flex items-center gap-3">
                 <label className="relative w-14 h-14 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center overflow-hidden cursor-pointer shrink-0 border border-[var(--krakye-border)]">
                   {photoPreview ? (
-                    <img
-                      src={photoPreview}
+                    <NextImage
+                      src={photoPreview} width={56} height={56} unoptimized={!canOptimizeImage(photoPreview)}
                       alt="Preview"
                       className="w-full h-full object-cover"
                     />
