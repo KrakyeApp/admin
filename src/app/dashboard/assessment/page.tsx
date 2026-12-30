@@ -62,6 +62,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { availableAssessmentTypes, isExamType } from '@/lib/assessment-types';
 import { toast } from '@/lib/toast';
 import { useAdmin } from '@/lib/admin-context';
+import { HeadteacherRemarks } from '@/components/academics/headteacher-remarks';
 import { canOptimizeImage } from '@/lib/images';
 import { GradeText } from '@/components/grade-text';
 import { LoadingCap } from '@/components/loading-states';
@@ -196,6 +197,7 @@ export default function AssessmentPage() {
   const [rcClassId, setRcClassId] = useState('');
   const [rcRoster, setRcRoster] = useState<ClassRosterItem['student'][]>([]);
   const [rcSearchQuery, setRcSearchQuery] = useState('');
+  const [rcView, setRcView] = useState<'cards' | 'remarks'>('cards');
   const [loadingRcRoster, setLoadingRcRoster] = useState(false);
   const [rcTermId, setRcTermId] = useState('');
 
@@ -1463,6 +1465,29 @@ export default function AssessmentPage() {
         ) : (
           /* Report Cards Tab */
           <div className="space-y-4">
+            {isFullAdmin ? (
+              <div role="tablist" aria-label="Report cards view" className="inline-flex rounded-full bg-gray-100 p-1">
+                {(
+                  [
+                    ['cards', 'Report Cards'],
+                    ['remarks', "Headteacher's Remarks"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={rcView === key}
+                    onClick={() => setRcView(key)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      rcView === key ? 'bg-white text-[var(--krakye-purple)] shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
               {years.length > 0 && (
                 <StyledSelect
@@ -1522,14 +1547,24 @@ export default function AssessmentPage() {
               </div>
             </div>
 
-            <ReportCardRoster
-              classId={rcClassId}
-              termId={rcTermId}
-              academicYearName={years.find((y) => y._id === selectedYearId)?.name ?? ''}
-              students={filteredRcRoster}
-              rosterSize={rcRoster.length}
-              loading={loadingRcRoster}
-            />
+            {isFullAdmin && rcView === 'remarks' ? (
+              <HeadteacherRemarks
+                classId={rcClassId}
+                termId={rcTermId}
+                students={filteredRcRoster}
+                rosterSize={rcRoster.length}
+                loading={loadingRcRoster}
+              />
+            ) : (
+              <ReportCardRoster
+                classId={rcClassId}
+                termId={rcTermId}
+                academicYearName={years.find((y) => y._id === selectedYearId)?.name ?? ''}
+                students={filteredRcRoster}
+                rosterSize={rcRoster.length}
+                loading={loadingRcRoster}
+              />
+            )}
           </div>
         )}
 
