@@ -29,6 +29,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { canOptimizeImage } from '@/lib/images';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 type Student = ClassRosterItem['student'];
 /** A target-class choice: a class id, or graduating. */
@@ -278,7 +279,7 @@ function Promotion({
 
       {loading ? (
         <div className="flex justify-center rounded-3xl border border-gray-100 bg-white py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--krakye-purple)]" />
+          <LoadingCap className="py-0" />
         </div>
       ) : !overview ? null : overview.targetYears.length === 0 ? (
         <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">

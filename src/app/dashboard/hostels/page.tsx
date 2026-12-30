@@ -33,6 +33,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import { toast } from '@/lib/toast';
+import { ListSkeleton } from '@/components/loading-states';
 
 export default function HostelsPage() {
   const [hostels, setHostels] = useState<Hostel[]>([]);
@@ -504,7 +505,7 @@ export default function HostelsPage() {
       </div>
 
       {loading ? (
-        <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <ListSkeleton view={viewMode} label="Loading hostels..." />
       ) : filteredHostels.length === 0 ? (
         <div className="rounded-3xl bg-white border border-dashed border-[var(--krakye-border)] p-12 text-center space-y-3">
           <Building2 className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto" />

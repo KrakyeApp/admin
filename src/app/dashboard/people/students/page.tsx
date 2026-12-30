@@ -52,6 +52,7 @@ import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 const STATUS_BADGE: Record<StudentStatus, string> = {
   active: "bg-emerald-50 text-emerald-700",
@@ -441,9 +442,7 @@ export default function StudentsPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">
-            Loading students...
-          </p>
+          <ListSkeleton view={viewMode} label="Loading students..." />
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <Users className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />

@@ -22,7 +22,6 @@ import {
   Calendar,
   Eye,
   ImagePlus,
-  Loader2,
   Megaphone,
   Pencil,
   Trash2,
@@ -33,6 +32,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -172,7 +172,7 @@ export default function NewsDetailPage() {
 
       {loading ? (
         <div className="rounded-3xl bg-white border border-[var(--krakye-border)] py-24 flex items-center justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--krakye-purple)]" />
+          <LoadingCap className="py-0" />
         </div>
       ) : !announcement ? (
         <div className="rounded-3xl bg-white border border-[var(--krakye-border)] p-12 text-center space-y-3">

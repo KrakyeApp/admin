@@ -57,6 +57,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 type SubjectTab = 'overview' | 'assignments' | 'assessments' | 'performance' | 'timetable' | 'settings';
 
@@ -92,6 +93,8 @@ export default function SubjectProfilePage() {
   const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>([]);
 
   const [loading, setLoading] = useState(true);
+  // The year whose classes and results have arrived; the page waits for the first one.
+  const [contextYearId, setContextYearId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Add assignment form
@@ -179,6 +182,8 @@ export default function SubjectProfilePage() {
         if (ttRes.status === 'fulfilled') setTimetableSlots(ttRes.value.slots);
       } catch (err) {
         setError(err instanceof ApiClientError ? err.message : 'Failed to load subject context');
+      } finally {
+        setContextYearId(yearId);
       }
     },
     [subjectId],
@@ -343,19 +348,9 @@ export default function SubjectProfilePage() {
     }
   }
 
-  if (loading && !subject) {
+  if ((loading && !subject) || (subject && selectedYearId && contextYearId === null)) {
     return (
-      <div className="space-y-6">
-        <div className="h-44 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-28 rounded-2xl bg-white border border-[var(--krakye-border)] animate-pulse"
-            />
-          ))}
-        </div>
-      </div>
+      <DetailPageSkeleton label="Loading the subject..." />
     );
   }
 

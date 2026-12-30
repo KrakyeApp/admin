@@ -1,6 +1,6 @@
 import {
   billTable,
-  contactLine,
+  contactLines,
   formatDate,
   fullName,
   genderLabel,
@@ -54,8 +54,11 @@ export function ReportCardDocument({ data }: { data: ReportCardData }) {
             <h1 className="text-[22px] font-bold leading-tight tracking-tight text-[var(--krakye-purple-deep)]">
               {school?.name ?? 'School'}
             </h1>
-            {school?.contact.address ? <p className="mt-1 text-gray-600">{school.contact.address}</p> : null}
-            {contactLine(profile) ? <p className="text-gray-600">{contactLine(profile)}</p> : null}
+            {contactLines(profile).map((line, i) => (
+              <p key={line} className={`text-gray-600 ${i === 0 ? 'mt-1' : ''}`}>
+                {line}
+              </p>
+            ))}
           </div>
           {profile?.student.photoUrl ? (
             <NextImage src={profile.student.photoUrl} width={68} height={80} unoptimized={!canOptimizeImage(profile.student.photoUrl)} alt="" className="h-20 w-[68px] shrink-0 rounded-md object-cover ring-1 ring-gray-300" />

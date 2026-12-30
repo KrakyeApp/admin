@@ -26,6 +26,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 function relatedId(value: string | { _id: string }): string {
   return typeof value === 'string' ? value : value._id;
@@ -92,7 +93,9 @@ export default function TimetablePage() {
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [filterClassId, setFilterClassId] = useState('');
 
-  const [loading, setLoading] = useState(true);
+  const [setupLoading, setSetupLoading] = useState(true);
+  // The year whose timetable is on screen: until it matches the selected year, it is still loading.
+  const [slotsYearId, setSlotsYearId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
@@ -123,7 +126,7 @@ export default function TimetablePage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load timetable');
     } finally {
-      setLoading(false);
+      setSetupLoading(false);
     }
   }, []);
 
@@ -163,6 +166,8 @@ export default function TimetablePage() {
       });
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load slots');
+    } finally {
+      setSlotsYearId(yearId);
     }
   }, []);
 
@@ -174,6 +179,7 @@ export default function TimetablePage() {
     if (selectedYearId) void Promise.resolve().then(() => loadYearSlots(selectedYearId));
   }, [selectedYearId, loadYearSlots]);
 
+  const loading = setupLoading || (Boolean(selectedYearId) && slotsYearId !== selectedYearId);
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s._id, s])), [subjects]);
   const classAssignments = useMemo(
@@ -519,7 +525,7 @@ export default function TimetablePage() {
       </div>
 
       {loading ? (
-        <div className="h-64 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <LoadingCap label="Loading the timetable..." />
       ) : (() => {
         let minHour = 6;
         let maxHour = 20;

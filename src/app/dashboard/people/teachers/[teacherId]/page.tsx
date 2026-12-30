@@ -73,6 +73,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 type TeacherTab = 'overview' | 'personal' | 'assignments' | 'duties' | 'history' | 'account';
 
@@ -365,17 +366,7 @@ export default function TeacherProfilePage() {
 
   if (loading && !teacher) {
     return (
-      <div className="space-y-6">
-        <div className="h-44 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-28 rounded-2xl bg-white border border-[var(--krakye-border)] animate-pulse"
-            />
-          ))}
-        </div>
-      </div>
+      <DetailPageSkeleton label="Loading the teacher..." />
     );
   }
 

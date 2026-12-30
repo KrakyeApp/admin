@@ -173,6 +173,36 @@ body {
   }
 }
 
+/* Loading placeholders (loading-states.tsx): a soft block with a light sweeping across it. */
+.krakye-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #ece8f5;
+}
+.krakye-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  animation: krakye-shimmer 1.4s ease-in-out infinite;
+}
+.krakye-shimmer-dark {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.krakye-shimmer-dark::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+}
+@keyframes krakye-shimmer {
+  100% { transform: translateX(100%); }
+}
+.krakye-loading-in {
+  animation: boot-fade-in 0.3s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .krakye-shimmer::after { animation: none; }
+}
+
 /* Toasts slide in from the right (Toaster). */
 .toast-in {
   animation: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) both;

@@ -46,6 +46,7 @@ import { PickList } from '@/components/pick-list';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 function getStudentId(membership: ClubMembership): string {
   return typeof membership.studentId === 'string'
@@ -296,7 +297,7 @@ export default function ClubDetailsPage() {
       )}
 
       {loading ? (
-        <div className="h-64 animate-pulse rounded-3xl border border-[var(--krakye-border)] bg-white" />
+        <DetailPageSkeleton label="Loading the club..." tiles={0} />
       ) : !club ? (
         <div className="rounded-3xl border border-[var(--krakye-border)] bg-white p-10 text-center">
           <p className="text-sm font-semibold text-[var(--krakye-text)]">Club not found</p>

@@ -86,6 +86,7 @@ import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
 import { PromotionModal } from '@/components/admissions/promotion-modal';
 import { StudentReportCardModal } from '@/components/academics/student-report-card-modal';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 type ProfileTab =
   | 'overview'
@@ -617,17 +618,7 @@ export default function StudentProfilePage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="h-44 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="h-28 rounded-2xl bg-white border border-[var(--krakye-border)] animate-pulse"
-            />
-          ))}
-        </div>
-      </div>
+      <DetailPageSkeleton label="Loading the student..." />
     );
   }
 

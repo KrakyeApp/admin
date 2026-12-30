@@ -37,6 +37,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 export default function ClassesPage() {
   const router = useRouter();
@@ -54,7 +55,9 @@ export default function ClassesPage() {
 
   const [selectedYearId, setSelectedYearId] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [loading, setLoading] = useState(true);
+  const [setupLoading, setSetupLoading] = useState(true);
+  // The year whose classes are on screen: until it matches the selected year, they are still loading.
+  const [classesYearId, setClassesYearId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -110,7 +113,7 @@ export default function ClassesPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load class setup data.');
     } finally {
-      setLoading(false);
+      setSetupLoading(false);
     }
   }, []);
 
@@ -131,8 +134,12 @@ export default function ClassesPage() {
       setEnrollments(enrollRes.enrollments);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load classes.');
+    } finally {
+      setClassesYearId(yearId);
     }
   }, []);
+
+  const loading = setupLoading || (Boolean(selectedYearId) && classesYearId !== selectedYearId);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadInitial());
@@ -430,7 +437,7 @@ export default function ClassesPage() {
 
       <section className="bg-[var(--krakye-surface)] rounded-3xl p-5 sm:p-6 border border-[var(--krakye-border)]/70 shadow-sm">
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">Loading classes...</p>
+          <ListSkeleton view={viewMode} label="Loading classes..." />
         ) : !selectedYearId || grades.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <School className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />

@@ -28,6 +28,7 @@ import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
 import { useAdmissionsStatus } from '@/lib/use-admissions-status';
 import { PromotionModal } from '@/components/admissions/promotion-modal';
+import { ListSkeleton } from '@/components/loading-states';
 
 const STATUS_BADGE: Record<EnrollmentStatus, string> = {
   enrolled: 'bg-emerald-50 text-emerald-700',
@@ -498,7 +499,7 @@ export default function AdmissionsPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">Loading enrollments...</p>
+          <ListSkeleton view={viewMode} label="Loading enrollments..." />
         ) : !selectedYearId ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <UserCheck className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />

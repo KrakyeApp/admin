@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ClipboardCheck, CornerUpLeft, Loader2, Search } from 'lucide-react';
+import { ArrowLeft, ClipboardCheck, CornerUpLeft, Search } from 'lucide-react';
 import NextImage from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -18,6 +18,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { canOptimizeImage } from '@/lib/images';
 import { GradeText } from '@/components/grade-text';
+import { LoadingCap } from '@/components/loading-states';
 
 function formatDate(value?: string): string {
   if (!value) return '';
@@ -155,7 +156,7 @@ export default function SignedOffSubjectPage() {
 
       {loading ? (
         <div className="flex items-center justify-center rounded-3xl border border-gray-100 bg-white py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--krakye-purple)]" />
+          <LoadingCap className="py-0" />
         </div>
       ) : error || !workflow || !subject ? (
         <div className="rounded-3xl border border-red-200 bg-white p-8 text-center text-sm text-red-600">

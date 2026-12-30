@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, BookOpen, Loader2, Sigma, Trophy } from 'lucide-react';
+import { Award, BookOpen, Sigma, Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
@@ -17,6 +17,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import type { ReportCardAssessment, TermSubjectResult } from '@/lib/api-client';
 import { GradeText } from '@/components/grade-text';
+import { LoadingCap } from '@/components/loading-states';
 
 const STATUS_COPY: Record<string, string> = {
   in_progress: 'Grades are still being entered and signed off.',
@@ -222,9 +223,8 @@ export function StudentAcademicsPanel({
       ) : null}
 
       {loading ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--krakye-border)] bg-white py-16 text-xs text-[var(--krakye-muted)]">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--krakye-purple)]" />
-          Loading results...
+        <div className="rounded-2xl border border-[var(--krakye-border)] bg-white">
+          <LoadingCap label="Loading results..." />
         </div>
       ) : errorMessage ? null : termResults.length === 0 ? (
         <div className="rounded-2xl bg-white border border-[var(--krakye-border)] p-10 text-center">

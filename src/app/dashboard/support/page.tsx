@@ -17,6 +17,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { TableSkeleton } from '@/components/loading-states';
 
 const STATUS_BADGE: Record<TicketStatus, string> = {
   open: 'bg-rose-50 text-rose-700',
@@ -166,7 +167,7 @@ export default function SupportPage() {
       )}
 
       {loading ? (
-        <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <TableSkeleton label="Loading tickets..." avatar={false} />
       ) : tickets.length === 0 ? (
         <div className="rounded-3xl bg-white border border-dashed border-[var(--krakye-border)] p-12 text-center space-y-3">
           <LifeBuoy className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto" />

@@ -9,6 +9,7 @@ import { toast } from '@/lib/toast';
 import { ReportCardDocument } from './report-card-document';
 import { toReportCardData, type ReportCardData } from './report-card-format';
 import { downloadReportCardPdf } from './report-card-pdf';
+import { LoadingCap } from '@/components/loading-states';
 
 /** The term to open on: the latest one that has begun, else the first. */
 function defaultTermId(terms: Term[]): string {
@@ -133,10 +134,7 @@ export function StudentReportCardModal({
       ) : error ? (
         <p className="py-10 text-center text-sm text-red-600">{error}</p>
       ) : loading ? (
-        <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-gray-500">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--krakye-purple)]" />
-          Loading the report card...
-        </div>
+        <LoadingCap label="Loading the report card..." />
       ) : data ? (
         <div className="rounded-2xl bg-gray-100 p-3 sm:p-5">
           <ReportCardDocument data={data} />

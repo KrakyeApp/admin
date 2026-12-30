@@ -34,6 +34,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 type HrTab = 'teaching' | 'non-teaching';
 
@@ -358,7 +359,7 @@ export default function HrPage() {
         </div>
 
         {loading ? (
-          <div className="h-44 rounded-2xl bg-[var(--krakye-bg)]/60 animate-pulse" />
+          <ListSkeleton view={viewMode} label="Loading staff..." />
         ) : displayedMembers.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)] space-y-2">
             <UserCog className="w-8 h-8 text-[var(--krakye-purple)]/50 mx-auto" />

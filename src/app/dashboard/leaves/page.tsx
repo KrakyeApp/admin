@@ -23,6 +23,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { TableSkeleton } from '@/components/loading-states';
 
 const STATUS_BADGE: Record<LeaveStatus, string> = {
   pending: 'bg-amber-50 text-amber-700',
@@ -271,7 +272,7 @@ export default function LeavesPage() {
       </div>
 
       {loading ? (
-        <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <TableSkeleton label="Loading leave requests..." />
       ) : filteredLeaves.length === 0 ? (
         <div className="rounded-3xl bg-white border border-dashed border-[var(--krakye-border)] p-12 text-center space-y-3">
           <CalendarOff className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto" />

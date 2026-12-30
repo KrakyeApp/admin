@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import { loadCrestDataUrl, pdfFileName } from '@/components/fees/student-fee-account';
 import {
   billTable,
-  contactLine,
+  contactLines,
   formatDate,
   fullName,
   genderLabel,
@@ -107,14 +107,12 @@ export async function downloadReportCardPdf(data: ReportCardData) {
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(9);
   pdf.setTextColor(...MUTED);
+  // Address, then phone and email: at most three lines fit above the rule.
   let headY = 21.5;
-  const address = profile?.school.contact.address;
-  if (address) {
-    pdf.text(pdf.splitTextToSize(address, 120), width / 2, headY, { align: 'center' });
-    headY += 4.5;
+  for (const line of contactLines(profile).flatMap((text) => pdf.splitTextToSize(text, 130) as string[]).slice(0, 3)) {
+    pdf.text(line, width / 2, headY, { align: 'center' });
+    headY += 4;
   }
-  const contact = contactLine(profile);
-  if (contact) pdf.text(contact, width / 2, headY, { align: 'center' });
   pdf.setDrawColor(...INK);
   pdf.setLineWidth(0.6);
   pdf.line(LEFT, 35, right, 35);

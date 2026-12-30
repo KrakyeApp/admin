@@ -36,6 +36,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { CardGridSkeleton } from '@/components/loading-states';
 
 const CATEGORY_BADGE: Record<AnnouncementCategory, string> = {
   general: 'bg-gray-100 text-gray-700',
@@ -502,7 +503,7 @@ export default function MessagingPage() {
       </div>
 
       {loading ? (
-        <div className="h-64 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <CardGridSkeleton count={6} label="Loading news..." className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" />
       ) : !leadStory ? (
         <div className="rounded-3xl bg-white border border-[var(--krakye-border)] p-12 text-center text-xs text-[var(--krakye-muted)]">
           {announcements.length === 0
