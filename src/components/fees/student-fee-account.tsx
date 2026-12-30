@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, Loader2, Receipt, Search, Wallet, X, Download } from 'lucide-react';
+import { FileText, Receipt, Search, Wallet, X, Download } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import NextImage from 'next/image';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -22,6 +22,9 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
+import { schoolContactLines } from '@/lib/school-contact';
+import type { SchoolContact } from '@/lib/api-client';
 
 /** A payment receipt to show or download, with whose it is. */
 export type ReceiptTarget = {
@@ -167,6 +170,7 @@ export function addPdfHeader(
   schoolName: string,
   crestDataUrl: string | null,
   title: string,
+  contact?: SchoolContact,
 ) {
   const pageWidth = pdf.internal.pageSize.getWidth();
   pdf.setFillColor(...PDF_COLORS.primary);
@@ -185,7 +189,19 @@ export function addPdfHeader(
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
   pdf.setTextColor(...PDF_COLORS.ink);
-  pdf.text(pdf.splitTextToSize(schoolName, 88), 45, 20);
+  const nameLines = pdf.splitTextToSize(schoolName, 88) as string[];
+  pdf.text(nameLines, 45, 20);
+  // Under the name: the address, then phone and email, as far as fits above the rule.
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(...PDF_COLORS.muted);
+  let contactY = 20 + nameLines.length * 5.2;
+  for (const line of schoolContactLines(contact).flatMap((text) => pdf.splitTextToSize(text, 100) as string[])) {
+    if (contactY > 39.5) break;
+    pdf.text(line, 45, contactY);
+    contactY += 4;
+  }
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
   pdf.setTextColor(...PDF_COLORS.primary);
   pdf.text(title, pageWidth - 16, 20, { align: 'right' });
@@ -313,6 +329,7 @@ export function pdfFileName(...parts: Array<string | undefined>): string {
 export async function downloadStudentBillPdf({
   schoolName,
   crestUrl,
+  schoolContact,
   studentName,
   studentNumber,
   academicYearName,
@@ -320,6 +337,8 @@ export async function downloadStudentBillPdf({
 }: {
   schoolName: string;
   crestUrl?: string;
+  /** The school's address, phone and email, printed under its name. */
+  schoolContact?: SchoolContact;
   studentName: string;
   studentNumber: string;
   academicYearName: string;
@@ -328,7 +347,7 @@ export async function downloadStudentBillPdf({
   const crestDataUrl = crestUrl ? await loadCrestDataUrl(crestUrl) : null;
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
-  addPdfHeader(pdf, schoolName, crestDataUrl, 'Student Bill');
+  addPdfHeader(pdf, schoolName, crestDataUrl, 'Student Bill', schoolContact);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
@@ -420,6 +439,7 @@ export async function downloadStudentBillPdf({
 export async function downloadInvoiceBillPdf({
   schoolName,
   crestUrl,
+  schoolContact,
   studentName,
   studentNumber,
   academicYearName,
@@ -428,6 +448,8 @@ export async function downloadInvoiceBillPdf({
 }: {
   schoolName: string;
   crestUrl?: string;
+  /** The school's address, phone and email, printed under its name. */
+  schoolContact?: SchoolContact;
   studentName: string;
   studentNumber: string;
   academicYearName: string;
@@ -438,7 +460,7 @@ export async function downloadInvoiceBillPdf({
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const totalAmount = Math.max(0, invoice.totalAmount - invoice.discount);
-  addPdfHeader(pdf, schoolName, crestDataUrl, 'Student Bill');
+  addPdfHeader(pdf, schoolName, crestDataUrl, 'Student Bill', schoolContact);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
@@ -524,12 +546,15 @@ export async function downloadInvoiceBillPdf({
 export async function downloadPaymentReceiptPdf({
   schoolName,
   crestUrl,
+  schoolContact,
   studentName,
   studentNumber,
   payment,
 }: {
   schoolName: string;
   crestUrl?: string;
+  /** The school's address, phone and email, printed under its name. */
+  schoolContact?: SchoolContact;
   studentName: string;
   studentNumber: string;
   payment: {
@@ -545,7 +570,7 @@ export async function downloadPaymentReceiptPdf({
   const crestDataUrl = crestUrl ? await loadCrestDataUrl(crestUrl) : null;
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
-  addPdfHeader(pdf, schoolName, crestDataUrl, 'Payment Receipt');
+  addPdfHeader(pdf, schoolName, crestDataUrl, 'Payment Receipt', schoolContact);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
@@ -831,6 +856,7 @@ export function StudentFeeAccount({
       await downloadStudentBillPdf({
         schoolName: bootstrap?.school.name ?? 'School',
         crestUrl: bootstrap?.school.crestUrl,
+        schoolContact: bootstrap?.school.contact,
         studentName: target.studentName,
         studentNumber: target.studentNumber,
         academicYearName: target.academicYearName,
@@ -853,6 +879,7 @@ export function StudentFeeAccount({
       await downloadPaymentReceiptPdf({
         schoolName: bootstrap?.school.name ?? 'School',
         crestUrl: bootstrap?.school.crestUrl,
+        schoolContact: bootstrap?.school.contact,
         studentName: receiptTarget.studentName,
         studentNumber: receiptTarget.studentNumber,
         payment: receiptTarget,
@@ -871,6 +898,7 @@ export function StudentFeeAccount({
       await downloadInvoiceBillPdf({
         schoolName: bootstrap?.school.name ?? 'School',
         crestUrl: bootstrap?.school.crestUrl,
+        schoolContact: bootstrap?.school.contact,
         studentName: name,
         studentNumber: number,
         academicYearName:
@@ -1030,7 +1058,7 @@ export function StudentFeeAccount({
 
       {studentSummaryLoading ? (
         <div className="flex min-h-48 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-purple-500" />
+          <LoadingCap className="py-0" />
         </div>
       ) : studentSummaryError ? (
         <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-center">

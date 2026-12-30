@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
+import { LoadingCap } from '@/components/loading-states';
 
-/** A spinning loader, in place of "Loading..." text. `block` centres it in a padded area. */
+/** A spinning loader, in place of "Loading..." text. `block` shows the tossing Krakye cap in a padded area. */
 export function Loader({
   size = 'md',
   block = false,
@@ -18,5 +19,5 @@ export function Loader({
     />
   );
   if (!block) return icon;
-  return <div className={`flex items-center justify-center py-12 ${className}`}>{icon}</div>;
+  return <LoadingCap className={`py-12 ${className}`} />;
 }

@@ -45,6 +45,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 const EVENT_CATEGORY_LABELS: Record<AcademicEventCategory, string> = {
   registration: 'Registration',
@@ -530,7 +531,7 @@ export default function AcademicYearsPage() {
 
       {loading ? (
         <div className="bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-sm">
-          <p className="text-xs text-[var(--krakye-muted)]">Loading academic years...</p>
+          <LoadingCap label="Loading academic years..." className="py-10" />
         </div>
       ) : years.length === 0 ? (
         <div className="bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-sm">

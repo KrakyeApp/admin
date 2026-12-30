@@ -45,6 +45,7 @@ import { Loader } from '@/components/loader';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
 
 
 const STATUS_OPTIONS: {
@@ -1151,7 +1152,7 @@ export function StudentAttendanceTab({
 
         {loadingRoster || loadingClasses ? (
           <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--krakye-purple)]" />
+            <LoadingCap className="py-0" />
           </div>
         ) : holiday ? (
           <div className="text-center py-16">
@@ -1717,7 +1718,7 @@ export function TeacherAttendanceTab({
 
         {loading ? (
           <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--krakye-purple)]" />
+            <LoadingCap className="py-0" />
           </div>
         ) : holiday ? (
           <div className="text-center py-16">

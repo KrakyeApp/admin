@@ -18,7 +18,6 @@ import { getAccessToken } from '@/lib/auth-storage';
 import {
   ArrowLeft,
   ImagePlus,
-  Loader2,
   Package,
   Pencil,
   ShoppingBag,
@@ -32,6 +31,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
 
 export default function ShopItemDetailPage() {
   const params = useParams<{ itemId: string }>();
@@ -251,7 +251,7 @@ export default function ShopItemDetailPage() {
 
       {loading ? (
         <div className="flex h-64 items-center justify-center rounded-3xl border border-[var(--krakye-border)] bg-white">
-          <Loader2 className="h-6 w-6 animate-spin text-[var(--krakye-purple)]" />
+          <LoadingCap className="py-0" />
         </div>
       ) : !item ? (
         <div className="rounded-3xl border border-[var(--krakye-border)] bg-white p-10 text-center">

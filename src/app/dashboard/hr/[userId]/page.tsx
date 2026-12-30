@@ -33,6 +33,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 export default function StaffHrDetailPage() {
   const params = useParams<{ userId: string }>();
@@ -177,10 +178,7 @@ export default function StaffHrDetailPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="h-36 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-        <div className="h-64 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
-      </div>
+      <DetailPageSkeleton label="Loading the staff member..." />
     );
   }
 

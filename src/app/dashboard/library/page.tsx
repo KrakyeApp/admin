@@ -40,6 +40,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 export default function LibraryPage() {
   const [tab, setTab] = useState<'books' | 'loans'>('books');
@@ -653,7 +654,7 @@ export default function LibraryPage() {
       </div>
 
       {loading ? (
-        <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <ListSkeleton view={viewMode} label="Loading the library..." />
       ) : tab === 'books' ? (
         filteredBooks.length === 0 ? (
           <div className="rounded-3xl bg-white border border-[var(--krakye-border)] p-10 text-center space-y-2">

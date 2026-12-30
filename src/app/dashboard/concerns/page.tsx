@@ -16,6 +16,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { TableSkeleton } from '@/components/loading-states';
 
 const TOPIC_LABEL: Record<ConcernTopic, string> = {
   performance: 'Performance',
@@ -226,7 +227,7 @@ export default function ConcernsPage() {
       )}
 
       {loading ? (
-        <div className="h-40 animate-pulse rounded-3xl border border-[var(--krakye-border)] bg-white" />
+        <TableSkeleton label="Loading concerns..." />
       ) : concerns.length === 0 ? (
         <div className="space-y-3 rounded-3xl border border-dashed border-[var(--krakye-border)] bg-white p-12 text-center">
           <MessageCircleWarning className="mx-auto h-8 w-8 text-[var(--krakye-purple)]/60" />

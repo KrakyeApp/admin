@@ -40,6 +40,7 @@ import { Modal } from '@/components/modal';
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import { toast } from '@/lib/toast';
+import { TableSkeleton } from '@/components/loading-states';
 
 const CATEGORIES = [
   'Birth Certificate',
@@ -468,7 +469,7 @@ export default function DocumentsPage() {
 
       {/* Documents list */}
       {loading ? (
-        <div className="h-40 rounded-3xl bg-[var(--krakye-surface)] border border-[var(--krakye-border)] animate-pulse" />
+        <TableSkeleton label="Loading documents..." />
       ) : documents.length === 0 ? (
         <div className="rounded-3xl bg-[var(--krakye-surface)] border border-dashed border-[var(--krakye-border)] p-14 text-center space-y-3">
           <FileCheck2 className="w-9 h-9 text-[var(--krakye-purple)]/50 mx-auto" />

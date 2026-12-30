@@ -70,6 +70,7 @@ import {
   type ReceiptTarget,
 } from '@/components/fees/student-fee-account';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 type FeesTab = 'overview' | 'structures' | 'students' | 'payments' | 'expenses';
 
@@ -255,6 +256,7 @@ export default function FeesPage() {
       await downloadPaymentReceiptPdf({
         schoolName: bootstrap?.school.name ?? 'School',
         crestUrl: bootstrap?.school.crestUrl,
+        schoolContact: bootstrap?.school.contact,
         studentName: receiptTarget.studentName,
         studentNumber: receiptTarget.studentNumber,
         payment: receiptTarget,
@@ -567,7 +569,7 @@ export default function FeesPage() {
         {/* Tab Content */}
         {loading ? (
           <div className="bg-white rounded-3xl p-16 flex items-center justify-center border border-gray-100">
-            <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+            <LoadingCap className="py-0" />
           </div>
         ) : activeTab === 'overview' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

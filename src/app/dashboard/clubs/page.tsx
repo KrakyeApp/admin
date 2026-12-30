@@ -37,6 +37,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 export default function ClubsPage() {
   const [clubs, setClubs] = useState<Club[]>([]);
@@ -612,7 +613,7 @@ export default function ClubsPage() {
       </div>
 
       {loading ? (
-        <div className="h-40 rounded-3xl bg-white border border-[var(--krakye-border)] animate-pulse" />
+        <ListSkeleton view={viewMode} label="Loading clubs..." />
       ) : filteredClubs.length === 0 ? (
         <div className="rounded-3xl bg-white border border-dashed border-[var(--krakye-border)] p-12 text-center space-y-3">
           <Sparkles className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto" />

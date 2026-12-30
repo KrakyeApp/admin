@@ -64,6 +64,7 @@ import { toast } from '@/lib/toast';
 import { useAdmin } from '@/lib/admin-context';
 import { canOptimizeImage } from '@/lib/images';
 import { GradeText } from '@/components/grade-text';
+import { LoadingCap } from '@/components/loading-states';
 
 type AssessmentTab = 'assessments' | 'results' | 'report-cards' | 'sign-offs';
 
@@ -929,7 +930,7 @@ export default function AssessmentPage() {
               </div>
             ) : loading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                <LoadingCap className="py-0" />
               </div>
             ) : assessments.length === 0 ? (
               <div className="text-center py-16">
@@ -1033,7 +1034,7 @@ export default function AssessmentPage() {
           <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
             {loading || classSubjectsLoading || resultsRosterLoading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                <LoadingCap className="py-0" />
               </div>
             ) : !filterTermId || !filterClassId ? (
               <div className="text-center py-16">
@@ -1194,7 +1195,7 @@ export default function AssessmentPage() {
             </div>
             {signoffLoading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                <LoadingCap className="py-0" />
               </div>
             ) : !filterTermId ? (
               <div className="text-center py-14">

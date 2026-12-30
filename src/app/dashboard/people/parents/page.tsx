@@ -44,6 +44,7 @@ import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { ListSkeleton } from '@/components/loading-states';
 
 export default function ParentsPage() {
   const router = useRouter();
@@ -327,9 +328,7 @@ export default function ParentsPage() {
         </div>
 
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">
-            Loading parents...
-          </p>
+          <ListSkeleton view={viewMode} label="Loading parents..." />
         ) : filtered.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <Users className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />

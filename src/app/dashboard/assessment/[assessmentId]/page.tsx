@@ -18,7 +18,6 @@ import {
   ArrowLeft,
   Award,
   ClipboardCheck,
-  Loader2,
   Search,
   Users,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class Test',
@@ -212,7 +212,7 @@ export default function AssessmentScoresPage() {
 
       {loading ? (
         <div className="flex items-center justify-center rounded-3xl bg-white border border-gray-100 py-20">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--krakye-purple)]" />
+          <LoadingCap className="py-0" />
         </div>
       ) : error || !assessment ? (
         <div className="rounded-3xl bg-white border border-red-200 p-8 text-center text-sm text-red-600">

@@ -1,4 +1,5 @@
 import type { ReportCardBill, ReportCardProfile, ReportCardResponse, TermResults } from '@/lib/api-client';
+import { schoolContactLines } from '@/lib/school-contact';
 
 /** Everything one printed report card needs: the API response for a single term, plus the year. */
 export interface ReportCardData {
@@ -82,9 +83,9 @@ export function gradeFor(average: number | null, scale: ReportCardData['gradeSca
   return band ? { grade: band.grade, remark: band.remark ?? '' } : null;
 }
 
-export function contactLine(profile: ReportCardProfile | null): string {
-  const contact = profile?.school.contact ?? {};
-  return [contact.phone, contact.email].filter(Boolean).join(' · ');
+/** The school's address and how to reach it, a line each, under its name on the letterhead. */
+export function contactLines(profile: ReportCardProfile | null): string[] {
+  return schoolContactLines(profile?.school.contact);
 }
 
 /** An amount on the bill, without the currency (the column header carries it): 1,250.00 */

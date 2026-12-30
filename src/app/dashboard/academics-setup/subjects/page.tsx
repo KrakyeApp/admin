@@ -17,6 +17,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { ListSkeleton } from '@/components/loading-states';
 
 interface SubjectTemplateItem {
   name: string;
@@ -312,7 +313,7 @@ export default function SubjectsPage() {
 
       <section className="bg-[var(--krakye-surface)] rounded-3xl p-5 sm:p-6 border border-[var(--krakye-border)]/70 shadow-sm">
         {loading ? (
-          <p className="text-xs text-[var(--krakye-muted)]">Loading subjects...</p>
+          <ListSkeleton view={viewMode} label="Loading subjects..." />
         ) : subjects.length === 0 ? (
           <div className="py-14 text-center rounded-2xl bg-[var(--krakye-bg)]/50 border border-dashed border-[var(--krakye-border)]">
             <BookOpen className="w-8 h-8 text-[var(--krakye-purple)]/60 mx-auto mb-2" />

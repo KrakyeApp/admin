@@ -32,6 +32,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 
 const STATUS_LABELS: Record<SubscriptionInfo['status'], { label: string; className: string }> = {
@@ -287,8 +288,8 @@ export default function BillingPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-3xl bg-white p-8 text-center text-sm text-[var(--krakye-muted)]">
-            Loading plans…
+          <div className="rounded-3xl bg-white">
+            <LoadingCap label="Loading plans..." />
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">

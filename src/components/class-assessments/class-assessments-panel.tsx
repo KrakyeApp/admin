@@ -22,6 +22,7 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import NextImage from 'next/image';
 import { canOptimizeImage } from '@/lib/images';
+import { LoadingCap } from '@/components/loading-states';
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class test',
@@ -299,7 +300,7 @@ function Leaderboard({ rows, caption, emptyText }: { rows: ClassResultsRow[]; ca
 function Loading() {
   return (
     <div className="flex items-center justify-center py-16">
-      <Loader2 className="w-6 h-6 animate-spin text-[var(--krakye-purple)]" />
+      <LoadingCap className="py-0" />
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { LoadingCap } from '@/components/loading-states';
 
 interface GradeTemplateItem {
   name: string;
@@ -282,7 +283,7 @@ export default function GradeLevelsPage() {
 
       {loading ? (
         <div className="bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-sm">
-          <p className="text-xs text-[var(--krakye-muted)]">Loading grade levels...</p>
+          <LoadingCap label="Loading grade levels..." className="py-10" />
         </div>
       ) : grades.length === 0 ? (
         <section className="bg-[var(--krakye-surface)] rounded-3xl p-6 border border-[var(--krakye-border)]/70 shadow-sm">

@@ -33,6 +33,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from '@/lib/toast';
 import { canOptimizeImage } from '@/lib/images';
+import { DetailPageSkeleton } from '@/components/loading-states';
 
 export default function HostelDetailPage() {
   const params = useParams<{ hostelId: string }>();
@@ -245,7 +246,7 @@ export default function HostelDetailPage() {
       )}
 
       {loading ? (
-        <div className="h-64 animate-pulse rounded-3xl border border-[var(--krakye-border)] bg-white" />
+        <DetailPageSkeleton label="Loading the hostel..." tiles={0} />
       ) : !hostel ? (
         <div className="rounded-3xl border border-[var(--krakye-border)] bg-white p-10 text-center">
           <p className="text-sm font-semibold text-[var(--krakye-text)]">Hostel not found</p>
