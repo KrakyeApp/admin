@@ -41,6 +41,8 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { Loader } from '@/components/loader';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 type Tab = 'people' | 'roles';
 
@@ -300,8 +302,7 @@ export default function UsersAndRolesPage() {
                             <div className="flex items-center gap-3">
                               <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[11px] font-bold text-[var(--krakye-purple)]">
                                 {person.photoUrl ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={person.photoUrl} alt="" className="h-full w-full object-cover" />
+                                  <NextImage src={person.photoUrl} width={36} height={36} unoptimized={!canOptimizeImage(person.photoUrl)} alt="" className="h-full w-full object-cover" />
                                 ) : (
                                   `${person.firstName[0] ?? ''}${person.lastName[0] ?? ''}`.toUpperCase()
                                 )}

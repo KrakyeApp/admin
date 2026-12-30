@@ -22,6 +22,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 const STATUS_BADGE: Record<LeaveStatus, string> = {
   pending: 'bg-amber-50 text-amber-700',
@@ -318,7 +319,7 @@ export default function LeavesPage() {
                                   src={t.photoUrl}
                                   alt={`${t.firstName} ${t.lastName}`}
                                   fill
-                                  unoptimized
+                                  unoptimized={!canOptimizeImage(t.photoUrl)}
                                   sizes="32px"
                                   className="object-cover"
                                 />

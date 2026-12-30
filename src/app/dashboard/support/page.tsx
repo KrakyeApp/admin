@@ -15,6 +15,8 @@ import {
   type TicketStatus,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 const STATUS_BADGE: Record<TicketStatus, string> = {
   open: 'bg-rose-50 text-rose-700',
@@ -67,8 +69,7 @@ function Requester({ ticket }: { ticket: SupportTicket }) {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--krakye-border)]/70 pt-3">
       <div className="flex items-center gap-2.5">
         {person.photoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={person.photoUrl} alt={name} className="h-8 w-8 rounded-full object-cover" />
+          <NextImage src={person.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(person.photoUrl)} alt={name} className="h-8 w-8 rounded-full object-cover" />
         ) : (
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--krakye-tint)] text-[11px] font-bold text-[var(--krakye-purple)]">
             {initials || '?'}

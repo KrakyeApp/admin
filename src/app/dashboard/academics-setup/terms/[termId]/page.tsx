@@ -755,10 +755,10 @@ export default function TermWorkspacePage() {
           <Lock className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">
-              {termAccess.dateState === 'ended'
-                ? `This term has ended. Its last day was ${formatDate(term.endDate)}.`
-                : effectiveStatus === 'completed'
-                  ? 'This term is closed.'
+              {effectiveStatus === 'completed'
+                ? 'This term is closed.'
+                : termAccess.dateState === 'upcoming'
+                  ? 'This term has not started yet.'
                   : 'Academic records are in an admin correction window.'}
             </p>
             <p className="mt-1 text-xs text-amber-800">
@@ -768,9 +768,7 @@ export default function TermWorkspacePage() {
             </p>
             <p className="mt-1 text-[11px] text-amber-800">
               School-local date: {termAccess.schoolLocalDate} ({termAccess.timeZone}).
-              {termAccess.dateState === 'ended' && effectiveStatus === 'completed'
-                ? ' The term is also formally closed.'
-                : ''}
+              {termAccess.dateState === 'ended' ? ` Its last day was ${formatDate(term.endDate)}.` : ''}
             </p>
           </div>
           {!correctionWindow && (

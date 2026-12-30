@@ -53,6 +53,8 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { StudentFeeAccount } from '@/components/fees/student-fee-account';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 type ParentTab = 'overview' | 'personal' | 'students' | 'financials' | 'account';
 
@@ -483,8 +485,8 @@ export default function ParentProfilePage() {
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
             {parent.photoUrl ? (
-              <img
-                src={parent.photoUrl}
+              <NextImage
+                src={parent.photoUrl} width={80} height={80} unoptimized={!canOptimizeImage(parent.photoUrl)}
                 alt={fullName}
                 className="w-20 h-20 rounded-full object-cover ring-4 ring-white/20 shrink-0"
               />
@@ -931,8 +933,8 @@ export default function ParentProfilePage() {
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3.5 min-w-0">
                         {st.photoUrl ? (
-                          <img
-                            src={st.photoUrl}
+                          <NextImage
+                            src={st.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(st.photoUrl)}
                             alt={studentName}
                             className="w-11 h-11 rounded-full object-cover shrink-0"
                           />

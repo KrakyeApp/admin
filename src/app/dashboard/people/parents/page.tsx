@@ -42,6 +42,8 @@ import {
 } from "@/lib/api-client";
 import { getAccessToken } from "@/lib/auth-storage";
 import { toast } from "@/lib/toast";
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function ParentsPage() {
   const router = useRouter();
@@ -364,8 +366,8 @@ export default function ParentsPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center text-xs font-bold shrink-0 border-2 border-[var(--krakye-purple)]/40 overflow-hidden">
                       {parent.photoUrl ? (
-                        <img
-                          src={parent.photoUrl}
+                        <NextImage
+                          src={parent.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(parent.photoUrl)}
                           alt={`${parent.firstName} ${parent.lastName}`}
                           className="w-full h-full object-cover"
                         />

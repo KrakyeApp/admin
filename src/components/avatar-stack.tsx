@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export interface AvatarStackItem {
   id: string;
@@ -49,7 +50,7 @@ export function AvatarStack({
                 src={item.photoUrl}
                 alt={item.name}
                 fill
-                unoptimized
+                unoptimized={!canOptimizeImage(item.photoUrl)}
                 sizes="28px"
                 className="object-cover"
               />

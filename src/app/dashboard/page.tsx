@@ -35,6 +35,8 @@ import {
   type Student,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -219,7 +221,6 @@ export default function DashboardPage() {
                   'linear-gradient(to right, transparent 0%, black 28%, black 88%, transparent 100%)',
               }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/students-banner.jpg"
                 alt="Students illustration"
@@ -347,8 +348,8 @@ export default function DashboardPage() {
                             className="flex items-center gap-3 min-w-0"
                           >
                             {st?.photoUrl ? (
-                              <img
-                                src={st.photoUrl}
+                              <NextImage
+                                src={st.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(st.photoUrl)}
                                 alt={`${st.firstName} ${st.lastName}`}
                                 className="w-8 h-8 rounded-full object-cover shrink-0"
                               />
@@ -522,8 +523,7 @@ function BirthdayAvatar({ name, photoUrl, highlight }: { name: string; photoUrl?
     .join('');
   const ring = highlight ? 'ring-[3px] ring-[var(--krakye-purple)]' : 'ring-2 ring-[var(--krakye-surface)]';
   return photoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={photoUrl} alt={name} className={`w-16 h-16 rounded-full object-cover shrink-0 ${ring}`} />
+    <NextImage src={photoUrl} width={64} height={64} unoptimized={!canOptimizeImage(photoUrl)} alt={name} className={`w-16 h-16 rounded-full object-cover shrink-0 ${ring}`} />
   ) : (
     <span className={`w-16 h-16 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-lg font-bold flex items-center justify-center shrink-0 ${ring}`}>
       {initials || '?'}

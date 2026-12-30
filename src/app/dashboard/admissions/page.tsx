@@ -26,6 +26,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 const STATUS_BADGE: Record<EnrollmentStatus, string> = {
   enrolled: 'bg-emerald-50 text-emerald-700',
@@ -631,8 +633,8 @@ export default function AdmissionsPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-full bg-[var(--krakye-tint)] text-[var(--krakye-purple)] flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden border-2 border-[var(--krakye-purple)]/40 shadow-xs">
                       {student?.photoUrl ? (
-                        <img
-                          src={student.photoUrl}
+                        <NextImage
+                          src={student.photoUrl} width={44} height={44} unoptimized={!canOptimizeImage(student.photoUrl)}
                           alt={`${student.firstName} ${student.lastName}`}
                           className="w-full h-full object-cover"
                         />
@@ -699,8 +701,8 @@ export default function AdmissionsPage() {
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-xl bg-[var(--krakye-tint)] text-[var(--krakye-purple)] text-[10px] font-bold flex items-center justify-center shrink-0 overflow-hidden">
                       {student?.photoUrl ? (
-                        <img
-                          src={student.photoUrl}
+                        <NextImage
+                          src={student.photoUrl} width={32} height={32} unoptimized={!canOptimizeImage(student.photoUrl)}
                           alt={`${student.firstName} ${student.lastName}`}
                           className="w-full h-full object-cover"
                         />

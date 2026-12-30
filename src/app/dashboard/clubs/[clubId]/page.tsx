@@ -45,6 +45,7 @@ import { ChoiceChips, Modal, ModalAction, ModalCancel } from '@/components/modal
 import { PickList } from '@/components/pick-list';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 function getStudentId(membership: ClubMembership): string {
   return typeof membership.studentId === 'string'
@@ -314,7 +315,7 @@ export default function ClubDetailsPage() {
                       src={club.imageUrl}
                       alt={`${club.name} image`}
                       fill
-                      unoptimized
+                      unoptimized={!canOptimizeImage(club.imageUrl)}
                       sizes="96px"
                       className="object-cover"
                     />
@@ -360,7 +361,7 @@ export default function ClubDetailsPage() {
                         alt=""
                         width={44}
                         height={44}
-                        unoptimized
+                        unoptimized={!canOptimizeImage(patron.photoUrl)}
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -558,7 +559,7 @@ export default function ClubDetailsPage() {
                                   alt=""
                                   width={44}
                                   height={44}
-                                  unoptimized
+                                  unoptimized={!canOptimizeImage(student.photoUrl)}
                                   className="h-full w-full object-cover"
                                 />
                               ) : initials}
@@ -641,7 +642,7 @@ export default function ClubDetailsPage() {
                                 alt=""
                                 width={32}
                                 height={32}
-                                unoptimized
+                                unoptimized={!canOptimizeImage(student.photoUrl)}
                                 className="h-full w-full object-cover"
                               />
                             ) : initials}
@@ -777,7 +778,7 @@ export default function ClubDetailsPage() {
                         src={editImagePreview}
                         alt="Club image preview"
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(editImagePreview)}
                         sizes="64px"
                         className="object-cover"
                       />

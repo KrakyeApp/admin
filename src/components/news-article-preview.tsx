@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Calendar, Megaphone, Users } from 'lucide-react';
 import { sanitizeRichHtml, stripHtml } from './rich-text-editor';
 import type { AnnouncementAudience, AnnouncementCategory } from '@/lib/api-client';
+import { canOptimizeImage } from '@/lib/images';
 
 const CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
   general: 'General',
@@ -58,7 +59,7 @@ export function NewsArticlePreview({
             src={coverImagePreview}
             alt={title ? `${title} cover preview` : 'Cover preview'}
             fill
-            unoptimized
+            unoptimized={!canOptimizeImage(coverImagePreview)}
             sizes="(max-width: 896px) 100vw, 896px"
             className="object-cover"
           />

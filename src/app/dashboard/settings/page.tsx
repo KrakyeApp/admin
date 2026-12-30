@@ -37,6 +37,8 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { TimePicker } from '@/components/time-picker';
 import { SchoolLocationPicker } from '@/components/school-location-picker';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 type Tab = 'school' | 'grading' | 'payments' | 'export' | 'profile' | 'security';
 
@@ -410,9 +412,8 @@ function SettingsContent() {
               <div className="relative">
                 <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-[var(--krakye-purple)]/40 bg-[var(--krakye-tint)]/50 text-[var(--krakye-purple)] text-2xl font-bold flex items-center justify-center shrink-0 p-1">
                   {crestUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={crestUrl}
+                    <NextImage
+                      src={crestUrl} width={80} height={80} unoptimized={!canOptimizeImage(crestUrl)}
                       alt={`${schoolName} crest`}
                       className="w-full h-full object-contain rounded-full"
                     />
@@ -866,9 +867,8 @@ function SettingsContent() {
               <div className="relative">
                 <div className="w-20 h-20 rounded-full overflow-hidden bg-[var(--krakye-purple)] text-white text-2xl font-bold flex items-center justify-center shrink-0">
                   {photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={photoUrl}
+                    <NextImage
+                      src={photoUrl} width={80} height={80} unoptimized={!canOptimizeImage(photoUrl)}
                       alt="Profile photo"
                       className="w-full h-full object-cover"
                     />

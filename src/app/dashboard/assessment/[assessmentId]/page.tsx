@@ -26,6 +26,7 @@ import NextImage from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { canOptimizeImage } from '@/lib/images';
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   class_test: 'Class Test',
@@ -312,7 +313,7 @@ export default function AssessmentScoresPage() {
                                 alt=""
                                 width={34}
                                 height={34}
-                                unoptimized
+                                unoptimized={!canOptimizeImage(row.photoUrl)}
                                 className="h-8 w-8 shrink-0 rounded-full object-cover"
                               />
                             ) : (

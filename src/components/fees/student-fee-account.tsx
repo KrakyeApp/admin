@@ -21,6 +21,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 /** A payment receipt to show or download, with whose it is. */
 export type ReceiptTarget = {
@@ -1639,7 +1640,7 @@ export function StudentAccountBillPreview({
                     alt={`${schoolName} crest`}
                     width={64}
                     height={64}
-                    unoptimized
+                    unoptimized={!canOptimizeImage(crestUrl)}
                     className="h-16 w-16 object-contain"
                   />
                 ) : (
@@ -1837,7 +1838,7 @@ export function InvoiceDetailModal({
                     alt={`${schoolName} crest`}
                     width={64}
                     height={64}
-                    unoptimized
+                    unoptimized={!canOptimizeImage(crestUrl)}
                     className="h-16 w-16 object-contain"
                   />
                 ) : (
@@ -2011,7 +2012,7 @@ export function StudentPaymentReceiptModal({
                     alt={`${schoolName} crest`}
                     width={64}
                     height={64}
-                    unoptimized
+                    unoptimized={!canOptimizeImage(crestUrl)}
                     className="h-16 w-16 object-contain"
                   />
                 ) : (

@@ -14,6 +14,9 @@ import {
   type TermResults,
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
+import { GradeText } from '@/components/grade-text';
 
 const WHOLE_YEAR = 'year';
 
@@ -33,15 +36,6 @@ function ordinal(value: number): string {
   const suffix =
     mod100 >= 11 && mod100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[value % 10] ?? 'th';
   return `${value}${suffix}`;
-}
-
-/** Grade colour from the percentage, so it works on any school's scale (A1, 1, A+...). */
-function gradeTone(percentage: number | null | undefined): string {
-  if (percentage == null) return 'bg-gray-100 text-gray-500';
-  if (percentage >= 80) return 'bg-emerald-50 text-emerald-700';
-  if (percentage >= 70) return 'bg-sky-50 text-sky-700';
-  if (percentage >= 50) return 'bg-amber-50 text-amber-700';
-  return 'bg-rose-50 text-rose-700';
 }
 
 function initials(name: string): string {
@@ -299,8 +293,7 @@ function TermTable({ term, showTermName }: { term: TermResults; showTermName: bo
                   {subject.teacherName ? (
                     <>
                       {subject.teacherPhotoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={subject.teacherPhotoUrl} alt="" className="h-[22px] w-[22px] shrink-0 rounded-full object-cover" />
+                        <NextImage src={subject.teacherPhotoUrl} width={22} height={22} unoptimized={!canOptimizeImage(subject.teacherPhotoUrl)} alt="" className="h-[22px] w-[22px] shrink-0 rounded-full object-cover" />
                       ) : (
                         <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)] text-[9px] font-bold text-[var(--krakye-purple)]">
                           {initials(subject.teacherName)}
@@ -325,14 +318,12 @@ function TermTable({ term, showTermName }: { term: TermResults; showTermName: bo
                 </span>
                 <span className="flex justify-center">
                   {subject.letterGrade ? (
-                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${gradeTone(subject.percentage)}`}>
-                      {subject.letterGrade}
-                    </span>
+                    <GradeText grade={subject.letterGrade} />
                   ) : (
                     <Dash />
                   )}
                 </span>
-                <span className="text-right font-bold text-[var(--krakye-purple-deep)]">
+                <span className="text-right">
                   {subject.rank ? ordinal(subject.rank) : <Dash />}
                 </span>
               </div>

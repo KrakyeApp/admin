@@ -69,6 +69,7 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 function getRefId(val: string | { _id: string } | null): string {
   return val ? (typeof val === 'string' ? val : val._id) : '';
@@ -918,7 +919,7 @@ export default function ClassWorkspacePage() {
                         >
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
                             {s.photoUrl ? (
-                              <Image src={s.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                              <Image src={s.photoUrl} alt="" width={32} height={32} unoptimized={!canOptimizeImage(s.photoUrl)} className="h-full w-full object-cover" />
                             ) : `${s.firstName[0] ?? ''}${s.lastName[0] ?? ''}`.toUpperCase()}
                           </span>
                           <span className="min-w-0 flex-1">
@@ -992,7 +993,7 @@ export default function ClassWorkspacePage() {
                         <span className="flex min-w-0 items-center gap-3">
                           <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--krakye-purple)]/30 bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
                             {st?.photoUrl ? (
-                              <Image src={st.photoUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-cover" />
+                              <Image src={st.photoUrl} alt="" width={44} height={44} unoptimized={!canOptimizeImage(st.photoUrl)} className="h-full w-full object-cover" />
                             ) : initials}
                           </span>
                           <span className="min-w-0">
@@ -1047,7 +1048,7 @@ export default function ClassWorkspacePage() {
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
                           {st?.photoUrl ? (
-                            <Image src={st.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                            <Image src={st.photoUrl} alt="" width={32} height={32} unoptimized={!canOptimizeImage(st.photoUrl)} className="h-full w-full object-cover" />
                           ) : initials}
                         </span>
                         <span className="truncate text-sm font-medium text-gray-800 transition group-hover:text-[var(--krakye-purple)]">
@@ -1134,7 +1135,7 @@ export default function ClassWorkspacePage() {
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--krakye-purple)]/30 bg-[var(--krakye-tint)] text-xs font-bold text-[var(--krakye-purple)]">
                 {classTeacher?.photoUrl ? (
-                  <Image src={classTeacher.photoUrl} alt="" width={44} height={44} unoptimized className="h-full w-full object-cover" />
+                  <Image src={classTeacher.photoUrl} alt="" width={44} height={44} unoptimized={!canOptimizeImage(classTeacher.photoUrl)} className="h-full w-full object-cover" />
                 ) : classTeacher ? (
                   `${classTeacher.firstName[0] ?? ''}${classTeacher.lastName[0] ?? ''}`.toUpperCase()
                 ) : (
@@ -1198,7 +1199,7 @@ export default function ClassWorkspacePage() {
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
                           {t?.photoUrl ? (
-                            <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                            <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized={!canOptimizeImage(t.photoUrl)} className="h-full w-full object-cover" />
                           ) : t ? (
                             `${t.firstName[0] ?? ''}${t.lastName[0] ?? ''}`.toUpperCase()
                           ) : '?'}
@@ -1393,7 +1394,7 @@ export default function ClassWorkspacePage() {
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
                             {t?.photoUrl ? (
-                              <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized className="h-full w-full object-cover" />
+                              <Image src={t.photoUrl} alt="" width={32} height={32} unoptimized={!canOptimizeImage(t.photoUrl)} className="h-full w-full object-cover" />
                             ) : t ? (
                               `${t.firstName[0] ?? ''}${t.lastName[0] ?? ''}`.toUpperCase()
                             ) : '?'}

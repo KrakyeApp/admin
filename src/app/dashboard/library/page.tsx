@@ -39,6 +39,7 @@ import {
 import { getAccessToken } from '@/lib/auth-storage';
 import { useClassRosterOptions } from '@/hooks/use-class-roster';
 import { toast } from '@/lib/toast';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function LibraryPage() {
   const [tab, setTab] = useState<'books' | 'loans'>('books');
@@ -406,7 +407,7 @@ export default function LibraryPage() {
                         src={coverImagePreview}
                         alt="Book cover preview"
                         fill
-                        unoptimized
+                        unoptimized={!canOptimizeImage(coverImagePreview)}
                         sizes="80px"
                         className="object-cover"
                       />
@@ -678,7 +679,7 @@ export default function LibraryPage() {
                     src={b.imageUrl}
                     alt={`${b.title} cover`}
                     fill
-                    unoptimized
+                    unoptimized={!canOptimizeImage(b.imageUrl)}
                     sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
                     className="object-cover"
                   />
@@ -758,7 +759,7 @@ export default function LibraryPage() {
                                 src={b.imageUrl}
                                 alt={`${b.title} cover`}
                                 fill
-                                unoptimized
+                                unoptimized={!canOptimizeImage(b.imageUrl)}
                                 sizes="32px"
                                 className="object-cover"
                               />

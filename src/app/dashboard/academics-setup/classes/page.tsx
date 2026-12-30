@@ -35,6 +35,8 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
+import NextImage from 'next/image';
+import { canOptimizeImage } from '@/lib/images';
 
 export default function ClassesPage() {
   const router = useRouter();
@@ -573,9 +575,9 @@ export default function ClassesPage() {
                                 <div className="flex items-center -space-x-1.5">
                                   {previewStudents.map((st) =>
                                     st.photoUrl ? (
-                                      <img
+                                      <NextImage
                                         key={st._id}
-                                        src={st.photoUrl}
+                                        src={st.photoUrl} width={20} height={20} unoptimized={!canOptimizeImage(st.photoUrl)}
                                         alt={`${st.firstName} ${st.lastName}`}
                                         className="w-5 h-5 rounded-full object-cover ring-2 ring-white"
                                       />
@@ -603,8 +605,8 @@ export default function ClassesPage() {
                               {teacher ? (
                                 <>
                                   {teacher.photoUrl ? (
-                                    <img
-                                      src={teacher.photoUrl}
+                                    <NextImage
+                                      src={teacher.photoUrl} width={24} height={24} unoptimized={!canOptimizeImage(teacher.photoUrl)}
                                       alt={`${teacher.firstName} ${teacher.lastName}`}
                                       className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-purple-200"
                                     />
@@ -719,8 +721,8 @@ export default function ClassesPage() {
                             {teacher ? (
                               <div className="flex items-center gap-2">
                                 {teacher.photoUrl ? (
-                                  <img
-                                    src={teacher.photoUrl}
+                                  <NextImage
+                                    src={teacher.photoUrl} width={24} height={24} unoptimized={!canOptimizeImage(teacher.photoUrl)}
                                     alt={`${teacher.firstName} ${teacher.lastName}`}
                                     className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-purple-200"
                                   />
