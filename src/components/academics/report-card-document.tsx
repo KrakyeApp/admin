@@ -55,7 +55,7 @@ export function ReportCardDocument({ data }: { data: ReportCardData }) {
               {school?.name ?? 'School'}
             </h1>
             {contactLines(profile).map((line, i) => (
-              <p key={line} className={`text-gray-600 ${i === 0 ? 'mt-1' : ''}`}>
+              <p key={line} className={`text-[8px] leading-[11px] text-gray-600 ${i === 0 ? 'mt-1' : ''}`}>
                 {line}
               </p>
             ))}

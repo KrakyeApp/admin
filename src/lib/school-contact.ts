@@ -13,7 +13,7 @@ export function schoolContactLines(contact: SchoolContact | null | undefined): s
   const reach = [
     phone ? `${sameNumber ? 'Tel & WhatsApp' : 'Tel'}: ${phone}` : null,
     whatsapp && !sameNumber ? `WhatsApp: ${whatsapp}` : null,
-    contact.email?.trim() ? `Email: ${contact.email.trim()}` : null,
+    contact.email?.trim() || null,
   ].filter(Boolean);
   return [contact.address?.trim() || null, reach.length ? reach.join('  ·  ') : null].filter(
     (line): line is string => Boolean(line),

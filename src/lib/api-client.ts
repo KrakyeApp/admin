@@ -2713,6 +2713,17 @@ export interface ReportCardResponse {
   gradeScale: { min: number; grade: string; remark?: string }[];
 }
 
+/** The class's pupils whose report card for the term is held from parents and teachers for fees. */
+export function getReportCardHolds(
+  accessToken: string,
+  query: { termId: string; classSectionId: string },
+): Promise<{ studentIds: string[] }> {
+  return apiRequest<{ studentIds: string[] }>(
+    `/api/v1/academics/report-card-holds?termId=${query.termId}&classSectionId=${query.classSectionId}`,
+    { method: 'GET', accessToken },
+  );
+}
+
 export interface ClassResultsSubject {
   subjectId: string;
   name: string;
