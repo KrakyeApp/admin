@@ -105,13 +105,13 @@ export async function downloadReportCardPdf(data: ReportCardData) {
   pdf.setTextColor(...DEEP);
   pdf.text(profile?.school.name ?? 'School', width / 2, 16, { align: 'center' });
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9);
+  // The school's details are kept tiny, so they never crowd the letterhead.
+  pdf.setFontSize(6);
   pdf.setTextColor(...MUTED);
-  // Address, then phone and email: at most three lines fit above the rule.
-  let headY = 21.5;
-  for (const line of contactLines(profile).flatMap((text) => pdf.splitTextToSize(text, 130) as string[]).slice(0, 3)) {
+  let headY = 20;
+  for (const line of contactLines(profile).flatMap((text) => pdf.splitTextToSize(text, 130) as string[]).slice(0, 4)) {
     pdf.text(line, width / 2, headY, { align: 'center' });
-    headY += 4;
+    headY += 2.7;
   }
   pdf.setDrawColor(...INK);
   pdf.setLineWidth(0.6);

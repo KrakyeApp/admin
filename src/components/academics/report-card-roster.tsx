@@ -1,11 +1,12 @@
 'use client';
 
-import { Award, Download, Eye, LayoutGrid, List, Loader2 } from 'lucide-react';
+import { Award, Download, Eye, LayoutGrid, List, Loader2, Lock } from 'lucide-react';
 import NextImage from 'next/image';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '@/components/modal';
 import {
   getClassResults,
+  getReportCardHolds,
   getStudentReportCard,
   type ClassResultsRow,
   type ClassRosterItem,
@@ -81,6 +82,30 @@ export function ReportCardRoster({
       active = false;
     };
   }, [classId, termId]);
+
+  // Pupils owing fees up to this term: their report card is locked for teachers and parents.
+  const [holds, setHolds] = useState<{ key: string; studentIds: Set<string> } | null>(null);
+  useEffect(() => {
+    if (!classId || !termId) return;
+    const token = getAccessToken();
+    if (!token) return;
+    let active = true;
+    getReportCardHolds(token, { termId, classSectionId: classId })
+      .then((res) => {
+        if (active) setHolds({ key: `${classId}:${termId}`, studentIds: new Set(res.studentIds) });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [classId, termId]);
+  const padlock = (studentId: string) =>
+    holds?.key === summaryKey && holds.studentIds.has(studentId) ? (
+      <span title="Owes fees: locked for teachers and parents" className="shrink-0 text-[var(--krakye-purple)]">
+        <Lock aria-label="Owes fees: locked for teachers and parents" className="h-3.5 w-3.5" />
+      </span>
+    ) : null;
+
   const summaryFor = (studentId: string) =>
     summaries?.key === summaryKey ? summaries.byStudent.get(studentId) : undefined;
 
@@ -214,12 +239,13 @@ export function ReportCardRoster({
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Avatar student={student} size="md" />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-gray-900 truncate">
                     {student.firstName} {student.lastName}
                   </p>
                   <p className="text-[11px] text-gray-500 truncate">{student.studentNumber}</p>
                 </div>
+                {padlock(student._id)}
               </div>
               <p className="text-[11px] text-gray-600">{resultLine(student._id)}</p>
               {actions(student)}
@@ -252,6 +278,7 @@ export function ReportCardRoster({
                         <span className="font-semibold text-gray-900">
                           {student.firstName} {student.lastName}
                         </span>
+                        {padlock(student._id)}
                       </div>
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-gray-600">{student.studentNumber}</td>

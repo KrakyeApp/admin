@@ -1,14 +1,16 @@
 'use client';
 
-import { CircleCheck, PenLine } from 'lucide-react';
+import { Loader2, PenLine } from 'lucide-react';
 import NextImage from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { LoadingCap, TableSkeleton } from '@/components/loading-states';
 import { Modal } from '@/components/modal';
 import {
   ApiClientError,
+  getClassResults,
   getReportNotes,
   saveReportNote,
+  type ClassResultsRow,
   type ReportCardNotes,
   type ReportNotesResponse,
   type Student as StudentRecord,
@@ -19,6 +21,7 @@ type Student = Pick<StudentRecord, '_id' | 'firstName' | 'lastName' | 'photoUrl'
 import { getAccessToken } from '@/lib/auth-storage';
 import { canOptimizeImage } from '@/lib/images';
 import { toast } from '@/lib/toast';
+import { mark, ordinal } from './report-card-format';
 
 const MAX_LENGTH = 300;
 
@@ -26,20 +29,47 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiClientError || err instanceof Error ? err.message : fallback;
 }
 
-function Avatar({ student }: { student: Student }) {
+function Avatar({ student, large = false }: { student: Student; large?: boolean }) {
+  const pixels = large ? 72 : 32;
+  const box = large ? 'h-[72px] w-[72px] text-xl ring-2 ring-[var(--krakye-purple)] ring-offset-2' : 'h-8 w-8 text-[10px]';
   return student.photoUrl ? (
     <NextImage
       src={student.photoUrl}
-      width={32}
-      height={32}
+      width={pixels}
+      height={pixels}
       unoptimized={!canOptimizeImage(student.photoUrl)}
       alt=""
-      className="h-8 w-8 shrink-0 rounded-full object-cover"
+      className={`${box} shrink-0 rounded-full object-cover`}
     />
   ) : (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)] text-[10px] font-bold text-[var(--krakye-purple)]">
+    <span className={`${box} flex shrink-0 items-center justify-center rounded-full bg-[var(--krakye-tint)] font-bold text-[var(--krakye-purple)]`}>
       {`${student.firstName[0] ?? ''}${student.lastName[0] ?? ''}`.toUpperCase()}
     </span>
+  );
+}
+
+/** Who the remark is for and how they did this term, in view while it is written. */
+function PupilResult({ student, result }: { student: Student; result: ClassResultsRow | undefined }) {
+  const graded = result?.average != null;
+  const stats = graded
+    ? [
+        ['Average', `${mark(result.average)}%`],
+        ['Grade', result.letterGrade ?? '—'],
+        ['Position', result.position ? ordinal(result.position) : '—'],
+      ]
+    : [['Average', result?.total != null ? 'Still being graded' : 'No results']];
+  return (
+    <div className="flex items-center gap-5 p-0.5">
+      <Avatar student={student} large />
+      <dl className="flex min-w-0 flex-1 rounded-2xl bg-[var(--krakye-tint)] py-3 text-center">
+        {stats.map(([label, value]) => (
+          <div key={label} className="min-w-0 flex-1 px-2">
+            <dt className="text-[11px] text-[var(--krakye-muted)]">{label}</dt>
+            <dd className={`mt-0.5 font-bold text-[var(--krakye-text)] tabular-nums ${graded ? 'text-lg' : 'text-sm'}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -63,12 +93,13 @@ export function HeadteacherRemarks({
   loading: boolean;
 }) {
   const key = `${classId}:${termId}`;
-  const [loaded, setLoaded] = useState<{ key: string; data: ReportNotesResponse | null; error?: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; data: ReportNotesResponse | null; results?: ClassResultsRow[]; error?: string } | null>(null);
   const [reload, setReload] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState('');
+  // Which button is saving, so only that one shows a spinner.
+  const [savingWith, setSavingWith] = useState<'save' | 'next' | null>(null);
+  const saving = savingWith !== null;
 
   useEffect(() => {
     if (!classId || !termId) return;
@@ -76,9 +107,13 @@ export function HeadteacherRemarks({
     if (!token) return;
     let active = true;
     const requestKey = key;
-    getReportNotes(token, { termId, classSectionId: classId })
-      .then((data) => {
-        if (active) setLoaded({ key: requestKey, data });
+    Promise.all([
+      getReportNotes(token, { termId, classSectionId: classId }),
+      // Remarks can still be written without the results.
+      getClassResults(token, { termId, classSectionId: classId }).catch(() => null),
+    ])
+      .then(([data, results]) => {
+        if (active) setLoaded({ key: requestKey, data, results: results?.rows });
       })
       .catch((err) => {
         if (active) setLoaded({ key: requestKey, data: null, error: errorMessage(err, 'Could not load the remarks.') });
@@ -126,19 +161,19 @@ export function HeadteacherRemarks({
   const doneCount = students.filter((s) => notesById.get(s._id)?.headteacherRemark).length;
   const editingIndex = editingId ? students.findIndex((s) => s._id === editingId) : -1;
   const editing = editingIndex >= 0 ? students[editingIndex] : null;
+  const results = loaded?.key === key ? loaded.results ?? [] : [];
   const editingNote = editing ? notesById.get(editing._id) : undefined;
 
   function open(student: Student) {
     setEditingId(student._id);
     setDraft(notesById.get(student._id)?.headteacherRemark ?? '');
-    setJustSaved('');
   }
 
   async function save(next: boolean) {
     if (!editing) return;
     const token = getAccessToken();
     if (!token) return;
-    setSaving(true);
+    setSavingWith(next ? 'next' : 'save');
     try {
       const { note } = await saveReportNote(token, {
         termId,
@@ -159,7 +194,6 @@ export function HeadteacherRemarks({
       );
       const following = next ? students[editingIndex + 1] : undefined;
       if (following) {
-        setJustSaved(editing.firstName);
         setEditingId(following._id);
         setDraft(notesById.get(following._id)?.headteacherRemark ?? '');
       } else {
@@ -169,7 +203,7 @@ export function HeadteacherRemarks({
     } catch (err) {
       toast.error(errorMessage(err, 'The remark could not be saved.'));
     } finally {
-      setSaving(false);
+      setSavingWith(null);
     }
   }
 
@@ -253,8 +287,9 @@ export function HeadteacherRemarks({
               type="button"
               onClick={() => void save(false)}
               disabled={saving}
-              className="rounded-full border border-[var(--krakye-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--krakye-border)] bg-white px-4 py-2 text-xs font-semibold text-[var(--krakye-text)] hover:border-[var(--krakye-purple)]/40 disabled:opacity-60 cursor-pointer"
             >
+              {savingWith === 'save' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
               Save
             </button>
             {hasNext ? (
@@ -262,8 +297,9 @@ export function HeadteacherRemarks({
                 type="button"
                 onClick={() => void save(true)}
                 disabled={saving}
-                className="rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 cursor-pointer"
               >
+                {savingWith === 'next' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                 Save &amp; Next
               </button>
             ) : null}
@@ -272,13 +308,10 @@ export function HeadteacherRemarks({
       >
         {editing ? (
           <div className="space-y-4">
-            {justSaved ? (
-              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700" aria-live="polite">
-                <CircleCheck className="h-4 w-4" />
-                Saved {justSaved}&apos;s remark. Now writing for {editing.firstName}.
-              </p>
-            ) : null}
-
+            <PupilResult
+              student={editing}
+              result={results.find((row) => row.student._id === editing._id)}
+            />
             <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-3 text-xs">
               <p className="mb-2 font-semibold text-gray-500">From the Class Teacher</p>
               <dl className="grid grid-cols-[80px_1fr] gap-x-3 gap-y-1.5">
