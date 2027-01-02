@@ -301,17 +301,13 @@ function Promotion({
         </div>
       ) : (
         <>
-          {!overview.allTermsClosed ? (
+          {!overview.canPromote ? (
             <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
               <p className="flex items-center gap-2 font-semibold">
                 <AlertTriangle className="h-4 w-4" />
-                {overview.terms.length === 0
-                  ? `${overview.sourceYear.name} has no terms yet.`
-                  : `Pupils can be promoted once every term of ${overview.sourceYear.name} is closed.`}
+                Pupils can&apos;t be promoted yet.
               </p>
-              {overview.openTerms.length > 0 ? (
-                <p className="mt-1.5">Still open: {overview.openTerms.join(', ')}.</p>
-              ) : null}
+              {overview.blockedReason ? <p className="mt-1.5">{overview.blockedReason}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">
                 {overview.terms
                   .filter((t) => !t.closed)
@@ -321,7 +317,7 @@ function Promotion({
                       href={`/dashboard/academics-setup/terms/${t.id}`}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--krakye-purple-deep)]"
                     >
-                      Close {t.name}
+                      Open {t.name}
                     </Link>
                   ))}
               </div>
@@ -329,7 +325,10 @@ function Promotion({
           ) : (
           <>
           <p className="text-xs text-[var(--krakye-muted)]">
-            Every term of {overview.sourceYear.name} is closed. Not the end of the year?{' '}
+            {overview.allTermsClosed
+              ? `Every term of ${overview.sourceYear.name} is closed.`
+              : `${overview.openTerms.join(', ')} results are approved. Parents see the new classes once those results are released.`}{' '}
+            Not the end of the year?{' '}
             <Link href="/dashboard/academics-setup" className="font-semibold text-[var(--krakye-purple)] underline">
               Add another term
             </Link>{' '}

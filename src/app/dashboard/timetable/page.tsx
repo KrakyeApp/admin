@@ -11,19 +11,16 @@ import {
   ApiClientError,
   createTimetableSlot,
   deleteTimetableSlot,
-  getAcademicYears,
   getClasses,
   getSubjects,
   getSubjectAssignments,
-  getTerms,
   getTimetableSlots,
-  type AcademicYear,
   type ClassSection,
   type Subject,
   type SubjectAssignment,
-  type Term,
   type TimetableSlot,
 } from '@/lib/api-client';
+import { usePeriod } from '@/lib/period-context';
 import { getAccessToken } from '@/lib/auth-storage';
 import { toast } from '@/lib/toast';
 import { LoadingCap } from '@/components/loading-states';
@@ -83,10 +80,9 @@ function getSubjectCardPalette(subjectId: string) {
 }
 
 export default function TimetablePage() {
-  const [years, setYears] = useState<AcademicYear[]>([]);
-  const [selectedYearId, setSelectedYearId] = useState('');
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [selectedTermId, setSelectedTermId] = useState('');
+  const { year, term, yearTerms: terms, ready: periodReady, error: periodError } = usePeriod();
+  const selectedYearId = year?._id ?? '';
+  const selectedTermId = term?._id ?? '';
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectAssignments, setSubjectAssignments] = useState<SubjectAssignment[]>([]);
@@ -112,17 +108,8 @@ export default function TimetablePage() {
     const token = getAccessToken();
     if (!token) return;
     try {
-      const [yrRes, subRes] = await Promise.all([
-        getAcademicYears(token),
-        getSubjects(token),
-      ]);
-      setYears(yrRes.academicYears);
+      const subRes = await getSubjects(token);
       setSubjects(subRes.subjects);
-      if (yrRes.academicYears.length > 0) {
-        const cur =
-          yrRes.academicYears.find((y) => y.isCurrent) ?? yrRes.academicYears[0];
-        setSelectedYearId(cur._id);
-      }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load timetable');
     } finally {
@@ -130,25 +117,22 @@ export default function TimetablePage() {
     }
   }, []);
 
+  /** Only the latest request may fill the timetable: the year can change while one is loading. */
+  const slotsRequest = useRef(0);
   const loadYearSlots = useCallback(async (yearId: string) => {
     const token = getAccessToken();
     if (!token || !yearId) return;
+    const request = ++slotsRequest.current;
     try {
-      const [clsRes, slotRes, assignmentRes, termRes] = await Promise.all([
+      const [clsRes, slotRes, assignmentRes] = await Promise.all([
         getClasses(token, { academicYearId: yearId }),
         getTimetableSlots(token, { academicYearId: yearId }),
         getSubjectAssignments(token, { academicYearId: yearId }),
-        getTerms(token, yearId),
       ]);
+      if (request !== slotsRequest.current) return;
       setClasses(clsRes.classes);
       setSlots(slotRes.slots);
       setSubjectAssignments(assignmentRes.assignments);
-      setTerms(termRes.terms);
-      setSelectedTermId((current) =>
-        termRes.terms.some((term) => term._id === current)
-          ? current
-          : termRes.terms.find((term) => term.isCurrent)?._id ?? termRes.terms[0]?._id ?? '',
-      );
       setClassSectionId((current) =>
         clsRes.classes.some((cls) => cls._id === current)
           ? current
@@ -167,7 +151,7 @@ export default function TimetablePage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to load slots');
     } finally {
-      setSlotsYearId(yearId);
+      if (request === slotsRequest.current) setSlotsYearId(yearId);
     }
   }, []);
 
@@ -179,7 +163,7 @@ export default function TimetablePage() {
     if (selectedYearId) void Promise.resolve().then(() => loadYearSlots(selectedYearId));
   }, [selectedYearId, loadYearSlots]);
 
-  const loading = setupLoading || (Boolean(selectedYearId) && slotsYearId !== selectedYearId);
+  const loading = setupLoading || !periodReady || (Boolean(selectedYearId) && slotsYearId !== selectedYearId);
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
   const subjectById = useMemo(() => new Map(subjects.map((s) => [s._id, s])), [subjects]);
   const classAssignments = useMemo(
@@ -280,13 +264,13 @@ export default function TimetablePage() {
   <BrandBannerIllustration />
 </div>
 
-      {error && (
+      {(error ?? periodError) && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-          {error}
+          {error ?? periodError}
         </div>
       )}
 
-      {selectedYearId && terms.length === 0 && (
+      {periodReady && selectedYearId && terms.length === 0 && (
         <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">
           Create a term for this academic year before adding timetable periods.
         </p>
@@ -385,7 +369,7 @@ export default function TimetablePage() {
                 <div>
                   <label className="block text-xs font-semibold mb-1">Term</label>
                   <div className="w-full rounded-xl border border-[var(--krakye-border)] bg-gray-50 px-3 py-2 text-sm text-[var(--krakye-muted)]">
-                    {terms.find((term) => term._id === selectedTermId)?.name ?? 'Choose a term'}
+                    {term?.name ?? 'Choose a term'}
                   </div>
                 </div>
 
@@ -475,40 +459,6 @@ export default function TimetablePage() {
 
       {/* Filter Bar */}
       <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
-        {years.length > 0 && (
-          <StyledSelect
-            value={selectedYearId}
-            onChange={(e) => {
-              setSelectedTermId('');
-              setTerms([]);
-              setSlots([]);
-              setSelectedYearId(e.target.value);
-            }}
-            aria-label="Academic Year"
-            className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-          >
-            {years.map((y) => (
-              <option key={y._id} value={y._id}>
-                {y.name} {y.isCurrent ? '(Current)' : ''}
-              </option>
-            ))}
-          </StyledSelect>
-        )}
-
-        <StyledSelect
-          value={selectedTermId}
-          onChange={(e) => setSelectedTermId(e.target.value)}
-          aria-label="Term"
-          className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-        >
-          <option value="">Choose term...</option>
-          {terms.map((term) => (
-            <option key={term._id} value={term._id}>
-              {term.name} {term.isCurrent ? '(Current)' : ''}
-            </option>
-          ))}
-        </StyledSelect>
-
         <StyledSelect
           value={filterClassId}
           onChange={(e) => setFilterClassId(e.target.value)}

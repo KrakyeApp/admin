@@ -17,18 +17,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { KpiCard } from '@/components/kpi-card';
 import { Skeleton } from '@/components/skeleton';
 import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
+import { TermAttendanceCard } from '@/components/attendance/term-attendance-card';
 import { TodayAttendanceCard } from '@/components/attendance/today-attendance-card';
 import { useAdmin } from '@/lib/admin-context';
+import { usePeriod } from '@/lib/period-context';
 import {
   getAcademicEvents,
-  getAcademicYears,
   getClasses,
   getEnrollments,
   getFeeSummary,
   getMembers,
   getStudents,
   type AcademicEvent,
-  type AcademicYear,
   type ClassSection,
   type Enrollment,
   type SchoolMember,
@@ -41,79 +41,69 @@ import { canOptimizeImage } from '@/lib/images';
 export default function DashboardPage() {
   const router = useRouter();
   const { bootstrap } = useAdmin();
+  const { year, term, isCurrent, ready: periodReady } = usePeriod();
+  const yearId = year?._id;
+  const termId = term?._id;
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [currentYear, setCurrentYear] = useState<AcademicYear | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [events, setEvents] = useState<AcademicEvent[]>([]);
   const [feeCollected, setFeeCollected] = useState<number>(0);
-  // What has arrived: people (students, teachers) and the year's figures.
+  // What has arrived: people (students, teachers) and the chosen term's figures.
   // Until then the page shows placeholders, not zeros or a first guess.
   const [peopleLoaded, setPeopleLoaded] = useState(false);
-  const [yearLoaded, setYearLoaded] = useState(false);
+  const [loadedPeriod, setLoadedPeriod] = useState<string | null>(null);
+  const periodKey = `${yearId ?? ''}:${termId ?? ''}`;
+  const yearLoaded = loadedPeriod === periodKey;
 
   useEffect(() => {
     const token = getAccessToken();
     if (!token || !bootstrap) return;
-
     let cancelled = false;
-    async function loadDashboard() {
-      try {
-        const [yrRes, stuRes, teachRes] = await Promise.allSettled([
-          getAcademicYears(token!),
-          getStudents(token!),
-          getMembers(token!, 'teacher'),
-        ]);
-
-        if (cancelled) return;
-
-        const yearsList = yrRes.status === 'fulfilled' ? yrRes.value.academicYears : [];
-        const activeYr = yearsList.find((y) => y.isCurrent) ?? yearsList[0] ?? null;
-        setCurrentYear(activeYr);
-
-        if (stuRes.status === 'fulfilled') setStudents(stuRes.value.students);
-        if (teachRes.status === 'fulfilled') setTeachers(teachRes.value.members);
-        setPeopleLoaded(true);
-
-        const yearId = activeYr?._id;
-        const [clsRes, enrRes, evRes, feeRes] = await Promise.allSettled([
-          getClasses(token!, yearId ? { academicYearId: yearId } : undefined),
-          getEnrollments(token!, yearId ? { academicYearId: yearId } : undefined),
-          getAcademicEvents(token!, yearId),
-          getFeeSummary(token!, yearId),
-        ]);
-
-        if (cancelled) return;
-
-        const classList = clsRes.status === 'fulfilled' ? clsRes.value.classes : [];
-        setClasses(classList);
-        if (enrRes.status === 'fulfilled') setEnrollments(enrRes.value.enrollments);
-        if (evRes.status === 'fulfilled') setEvents(evRes.value.events);
-        if (feeRes.status === 'fulfilled') setFeeCollected(feeRes.value.totals.totalPaid);
-        setYearLoaded(true);
-
-      } catch {
-        // Keep graceful empty states on error
-        if (cancelled) return;
-        setPeopleLoaded(true);
-        setYearLoaded(true);
-      }
-    }
-
-    void loadDashboard();
+    void Promise.allSettled([getStudents(token), getMembers(token, 'teacher')]).then(([stuRes, teachRes]) => {
+      if (cancelled) return;
+      if (stuRes.status === 'fulfilled') setStudents(stuRes.value.students);
+      if (teachRes.status === 'fulfilled') setTeachers(teachRes.value.members);
+      setPeopleLoaded(true);
+    });
     return () => {
       cancelled = true;
     };
   }, [bootstrap]);
 
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token || !bootstrap || !periodReady) return;
+    let cancelled = false;
+    const inYear = yearId ? { academicYearId: yearId } : undefined;
+    void Promise.allSettled([
+      getClasses(token, inYear),
+      getEnrollments(token, inYear),
+      getAcademicEvents(token, yearId),
+      getFeeSummary(token, { academicYearId: yearId, termId }),
+    ]).then(([clsRes, enrRes, evRes, feeRes]) => {
+      if (cancelled) return;
+      // Anything that failed is left empty rather than showing another term's figures.
+      setClasses(clsRes.status === 'fulfilled' ? clsRes.value.classes : []);
+      setEnrollments(enrRes.status === 'fulfilled' ? enrRes.value.enrollments : []);
+      setEvents(evRes.status === 'fulfilled' ? evRes.value.events : []);
+      setFeeCollected(feeRes.status === 'fulfilled' ? feeRes.value.totals.totalPaid : 0);
+      setLoadedPeriod(periodKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bootstrap, periodReady, yearId, termId, periodKey]);
+
   const studentById = useMemo(() => new Map(students.map((s) => [s._id, s])), [students]);
   const classById = useMemo(() => new Map(classes.map((c) => [c._id, c])), [classes]);
 
   const activeEnrolledCount = useMemo(
-    () => enrollments.filter((e) => e.status === 'enrolled').length,
+    // A finished year's last classes have graduated, but they were in school that year.
+    () => enrollments.filter((e) => e.status === 'enrolled' || e.status === 'graduated').length,
     [enrollments],
   );
   const activeTeachersCount = useMemo(
@@ -183,15 +173,22 @@ export default function DashboardPage() {
       .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
   }, [students, teachers]);
 
-  const upcomingEvents = useMemo(() => {
+  // The current term shows what is still to come; any other term shows its own dates.
+  const keyDates = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
-    return events.filter((ev) => ev.startDate.slice(0, 10) >= today).slice(0, 3);
-  }, [events]);
+    const from = isCurrent || !term ? today : term.startDate.slice(0, 10);
+    const to = isCurrent || !term ? null : term.endDate.slice(0, 10);
+    return events
+      .filter((ev) => ev.startDate.slice(0, 10) >= from && (!to || ev.startDate.slice(0, 10) <= to))
+      .slice(0, 3);
+  }, [events, isCurrent, term]);
 
   if (!bootstrap) return null;
 
   const currency = bootstrap.school.settings.currency || 'GHS';
-  const displayedStudentCount = activeEnrolledCount > 0 ? activeEnrolledCount : students.length;
+  // Only the current term can fall back to everyone on the books: a past year has just its own pupils.
+  const showAllStudents = activeEnrolledCount === 0 && isCurrent;
+  const displayedStudentCount = showAllStudents ? students.length : activeEnrolledCount;
 
   return (
     <div className="w-full space-y-6">
@@ -206,8 +203,8 @@ export default function DashboardPage() {
                 Welcome back, {bootstrap.user.firstName}
               </h1>
               <p className="text-sm sm:text-base text-purple-100/95 leading-relaxed">
-                {currentYear
-                  ? `${currentYear.name} · Executive snapshot of enrollment, attendance, and school highlights.`
+                {year
+                  ? `${year.name} · Executive snapshot of enrollment, attendance, and school highlights.`
                   : "Here's an executive snapshot of enrollment, attendance, and daily school highlights."}
               </p>
             </div>
@@ -237,7 +234,7 @@ export default function DashboardPage() {
               icon={<GraduationCap />}
               href="/dashboard/people/students"
               loading={!peopleLoaded || !yearLoaded}
-              description={`${activeEnrolledCount > 0 ? 'Enrolled' : 'Total'} · ${classes.length} active class${classes.length === 1 ? '' : 'es'}`}
+              description={`${showAllStudents ? 'Total' : 'Enrolled'} · ${classes.length} ${isCurrent ? 'active ' : ''}class${classes.length === 1 ? '' : 'es'}`}
               className="min-w-0"
             />
             <KpiCard
@@ -257,19 +254,23 @@ export default function DashboardPage() {
               accent="blue"
               href="/dashboard/fees"
               loading={!yearLoaded}
-              description="Payments recorded against invoices"
+              description={term ? "Paid toward this term's fees" : 'Payments recorded against invoices'}
               valueClassName="text-xl"
               className="min-w-0"
             />
           </section>
         </div>
 
-        {/* Right 4 Columns: today's attendance for every student or teacher */}
-        <TodayAttendanceCard teachers={teachers} teachersLoaded={peopleLoaded} />
+        {/* Right 4 Columns: today's attendance, or the whole term's when it isn't the current one */}
+        {isCurrent || !term ? (
+          <TodayAttendanceCard teachers={teachers} teachersLoaded={peopleLoaded} />
+        ) : (
+          <TermAttendanceCard key={term._id} term={term} />
+        )}
       </div>
 
       {/* Today's class registers: which classes still need to take attendance */}
-      <ClassRegistersPanel variant="summary" />
+      {isCurrent ? <ClassRegistersPanel variant="summary" /> : null}
 
       {/* Bottom Grid: Recent Enrollments (8 cols) | Birthdays & Key Dates (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -458,7 +459,7 @@ export default function DashboardPage() {
                 <h2 className="text-base font-bold text-[var(--krakye-text)]">Key Dates</h2>
               </div>
               <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full">
-                Upcoming
+                {isCurrent || !term ? 'Upcoming' : 'This Term'}
               </span>
             </div>
 
@@ -467,11 +468,11 @@ export default function DashboardPage() {
                 <Skeleton className="h-8 w-full rounded-xl" />
                 <Skeleton className="h-8 w-full rounded-xl" />
               </div>
-            ) : upcomingEvents.length === 0 ? (
+            ) : keyDates.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-5 rounded-2xl bg-[var(--krakye-bg)]/45 border border-dashed border-[var(--krakye-border)]">
                 <Award className="w-5 h-5 text-[var(--krakye-amber)]/70 mb-1.5" strokeWidth={1.6} />
                 <p className="text-xs font-semibold text-[var(--krakye-text)]">
-                  No upcoming key dates
+                  {isCurrent || !term ? 'No upcoming key dates' : `No key dates in ${term.name}`}
                 </p>
                 <p className="text-[11px] text-[var(--krakye-muted)] mt-0.5">
                   Academic calendar events will show here.
@@ -479,7 +480,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {upcomingEvents.map((ev) => (
+                {keyDates.map((ev) => (
                   <div
                     key={ev._id}
                     className="flex items-center justify-between rounded-xl bg-[var(--krakye-bg)]/60 px-3 py-2 text-xs"

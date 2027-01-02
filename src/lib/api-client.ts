@@ -810,7 +810,18 @@ export interface TermOverviewResponse {
     assessmentCount: number;
     eventCount: number;
     attendanceRate: number | null;
+    /** Missing until the API that sends it is live. */
+    attendance?: { students: AttendanceMarks; teachers: AttendanceMarks };
   };
+}
+
+/** Attendance marks in a term, by status. */
+export interface AttendanceMarks {
+  total: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
 }
 
 export interface TermSubjectReadiness {
@@ -2039,6 +2050,10 @@ export interface SchoolFeeSummary {
     paidCount: number;
     waivedCount: number;
   };
+  /** Students billed in the period, by whether they have paid. */
+  standing: { students: number; cleared: number; partial: number; unpaid: number };
+  /** Owed on every bill from every year, whatever the period. */
+  totalOwed: number;
   recentPayments: Payment[];
 }
 
@@ -2209,9 +2224,12 @@ export function getExport(
 
 export function getFeeSummary(
   accessToken: string,
-  academicYearId?: string,
+  period: { academicYearId?: string; termId?: string } = {},
 ): Promise<SchoolFeeSummary> {
-  const qs = academicYearId ? `?academicYearId=${encodeURIComponent(academicYearId)}` : '';
+  const params = new URLSearchParams();
+  if (period.academicYearId) params.set('academicYearId', period.academicYearId);
+  if (period.termId) params.set('termId', period.termId);
+  const qs = params.size > 0 ? `?${params.toString()}` : '';
   return apiRequest<SchoolFeeSummary>(`/api/v1/fees/summary${qs}`, {
     method: 'GET',
     accessToken,
@@ -2230,10 +2248,12 @@ export function getStudentFeeSummary(
 
 export function getFeeStructures(
   accessToken: string,
-  filters?: { academicYearId?: string; scope?: FeeScope; status?: 'draft' | 'published' },
+  /** With a term, full-year fees of its year are included too. */
+  filters?: { academicYearId?: string; termId?: string; scope?: FeeScope; status?: 'draft' | 'published' },
 ): Promise<{ feeStructures: FeeStructure[] }> {
   const params = new URLSearchParams();
   if (filters?.academicYearId) params.set('academicYearId', filters.academicYearId);
+  if (filters?.termId) params.set('termId', filters.termId);
   if (filters?.scope) params.set('scope', filters.scope);
   if (filters?.status) params.set('status', filters.status);
   const qs = params.toString() ? `?${params.toString()}` : '';
@@ -2321,6 +2341,8 @@ export function getInvoices(
     studentId?: string;
     status?: InvoiceStatus;
     academicYearId?: string;
+    /** Full-year bills of its year are included too. */
+    termId?: string;
     feeStructureId?: string;
     gradeLevelId?: string;
   },
@@ -2329,6 +2351,7 @@ export function getInvoices(
   if (filters?.studentId) params.set('studentId', filters.studentId);
   if (filters?.status) params.set('status', filters.status);
   if (filters?.academicYearId) params.set('academicYearId', filters.academicYearId);
+  if (filters?.termId) params.set('termId', filters.termId);
   if (filters?.feeStructureId) params.set('feeStructureId', filters.feeStructureId);
   if (filters?.gradeLevelId) params.set('gradeLevelId', filters.gradeLevelId);
   const qs = params.toString() ? `?${params.toString()}` : '';
@@ -2960,11 +2983,26 @@ export function getGradeReviewThread(
 export interface NextTermBillCoverage {
   feesEnabled: boolean;
   /** The term after this one; null when none is set up yet. */
-  nextTerm: { id: string; name: string } | null;
-  classes: { classSectionId: string; students: number; billed: number }[];
+  nextTerm: { id: string; name: string; academicYearId: string } | null;
+  /** Next term is in a new year: fees by grade reach pupils once they're promoted into it. */
+  lastTermOfYear: boolean;
+  classes: ClassNextTermFees[];
 }
 
-/** For each class, how many pupils already have next term's bill (report cards carry it). */
+/** One class's pupils and next term's fees: `ready` once everyone is billed. */
+export interface ClassNextTermFees {
+  classSectionId: string;
+  students: number;
+  billed: number;
+  missing: {
+    studentId: string;
+    name: string;
+    nextGradeLevelId: string | null;
+  }[];
+  fees: { name: string; pupils: number; total: number; currency: string }[];
+  ready: boolean;
+}
+
 /** Whether pupils can still be admitted into a year's classes (not once every term, or the year, is closed). */
 export function getAdmissionsStatus(
   accessToken: string,
@@ -2976,6 +3014,7 @@ export function getAdmissionsStatus(
   });
 }
 
+/** For each class, who has been billed for next term and who is missing (report cards carry the bill). */
 export function getNextTermBills(accessToken: string, termId: string): Promise<NextTermBillCoverage> {
   return apiRequest<NextTermBillCoverage>(`/api/v1/academics/next-term-bills?termId=${encodeURIComponent(termId)}`, {
     method: 'GET',
@@ -3065,6 +3104,8 @@ export interface AcademicYearOverview {
   activeTermCount: number;
   assessmentCount: number;
   eventCount: number;
+  /** Pupils to promote, repeat or graduate before the year can be closed. */
+  toPromote: { total: number; classes: { classSectionId: string; className: string; pupils: number }[] };
 }
 
 export type AcademicEventCategory =
@@ -3244,10 +3285,14 @@ export interface PromotionOverview {
   sourceYear: { id: string; name: string; endDate: string };
   /** Years that start after this one ends and haven't ended; the first is the default. */
   targetYears: { id: string; name: string; startDate: string; endDate: string }[];
-  /** The year's terms in order; promotion opens once every one is closed. */
+  /** The year's terms in order. */
   terms: { id: string; name: string; closed: boolean }[];
   openTerms: string[];
   allTermsClosed: boolean;
+  /** Earlier terms are closed, and every class in the last one is approved (or it is closed too). */
+  canPromote: boolean;
+  /** Why pupils can't be promoted; null when they can. */
+  blockedReason: string | null;
   classes: PromotionClass[];
 }
 

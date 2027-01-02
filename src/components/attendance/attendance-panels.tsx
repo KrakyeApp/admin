@@ -12,7 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmModal } from '@/components/confirm-modal';
 import { DatePicker, getTodayYmd } from '@/components/date-picker';
 import { TimePicker } from '@/components/time-picker';
@@ -104,17 +104,69 @@ export interface AttendanceFilterContextProps {
    * each year has its own class records, the class with this name and grade is picked per year.
    */
   fixedClass?: { name: string; gradeLevelId?: string };
-  years: AcademicYear[];
-  selectedYearId: string;
-  onSelectYear: (yearId: string) => void;
-  yearTerms: Term[];
-  selectedTermId: string;
-  onSelectTerm: (termId: string) => void;
+  /** The class page's own year and term filters. Elsewhere the top bar's selector is used. */
+  periodFilters?: {
+    years: AcademicYear[];
+    selectedYearId: string;
+    onSelectYear: (yearId: string) => void;
+    yearTerms: Term[];
+    selectedTermId: string;
+    onSelectTerm: (termId: string) => void;
+  };
   academicYear: AcademicYear | undefined;
   selectedTerm: Term | undefined;
+  /** The term in session opens on today; any other opens on all of its records. */
+  isCurrentTerm?: boolean;
   /** Opens on this class and date (from a link such as the class page's "Mark attendance"). */
   initialClassId?: string;
   initialDate?: string;
+}
+
+/** Attendance records listed before "Show More": a whole term can be thousands of rows. */
+const RECORDS_STEP = 100;
+
+/**
+ * The day on screen. Changing term keeps a day that falls in the new term (e.g. one a link opened);
+ * otherwise it goes back to today, or to every day for a term that isn't the current one.
+ */
+function useAttendanceDate(term: Term | undefined, isCurrentTerm: boolean, initialDate?: string) {
+  const openingDate = isCurrentTerm || !term ? todayString() : '';
+  const [date, setDate] = useState(initialDate ?? openingDate);
+  const [dateTermId, setDateTermId] = useState(term?._id);
+  if (term?._id !== dateTermId) {
+    setDateTermId(term?._id);
+    const inTerm =
+      Boolean(date && term) && date >= term!.startDate.slice(0, 10) && date <= term!.endDate.slice(0, 10);
+    if (!inTerm) setDate(openingDate);
+  }
+  useEffect(() => {
+    if (initialDate) void Promise.resolve().then(() => setDate(initialDate));
+  }, [initialDate]);
+  // Another term's days stop at its last one, or today if it is still going.
+  const today = todayString();
+  const termEnd = term?.endDate.slice(0, 10);
+  return {
+    date,
+    setDate,
+    minDate: term?.startDate.slice(0, 10),
+    maxDate: !isCurrentTerm && termEnd && termEnd < today ? termEnd : today,
+  };
+}
+
+function ShowMoreRecords({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  if (shown >= total) return null;
+  return (
+    <div className="flex items-center justify-center gap-3 border-t border-gray-100 px-5 py-3 text-xs text-[var(--krakye-muted)]">
+      Showing {shown} of {total}
+      <button
+        type="button"
+        onClick={onMore}
+        className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-1 font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)]/50 cursor-pointer"
+      >
+        Show More
+      </button>
+    </div>
+  );
 }
 
 type AttendanceCounts = {
@@ -646,25 +698,21 @@ interface StudentHistoryRow {
 
 export function StudentAttendanceTab({
   fixedClass,
-  years,
-  selectedYearId,
-  onSelectYear,
-  yearTerms,
-  selectedTermId,
-  onSelectTerm,
+  periodFilters,
   academicYear,
   selectedTerm,
+  isCurrentTerm = true,
   initialClassId,
   initialDate,
 }: AttendanceFilterContextProps) {
   const academicYearId = academicYear?._id ?? '';
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('all');
-  const [date, setDate] = useState(todayString());
-
-  useEffect(() => {
-    if (initialDate) void Promise.resolve().then(() => setDate(initialDate));
-  }, [initialDate]);
+  const { date, setDate, minDate, maxDate } = useAttendanceDate(selectedTerm, isCurrentTerm, initialDate);
+  const [shownRecords, setShownRecords] = useState(RECORDS_STEP);
+  /** Only the latest request may fill the screen: the term can change while one is loading. */
+  const rosterRequest = useRef(0);
+  const trendRequest = useRef(0);
   const [session, setSession] = useState<AttendanceSession>('daily');
   const [rows, setRows] = useState<StudentRow[]>([]);
   const [historyRows, setHistoryRows] = useState<StudentHistoryRow[]>([]);
@@ -726,10 +774,13 @@ export function StudentAttendanceTab({
       });
       return;
     }
+    let cancelled = false;
     Promise.resolve().then(() => {
+      if (cancelled) return;
       setLoadingClasses(true);
       getClasses(token, { academicYearId })
         .then(({ classes: cls }) => {
+          if (cancelled) return;
           if (fixedClass) {
             const match =
               cls.find((c) => c.name === fixedClass.name && (!fixedClass.gradeLevelId || c.gradeLevelId === fixedClass.gradeLevelId))
@@ -742,20 +793,30 @@ export function StudentAttendanceTab({
           setSelectedClassId(initialClassId && cls.some((c) => c._id === initialClassId) ? initialClassId : 'all');
         })
         .catch((e: Error) => setError(e.message))
-        .finally(() => setLoadingClasses(false));
+        .finally(() => {
+          if (!cancelled) setLoadingClasses(false);
+        });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [academicYearId, fixedClass, initialClassId]);
 
   const loadRoster = useCallback(async () => {
+    const request = ++rosterRequest.current;
     const token = getAccessToken();
     if (!token) return;
     if (selectedClassId === 'all' && classes.length === 0) {
       setRows([]);
       setHistoryRows([]);
+      setSavedSummary({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
+      setLoadingRoster(false);
       return;
     }
 
+    const isLatest = () => request === rosterRequest.current;
     setLoadingRoster(true);
+    setShownRecords(RECORDS_STEP);
     setError(null);
     try {
       if (isMarkable) {
@@ -764,6 +825,7 @@ export function StudentAttendanceTab({
           getClassAttendance(token, selectedClassId, date, session),
         ]);
 
+        if (!isLatest()) return;
         const roster: ClassRosterItem[] =
           rosterRes.status === 'fulfilled' ? rosterRes.value.roster : [];
         const existingRecords: StudentAttendanceRecord[] =
@@ -813,6 +875,7 @@ export function StudentAttendanceTab({
           }),
         );
 
+        if (!isLatest()) return;
         const combined: StudentHistoryRow[] = [];
         for (const result of results) {
           if (result.status !== 'fulfilled') continue;
@@ -846,13 +909,14 @@ export function StudentAttendanceTab({
         setHistoryRows(combined);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load attendance');
+      if (isLatest()) setError(e instanceof Error ? e.message : 'Failed to load attendance');
     } finally {
-      setLoadingRoster(false);
+      if (isLatest()) setLoadingRoster(false);
     }
   }, [selectedClassId, classes, date, session, isMarkable, filterRange]);
 
   const loadTrend = useCallback(async () => {
+    const request = ++trendRequest.current;
     const token = getAccessToken();
     if (!token || classes.length === 0) {
       setTrendRecords([]);
@@ -872,6 +936,7 @@ export function StudentAttendanceTab({
           getClassAttendance(token, cls._id, undefined, session, periodRange),
         ),
       );
+      if (request !== trendRequest.current) return;
       const all: Array<{ date: string; status: AttendanceStatus }> = [];
       for (const r of results) {
         if (r.status === 'fulfilled') {
@@ -958,43 +1023,46 @@ export function StudentAttendanceTab({
       {/* Filters */}
       <div className="bg-[var(--krakye-surface)] rounded-3xl p-5 border border-[var(--krakye-border)]/70 shadow-sm space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
-          <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
-              Academic Year
-            </label>
-            <StyledSelect
-              value={selectedYearId}
-              onChange={(e) => onSelectYear(e.target.value)}
-              className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
-            >
-              {years.map((y) => (
-                <option key={y._id} value={y._id}>
-                  {y.name} {y.isCurrent ? '(Current)' : ''}
-                </option>
-              ))}
-            </StyledSelect>
-          </div>
+          {periodFilters ? (
+            <>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
+                  Academic Year
+                </label>
+                <StyledSelect
+                  value={periodFilters.selectedYearId}
+                  onChange={(e) => periodFilters.onSelectYear(e.target.value)}
+                  className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
+                >
+                  {periodFilters.years.map((y) => (
+                    <option key={y._id} value={y._id}>
+                      {y.name} {y.isCurrent ? '(Current)' : ''}
+                    </option>
+                  ))}
+                </StyledSelect>
+              </div>
 
-          <div className="lg:col-span-2">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
-              Term
-            </label>
-            <StyledSelect
-              value={selectedTermId}
-              onChange={(e) => onSelectTerm(e.target.value)}
-              className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
-            >
-              <option value="all">All Terms</option>
-              {yearTerms.map((t) => (
-                <option key={t._id} value={t._id}>
-                  {t.name} {t.isCurrent ? '(Current)' : ''}
-                </option>
-              ))}
-            </StyledSelect>
-          </div>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
+                  Term
+                </label>
+                <StyledSelect
+                  value={periodFilters.selectedTermId}
+                  onChange={(e) => periodFilters.onSelectTerm(e.target.value)}
+                  className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
+                >
+                  {periodFilters.yearTerms.map((t) => (
+                    <option key={t._id} value={t._id}>
+                      {t.name} {t.isCurrent ? '(Current)' : ''}
+                    </option>
+                  ))}
+                </StyledSelect>
+              </div>
+            </>
+          ) : null}
 
           {fixedClass ? null : (
-          <div className="lg:col-span-2">
+          <div className={periodFilters ? 'lg:col-span-2' : 'lg:col-span-3'}>
             <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Class
             </label>
@@ -1014,20 +1082,21 @@ export function StudentAttendanceTab({
           </div>
           )}
 
-          <div className="lg:col-span-2">
+          <div className={periodFilters ? 'lg:col-span-2' : 'lg:col-span-3'}>
             <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Date
             </label>
             <DatePicker
               value={date}
               onChange={setDate}
-              placeholder="All dates in range"
-              maxDate={todayString()}
+              placeholder="All dates in the term"
+              minDate={minDate}
+              maxDate={maxDate}
               allowClear
             />
           </div>
 
-          <div className="lg:col-span-2">
+          <div className={periodFilters ? 'lg:col-span-2' : 'lg:col-span-3'}>
             <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Session
             </label>
@@ -1050,7 +1119,7 @@ export function StudentAttendanceTab({
           </div>
 
           {fixedClass ? null : (
-          <div className="lg:col-span-2 flex lg:justify-end">
+          <div className="lg:col-span-3 flex lg:justify-end">
             <button
               type="button"
               onClick={openHolidayConfirm}
@@ -1128,7 +1197,7 @@ export function StudentAttendanceTab({
             )}
             {!isMarkable && !holiday && (
               <p className="text-[11px] text-[var(--krakye-muted)]">
-                Select a specific class and date to mark or edit roll call.
+                Choose a class and date to mark or edit roll call.
               </p>
             )}
           </div>
@@ -1182,7 +1251,7 @@ export function StudentAttendanceTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {historyRows.map((rec, index) => {
+                  {historyRows.slice(0, shownRecords).map((rec, index) => {
                     const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
                     return (
                       <tr key={rec.id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
@@ -1210,6 +1279,11 @@ export function StudentAttendanceTab({
                   })}
                 </tbody>
               </table>
+              <ShowMoreRecords
+                shown={Math.min(shownRecords, historyRows.length)}
+                total={historyRows.length}
+                onMore={() => setShownRecords((count) => count + RECORDS_STEP)}
+              />
             </div>
           )
         ) : rows.length === 0 ? (
@@ -1363,16 +1437,13 @@ function rollCallCounts(rows: TeacherRow[]): AttendanceCounts {
 }
 
 export function TeacherAttendanceTab({
-  years,
-  selectedYearId,
-  onSelectYear,
-  yearTerms,
-  selectedTermId,
-  onSelectTerm,
   academicYear,
   selectedTerm,
+  isCurrentTerm = true,
 }: AttendanceFilterContextProps) {
-  const [date, setDate] = useState(todayString());
+  const { date, setDate, minDate, maxDate } = useAttendanceDate(selectedTerm, isCurrentTerm);
+  const [shownRecords, setShownRecords] = useState(RECORDS_STEP);
+  const trendRequest = useRef(0);
   const [teachers, setTeachers] = useState<SchoolMember[]>([]);
   const [rows, setRows] = useState<TeacherRow[]>([]);
   const [historyRows, setHistoryRows] = useState<TeacherHistoryRow[]>([]);
@@ -1424,11 +1495,12 @@ export function TeacherAttendanceTab({
   }, [date, periodRange]);
 
   const loadTrend = useCallback(async () => {
+    const request = ++trendRequest.current;
     const token = getAccessToken();
     if (!token) return;
     try {
       const { records } = await getTeacherAttendance(token, undefined, periodRange);
-      setTrendRecords(records.map((r) => ({ date: r.date, status: r.status })));
+      if (request === trendRequest.current) setTrendRecords(records.map((r) => ({ date: r.date, status: r.status })));
     } catch {
       setTrendRecords([]);
     }
@@ -1455,12 +1527,16 @@ export function TeacherAttendanceTab({
     if (teachers.length === 0) return;
     const token = getAccessToken();
     if (!token) return;
+    let cancelled = false;
     Promise.resolve().then(() => {
+      if (cancelled) return;
       setLoadingRecords(true);
+      setShownRecords(RECORDS_STEP);
       setError(null);
       if (isMarkable) {
         getTeacherAttendance(token, date)
           .then(({ records }) => {
+            if (cancelled) return;
             const recordMap = new Map(
               (records as TeacherAttendanceRecord[]).map((r) => [
                 typeof r.teacherUserId === 'string' ? r.teacherUserId : r.teacherUserId._id,
@@ -1486,6 +1562,7 @@ export function TeacherAttendanceTab({
             setSavedSummary(rollCallCounts(nextRows));
           })
           .catch(() => {
+            if (cancelled) return;
             setSavedSummary({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
             setHistoryRows([]);
             setRows(
@@ -1502,10 +1579,13 @@ export function TeacherAttendanceTab({
               })),
             );
           })
-          .finally(() => setLoadingRecords(false));
+          .finally(() => {
+            if (!cancelled) setLoadingRecords(false);
+          });
       } else {
         getTeacherAttendance(token, undefined, filterRange)
           .then(({ records }) => {
+            if (cancelled) return;
             const counts = { total: records.length, present: 0, absent: 0, late: 0, excused: 0 };
             for (const r of records) {
               if (r.status in counts) counts[r.status as keyof typeof counts]++;
@@ -1529,13 +1609,19 @@ export function TeacherAttendanceTab({
             );
           })
           .catch(() => {
+            if (cancelled) return;
             setSavedSummary({ total: 0, present: 0, absent: 0, late: 0, excused: 0 });
             setRows([]);
             setHistoryRows([]);
           })
-          .finally(() => setLoadingRecords(false));
+          .finally(() => {
+            if (!cancelled) setLoadingRecords(false);
+          });
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [teachers, date, isMarkable, filterRange]);
 
   const setAllStatus = (status: AttendanceStatus) => {
@@ -1599,53 +1685,19 @@ export function TeacherAttendanceTab({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
           <div className="lg:col-span-3">
             <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
-              Academic Year
-            </label>
-            <StyledSelect
-              value={selectedYearId}
-              onChange={(e) => onSelectYear(e.target.value)}
-              className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
-            >
-              {years.map((y) => (
-                <option key={y._id} value={y._id}>
-                  {y.name} {y.isCurrent ? '(Current)' : ''}
-                </option>
-              ))}
-            </StyledSelect>
-          </div>
-
-          <div className="lg:col-span-3">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
-              Term
-            </label>
-            <StyledSelect
-              value={selectedTermId}
-              onChange={(e) => onSelectTerm(e.target.value)}
-              className="h-[38px] w-full bg-[var(--krakye-tint)]/40 border border-[var(--krakye-border)] rounded-xl px-3 text-xs font-semibold text-[var(--krakye-text)] focus:bg-white focus:outline-none"
-            >
-              <option value="all">All Terms</option>
-              {yearTerms.map((t) => (
-                <option key={t._id} value={t._id}>
-                  {t.name} {t.isCurrent ? '(Current)' : ''}
-                </option>
-              ))}
-            </StyledSelect>
-          </div>
-
-          <div className="lg:col-span-3">
-            <label className="block text-[11px] font-semibold text-[var(--krakye-muted)] mb-1.5">
               Date
             </label>
             <DatePicker
               value={date}
               onChange={setDate}
-              placeholder="All dates in range"
-              maxDate={todayString()}
+              placeholder="All dates in the term"
+              minDate={minDate}
+              maxDate={maxDate}
               allowClear
             />
           </div>
 
-          <div className="lg:col-span-3 flex lg:justify-end">
+          <div className="lg:col-span-9 flex lg:justify-end">
             <button
               type="button"
               onClick={openHolidayConfirm}
@@ -1748,7 +1800,7 @@ export function TeacherAttendanceTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {historyRows.map((rec, index) => {
+                  {historyRows.slice(0, shownRecords).map((rec, index) => {
                     const statusOpt = STATUS_OPTIONS.find((o) => o.value === rec.status);
                     return (
                       <tr key={rec.id} className="transition-colors hover:bg-[var(--krakye-tint)]/35">
@@ -1776,6 +1828,11 @@ export function TeacherAttendanceTab({
                   })}
                 </tbody>
               </table>
+              <ShowMoreRecords
+                shown={Math.min(shownRecords, historyRows.length)}
+                total={historyRows.length}
+                onMore={() => setShownRecords((count) => count + RECORDS_STEP)}
+              />
             </div>
           )
         ) : rows.length === 0 ? (
@@ -1920,7 +1977,7 @@ export function ClassAttendanceWorkspace({
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [selectedYearId, setSelectedYearId] = useState(academicYearId);
-  const [selectedTermId, setSelectedTermId] = useState(termId ?? 'all');
+  const [selectedTermId, setSelectedTermId] = useState(termId ?? '');
   const fixedClass = useMemo(() => ({ name: className, gradeLevelId }), [className, gradeLevelId]);
 
   useEffect(() => {
@@ -1948,18 +2005,20 @@ export function ClassAttendanceWorkspace({
     setSelectedYearId(nextYearId);
     const matching = terms.filter((t) => t.academicYearId === nextYearId);
     const current = matching.find((t) => t.isCurrent) ?? matching[matching.length - 1];
-    setSelectedTermId(current?._id ?? 'all');
+    setSelectedTermId(current?._id ?? '');
   };
 
   return (
     <StudentAttendanceTab
       fixedClass={fixedClass}
-      years={years}
-      selectedYearId={selectedYearId}
-      onSelectYear={handleSelectYear}
-      yearTerms={yearTerms}
-      selectedTermId={selectedTermId}
-      onSelectTerm={setSelectedTermId}
+      periodFilters={{
+        years,
+        selectedYearId,
+        onSelectYear: handleSelectYear,
+        yearTerms,
+        selectedTermId,
+        onSelectTerm: setSelectedTermId,
+      }}
       academicYear={years.find((y) => y._id === selectedYearId)}
       selectedTerm={yearTerms.find((t) => t._id === selectedTermId)}
     />

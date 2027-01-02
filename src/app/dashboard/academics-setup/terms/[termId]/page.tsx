@@ -670,7 +670,7 @@ export default function TermWorkspacePage() {
           : 'Track daily class attendance',
       icon: UserCheck,
       accent: 'bg-emerald-50 text-emerald-600',
-      href: `/dashboard/attendance?yearId=${academicYear._id}`,
+      href: `/dashboard/attendance?yearId=${academicYear._id}&termId=${term._id}`,
     },
   ];
 
@@ -1242,7 +1242,7 @@ export default function TermWorkspacePage() {
                                       })}
                                     </span>
                                     <Link
-                                      href={`/dashboard/attendance?classId=${selectedClass.classSectionId}&date=${date}`}
+                                      href={`/dashboard/attendance?yearId=${academicYear._id}&termId=${term._id}&classId=${selectedClass.classSectionId}&date=${date}`}
                                       className="rounded-full border border-[var(--krakye-border)] bg-white px-3 py-1 font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)]/50"
                                     >
                                       Take Attendance
