@@ -189,7 +189,7 @@ export function ReportCardRoster({
     return (
       <div className="bg-white rounded-3xl shadow-sm border border-gray-100 text-center py-14">
         <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-        <p className="text-sm text-gray-600 font-medium">Select a class and term</p>
+        <p className="text-sm text-gray-600 font-medium">Select a class</p>
         <p className="text-xs text-gray-400 mt-1">Every pupil&apos;s report card will be listed here.</p>
       </div>
     );

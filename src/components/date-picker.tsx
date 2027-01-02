@@ -12,6 +12,8 @@ interface DatePickerProps {
   placeholder?: string;
   required?: boolean;
   className?: string;
+  /** Earlier days can't be picked. */
+  minDate?: string;
   maxDate?: string;
   allowClear?: boolean;
   /** Text shown on the trigger instead of the formatted date, e.g. "Today". */
@@ -76,6 +78,7 @@ export function DatePicker({
   placeholder = 'Select date',
   required = false,
   className = '',
+  minDate,
   maxDate,
   label,
   compact = false,
@@ -401,19 +404,21 @@ export function DatePicker({
               }
               const isSelected = cell.ymd === value;
               const isToday = cell.ymd === today.ymd;
-              const isAfterMax = Boolean(maxDateYmd && cell.ymd > maxDateYmd);
+              const isOutOfRange = Boolean(
+                (maxDateYmd && cell.ymd > maxDateYmd) || (minDate && cell.ymd < minDate),
+              );
 
               return (
                 <button
                   key={cell.ymd}
                   type="button"
-                  disabled={isAfterMax}
+                  disabled={isOutOfRange}
                   onClick={() => {
                     onChange(cell.ymd!);
                     setOpen(false);
                   }}
                   className={`h-8 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-center ${
-                    isAfterMax
+                    isOutOfRange
                       ? 'text-gray-300 cursor-not-allowed'
                       : isSelected
                       ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
@@ -436,7 +441,7 @@ export function DatePicker({
                 onChange(today.ymd);
                 setOpen(false);
               }}
-              disabled={Boolean(maxDateYmd && today.ymd > maxDateYmd)}
+              disabled={Boolean((maxDateYmd && today.ymd > maxDateYmd) || (minDate && today.ymd < minDate))}
               className="text-[11px] font-semibold text-[var(--krakye-purple)] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Today

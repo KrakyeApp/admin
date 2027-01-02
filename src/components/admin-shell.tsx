@@ -46,6 +46,7 @@ import {
   type ChangeEvent,
   type ReactNode,
 } from "react";
+import { PeriodSelector } from "@/components/period-selector";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { PANEL_PAGE_MODULES } from "@/lib/admin-access";
 import { BootLoader } from "@/components/boot-loader";
@@ -1095,6 +1096,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </button>
           </div>
 
+          <PeriodSelector className="hidden md:mr-auto md:block md:max-w-[15rem] md:shrink-0 lg:max-w-[18rem] xl:min-w-0 xl:max-w-none xl:shrink" />
+
           <div className="flex shrink-0 items-center gap-1.5 md:gap-3">
             <button
               type="button"
@@ -1291,6 +1294,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+
+        {/* Phones have no room for it in the bar above. */}
+        <PeriodSelector className="relative z-20 border-b border-[var(--krakye-border)]/70 bg-[var(--krakye-surface)] px-3 py-2 md:hidden" />
 
         {managesBilling(bootstrap) && (
           <SubscriptionBanner subscription={bootstrap.subscription} />

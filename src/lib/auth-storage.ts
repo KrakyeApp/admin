@@ -1,5 +1,6 @@
 const ACCESS_TOKEN_KEY = 'krakye_admin_access_token';
 const REFRESH_TOKEN_KEY = 'krakye_admin_refresh_token';
+const PERIOD_KEY = 'krakye_admin_period';
 const AUTH_REDIRECT_ERROR_KEY = 'krakye_admin_auth_redirect_error';
 const AUTH_REDIRECT_ERROR_EVENT = 'krakye-admin-auth-redirect-error';
 
@@ -28,6 +29,33 @@ export function clearTokens(): void {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
+  clearStoredPeriod();
+}
+
+/** The academic year and term chosen in the top bar, kept until sign-out. */
+export interface StoredPeriod {
+  yearId: string;
+  termId?: string;
+}
+
+export function getStoredPeriod(): StoredPeriod | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = JSON.parse(localStorage.getItem(PERIOD_KEY) ?? 'null') as StoredPeriod | null;
+    return typeof stored?.yearId === 'string' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredPeriod(period: StoredPeriod): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(PERIOD_KEY, JSON.stringify(period));
+}
+
+export function clearStoredPeriod(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(PERIOD_KEY);
 }
 
 export function saveAuthRedirectError(message: string): void {

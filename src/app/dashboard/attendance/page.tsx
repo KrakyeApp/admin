@@ -4,10 +4,9 @@ import { BrandBannerIllustration } from '@/components/brand-banner-illustration'
 import { StudentAttendanceTab, TeacherAttendanceTab } from '@/components/attendance/attendance-panels';
 import { ClassRegistersPanel } from '@/components/attendance/class-registers-panel';
 import { CalendarCheck, GraduationCap, Users } from 'lucide-react';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getAcademicYears, getTerms, type AcademicYear, type Term } from '@/lib/api-client';
-import { getAccessToken } from '@/lib/auth-storage';
+import { usePeriod } from '@/lib/period-context';
 
 type Tab = 'students' | 'teachers';
 
@@ -20,67 +19,22 @@ export default function AttendancePage() {
 }
 
 function AttendanceContent() {
+  const params = useSearchParams();
   // The dashboard's attendance card links here with ?tab=teachers when it was showing teachers.
-  const linkedTab = useSearchParams().get('tab');
-  const [activeTab, setActiveTab] = useState<Tab>(linkedTab === 'teachers' ? 'teachers' : 'students');
-  const [years, setYears] = useState<AcademicYear[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [selectedYearId, setSelectedYearId] = useState('');
-  const [selectedTermId, setSelectedTermId] = useState('all');
-  const [linkedClassId, setLinkedClassId] = useState<string | undefined>();
-  const [linkedDate, setLinkedDate] = useState<string | undefined>();
+  const [activeTab, setActiveTab] = useState<Tab>(params.get('tab') === 'teachers' ? 'teachers' : 'students');
+  const { year, term, isCurrent } = usePeriod();
+  // A link from a class page opens on that class and date.
+  const [linkedClassId, setLinkedClassId] = useState(() => params.get('classId') ?? undefined);
+  const [linkedDate, setLinkedDate] = useState(() => {
+    const date = params.get('date');
+    return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+  });
   const registerRef = useRef<HTMLDivElement>(null);
 
   const openClassRegister = (classSectionId: string, date: string) => {
     setLinkedClassId(classSectionId);
     setLinkedDate(date);
     registerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const selectedYear = years.find((year) => year._id === selectedYearId);
-  const yearTerms = useMemo(
-    () => terms.filter((t) => t.academicYearId === selectedYearId),
-    [terms, selectedYearId],
-  );
-  const selectedTerm = yearTerms.find((t) => t._id === selectedTermId);
-
-  useEffect(() => {
-    const token = getAccessToken();
-    if (!token) return;
-    Promise.all([getAcademicYears(token), getTerms(token)])
-      .then(([{ academicYears }, { terms: allTerms }]) => {
-        setYears(academicYears);
-        setTerms(allTerms);
-        const params =
-          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-        const paramYearId = params?.get('yearId') ?? null;
-        // A link from a class page opens on that class and date.
-        setLinkedClassId(params?.get('classId') ?? undefined);
-        const paramDate = params?.get('date');
-        if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) setLinkedDate(paramDate);
-        const matched = paramYearId
-          ? academicYears.find((y) => y._id === paramYearId)
-          : undefined;
-        const currentYear =
-          matched ?? academicYears.find((y) => y.isCurrent) ?? academicYears[0];
-        if (currentYear) {
-          setSelectedYearId(currentYear._id);
-          const matchingTerms = allTerms.filter(
-            (t) => t.academicYearId === currentYear._id,
-          );
-          const currentTerm =
-            matchingTerms.find((t) => t.isCurrent) ?? matchingTerms[0];
-          if (currentTerm) setSelectedTermId(currentTerm._id);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleSelectYear = (nextYearId: string) => {
-    setSelectedYearId(nextYearId);
-    const matchingTerms = terms.filter((t) => t.academicYearId === nextYearId);
-    const currentTerm = matchingTerms.find((t) => t.isCurrent) ?? matchingTerms[0];
-    setSelectedTermId(currentTerm?._id ?? 'all');
   };
 
   return (
@@ -131,33 +85,20 @@ function AttendanceContent() {
         </button>
       </div>
 
-      {activeTab === 'students' ? <ClassRegistersPanel onOpenClass={openClassRegister} /> : null}
+      {/* Day by day registers belong to the term in session; other terms show their records below. */}
+      {activeTab === 'students' && isCurrent ? <ClassRegistersPanel onOpenClass={openClassRegister} /> : null}
 
       <div ref={registerRef} className="scroll-mt-4" />
       {activeTab === 'students' ? (
         <StudentAttendanceTab
-          years={years}
-          selectedYearId={selectedYearId}
-          onSelectYear={handleSelectYear}
-          yearTerms={yearTerms}
-          selectedTermId={selectedTermId}
-          onSelectTerm={setSelectedTermId}
-          academicYear={selectedYear}
-          selectedTerm={selectedTerm}
+          academicYear={year}
+          selectedTerm={term}
+          isCurrentTerm={isCurrent}
           initialClassId={linkedClassId}
           initialDate={linkedDate}
         />
       ) : (
-        <TeacherAttendanceTab
-          years={years}
-          selectedYearId={selectedYearId}
-          onSelectYear={handleSelectYear}
-          yearTerms={yearTerms}
-          selectedTermId={selectedTermId}
-          onSelectTerm={setSelectedTermId}
-          academicYear={selectedYear}
-          selectedTerm={selectedTerm}
-        />
+        <TeacherAttendanceTab academicYear={year} selectedTerm={term} isCurrentTerm={isCurrent} />
       )}
     </div>
   );

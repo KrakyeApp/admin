@@ -13,11 +13,11 @@ import {
 } from '@/lib/api-client';
 import { getAccessToken } from '@/lib/auth-storage';
 
-type Group = 'students' | 'teachers';
+export type AttendanceGroup = 'students' | 'teachers';
 type SegmentKey = 'present' | 'absent' | 'excused' | 'unmarked';
 
-interface Counts {
-  /** Everyone who should be marked today: enrolled students, or active teachers. */
+export interface AttendanceCardCounts {
+  /** Everyone who should be marked today (enrolled students, or active teachers), or every mark in a term. */
   total: number;
   present: number;
   absent: number;
@@ -32,10 +32,10 @@ const SEGMENTS: { key: SegmentKey; label: string; color: string; width: number }
   { key: 'unmarked', label: 'Unmarked', color: '#E5E7EB', width: 14 },
 ];
 
-const EMPTY: Counts = { total: 0, present: 0, absent: 0, excused: 0, unmarked: 0 };
+export const EMPTY_COUNTS: AttendanceCardCounts = { total: 0, present: 0, absent: 0, excused: 0, unmarked: 0 };
 
 /** Whole percentages that always add up to 100 (largest remainders get the spare points). */
-function percentages(counts: Counts): Record<SegmentKey, number> {
+function percentages(counts: AttendanceCardCounts): Record<SegmentKey, number> {
   const result: Record<SegmentKey, number> = { present: 0, absent: 0, excused: 0, unmarked: 0 };
   if (counts.total <= 0) return result;
   const exact = SEGMENTS.map(({ key }) => ({ key, value: (counts[key] / counts.total) * 100 }));
@@ -51,8 +51,8 @@ function percentages(counts: Counts): Record<SegmentKey, number> {
   return result;
 }
 
-function studentCounts(registers: ClassRegistersResponse): Counts {
-  const counts = { ...EMPTY };
+function studentCounts(registers: ClassRegistersResponse): AttendanceCardCounts {
+  const counts = { ...EMPTY_COUNTS };
   for (const register of registers.classes) {
     counts.total += register.enrolled;
     // Late still came to school, as on the rest of the dashboard.
@@ -64,9 +64,9 @@ function studentCounts(registers: ClassRegistersResponse): Counts {
   return counts;
 }
 
-function teacherCounts(teachers: SchoolMember[], records: TeacherAttendanceRecord[]): Counts {
+function teacherCounts(teachers: SchoolMember[], records: TeacherAttendanceRecord[]): AttendanceCardCounts {
   const active = new Set(teachers.filter((t) => t.status === 'active').map((t) => t.userId));
-  const counts = { ...EMPTY, total: active.size };
+  const counts = { ...EMPTY_COUNTS, total: active.size };
   const seen = new Set<string>();
   for (const record of records) {
     const id = typeof record.teacherUserId === 'string' ? record.teacherUserId : record.teacherUserId._id;
@@ -92,7 +92,7 @@ export function TodayAttendanceCard({
   teachers: SchoolMember[];
   teachersLoaded: boolean;
 }) {
-  const [group, setGroup] = useState<Group>('students');
+  const [group, setGroup] = useState<AttendanceGroup>('students');
   const [registers, setRegisters] = useState<ClassRegistersResponse | null>(null);
   const [teacherRecords, setTeacherRecords] = useState<TeacherAttendanceRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -122,10 +122,8 @@ export function TodayAttendanceCard({
 
   const counts = useMemo(() => {
     if (group === 'teachers') return teacherCounts(teachers, teacherRecords);
-    return registers ? studentCounts(registers) : EMPTY;
+    return registers ? studentCounts(registers) : EMPTY_COUNTS;
   }, [group, registers, teachers, teacherRecords]);
-  const pct = percentages(counts);
-
   const ready = loaded && (group === 'students' || teachersLoaded);
   const offDay = registers
     ? registers.holiday
@@ -137,6 +135,45 @@ export function TodayAttendanceCard({
           : null
     : null;
 
+  const unavailable = failed && group === 'students';
+  return (
+    <AttendanceCard
+      title="Today's Attendance"
+      group={group}
+      onGroup={setGroup}
+      ready={ready}
+      counts={counts}
+      total={unavailable ? '—' : counts.total.toLocaleString()}
+      totalLabel={group === 'students' ? 'Students' : 'Teachers'}
+      note={unavailable ? "Could not load today's registers." : offDay}
+    />
+  );
+}
+
+/** The dashboard's attendance ring, for students or teachers. */
+export function AttendanceCard({
+  title,
+  group,
+  onGroup,
+  ready,
+  counts,
+  total,
+  totalLabel,
+  note,
+  hideUnmarked = false,
+}: {
+  title: string;
+  group: AttendanceGroup;
+  onGroup: (group: AttendanceGroup) => void;
+  ready: boolean;
+  counts: AttendanceCardCounts;
+  /** The figure inside the ring. */
+  total: string;
+  totalLabel: string;
+  note: string | null;
+  hideUnmarked?: boolean;
+}) {
+  const pct = percentages(counts);
   const radius = 58;
   const circumference = 2 * Math.PI * radius;
   // Each arc starts where the ones before it end.
@@ -148,9 +185,9 @@ export function TodayAttendanceCard({
 
   return (
     <section className="lg:col-span-4 bg-[var(--krakye-surface)] rounded-3xl p-6 sm:p-7 border border-[var(--krakye-border)]/70 shadow-sm flex flex-col justify-between gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-[var(--krakye-text)]">Today&apos;s Attendance</h2>
-        <div role="tablist" aria-label="Whose attendance" className="flex rounded-full bg-[var(--krakye-bg)] p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="min-w-0 text-lg font-bold leading-snug text-[var(--krakye-text)]">{title}</h2>
+        <div role="tablist" aria-label="Whose attendance" className="flex shrink-0 rounded-full bg-[var(--krakye-bg)] p-1">
           {([
             { value: 'students', label: 'Students', Icon: GraduationCap },
             { value: 'teachers', label: 'Teachers', Icon: Users },
@@ -160,7 +197,7 @@ export function TodayAttendanceCard({
               type="button"
               role="tab"
               aria-selected={group === value}
-              onClick={() => setGroup(value)}
+              onClick={() => onGroup(value)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 group === value
                   ? 'bg-[var(--krakye-purple)] text-white shadow-xs'
@@ -210,16 +247,16 @@ export function TodayAttendanceCard({
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
               <span className="text-2xl font-bold text-[var(--krakye-text)] tabular-nums">
-                {failed && group === 'students' ? '—' : counts.total.toLocaleString()}
+                {total}
               </span>
               <span className="text-xs text-[var(--krakye-muted)]">
-                {group === 'students' ? 'Students' : 'Teachers'}
+                {totalLabel}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-            {SEGMENTS.map((segment) => (
+            {SEGMENTS.filter((segment) => !hideUnmarked || segment.key !== 'unmarked').map((segment) => (
               <div key={segment.key} className="flex items-center gap-1.5 min-w-0">
                 <span
                   className={`w-2.5 h-2.5 shrink-0 rounded-full ${segment.key === 'unmarked' ? 'border border-gray-300' : ''}`}
@@ -231,11 +268,7 @@ export function TodayAttendanceCard({
             ))}
           </div>
 
-          {failed && group === 'students' ? (
-            <p className="text-xs text-center text-[var(--krakye-muted)]">Could not load today&apos;s registers.</p>
-          ) : offDay ? (
-            <p className="text-xs text-center text-[var(--krakye-muted)]">{offDay}</p>
-          ) : null}
+          {note ? <p className="text-xs text-center text-[var(--krakye-muted)]">{note}</p> : null}
         </>
       )}
 

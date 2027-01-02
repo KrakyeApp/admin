@@ -34,13 +34,11 @@ import {
   feeGradeLevelIds,
   feeStudentIds,
   generateInvoicesForStructure,
-  getAcademicYears,
   getFeeStructures,
   getFeeSummary,
   getGradeLevels,
   getInvoices,
   getStudents,
-  getTerms,
   updateFeeStructure,
   type AcademicYear,
   type PaymentSource,
@@ -69,6 +67,7 @@ import {
   formatCompactAmount,
   type ReceiptTarget,
 } from '@/components/fees/student-fee-account';
+import { usePeriod } from '@/lib/period-context';
 import { toast } from '@/lib/toast';
 import { LoadingCap } from '@/components/loading-states';
 
@@ -95,6 +94,9 @@ function feeScopeDisplay(structure: FeeStructure, gradeMap: Map<string, string>)
 
 export default function FeesPage() {
   const { bootstrap } = useAdmin();
+  const { years, terms, year, term, ready: periodReady, error: periodError, setPeriod } = usePeriod();
+  const yearId = year?._id;
+  const termId = term?._id;
   const [activeTab, setActiveTab] = useState<FeesTab>('overview');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -112,12 +114,9 @@ export default function FeesPage() {
   const [summary, setSummary] = useState<SchoolFeeSummary | null>(null);
   const [structures, setStructures] = useState<FeeStructure[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [years, setYears] = useState<AcademicYear[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
   // Filters
-  const [filterYearId, setFilterYearId] = useState('');
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [directoryStudents, setDirectoryStudents] = useState<Student[]>([]);
   const [directoryStudentsLoading, setDirectoryStudentsLoading] = useState(true);
@@ -131,6 +130,8 @@ export default function FeesPage() {
 
   // Modals
   const [showCreateStructure, setShowCreateStructure] = useState(false);
+  /** From a link (releasing results): the new fee's year, term and grades, already chosen. */
+  const [newFeeDefaults, setNewFeeDefaults] = useState<NewFeeDefaults | null>(null);
   const [editingStructureTarget, setEditingStructureTarget] = useState<FeeStructure | null>(null);
   const [showAdHocInvoice, setShowAdHocInvoice] = useState(false);
   const [receiptTarget, setReceiptTarget] = useState<ReceiptTarget | null>(null);
@@ -141,6 +142,23 @@ export default function FeesPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab') === 'expenses') {
       Promise.resolve().then(() => setActiveTab('expenses'));
+      return;
+    }
+    if (params.get('tab') === 'structures') {
+      const wantsNew = params.get('new') === '1';
+      const defaults: NewFeeDefaults = {
+        academicYearId: params.get('yearId') ?? '',
+        termId: params.get('termId') ?? '',
+        gradeLevelIds: params.get('grades')?.split(',').filter(Boolean) ?? [],
+      };
+      // So a refresh doesn't open the form again.
+      if (wantsNew) window.history.replaceState(null, '', '/dashboard/fees?tab=structures');
+      Promise.resolve().then(() => {
+        setActiveTab('structures');
+        if (!wantsNew) return;
+        setNewFeeDefaults(defaults);
+        setShowCreateStructure(true);
+      });
       return;
     }
     if (params.get('tab') !== 'payments') return;
@@ -161,32 +179,40 @@ export default function FeesPage() {
     toast.error(msg);
   };
 
+  /** Only the latest request may fill the page: the term can change while one is loading. */
+  const loadRequest = useRef(0);
   const loadAll = useCallback(async () => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token || !periodReady) return;
+    const request = ++loadRequest.current;
+    const period = { academicYearId: yearId, termId };
     setLoading(true);
     try {
-      const [sumRes, strRes, invRes, yrRes, trmRes, grdRes] = await Promise.all([
-        getFeeSummary(token, filterYearId || undefined),
-        getFeeStructures(token, { academicYearId: filterYearId || undefined }),
-        getInvoices(token, { academicYearId: filterYearId || undefined }),
-        getAcademicYears(token),
-        getTerms(token),
+      const [sumRes, strRes, invRes, grdRes] = await Promise.all([
+        getFeeSummary(token, period),
+        getFeeStructures(token, period),
+        getInvoices(token, period),
         getGradeLevels(token),
       ]);
+      if (request !== loadRequest.current) return;
       setSummary(sumRes);
       setStructures(strRes.feeStructures);
       setInvoices(invRes.invoices);
-      setYears(yrRes.academicYears);
-      setTerms(trmRes.terms);
       setGrades(grdRes.gradeLevels);
       setLoadError(null);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not load fees.');
+      if (request === loadRequest.current) setLoadError(err instanceof Error ? err.message : 'Could not load fees.');
     } finally {
-      setLoading(false);
+      if (request === loadRequest.current) setLoading(false);
     }
-  }, [filterYearId]);
+  }, [periodReady, yearId, termId]);
+
+  /** After adding a fee or bill: show the year and term it was added to, so it can be seen. */
+  async function showAdded(addedYearId: string, addedTermId: string) {
+    const visible = addedYearId === yearId && (!addedTermId || addedTermId === termId);
+    if (visible) await loadAll();
+    else setPeriod(addedYearId, addedTermId || undefined);
+  }
 
   useEffect(() => {
     void Promise.resolve().then(() => loadAll());
@@ -319,30 +345,15 @@ export default function FeesPage() {
     return `${collectionPct}%`;
   })();
 
-  const studentStanding = useMemo(() => {
-    const byStudent = new Map<string, { paid: number; balance: number }>();
-    for (const inv of invoices) {
-      const stId = typeof inv.studentId === 'string' ? inv.studentId : inv.studentId._id;
-      const curr = byStudent.get(stId) ?? { paid: 0, balance: 0 };
-      curr.paid += inv.paidAmount;
-      curr.balance += inv.balance;
-      byStudent.set(stId, curr);
-    }
-    let clearedCount = 0;
-    let partialCount = 0;
-    let unpaidCount = 0;
-    for (const s of byStudent.values()) {
-      if (s.balance <= 0) clearedCount += 1;
-      else if (s.paid > 0) partialCount += 1;
-      else unpaidCount += 1;
-    }
-    return {
-      totalStudents: byStudent.size,
-      clearedCount,
-      partialCount,
-      unpaidCount,
-    };
-  }, [invoices]);
+  const standing = summary?.standing;
+  const studentStanding = {
+    totalStudents: standing?.students ?? 0,
+    clearedCount: standing?.cleared ?? 0,
+    partialCount: standing?.partial ?? 0,
+    unpaidCount: standing?.unpaid ?? 0,
+  };
+  const owingCount = studentStanding.unpaidCount + studentStanding.partialCount;
+  const totalOwed = summary?.totalOwed ?? 0;
 
   const paymentMethodData = useMemo(() => {
     const payments = summary?.recentPayments ?? [];
@@ -432,20 +443,6 @@ export default function FeesPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
-            <StyledSelect
-              value={filterYearId}
-              onChange={(e) => setFilterYearId(e.target.value)}
-              aria-label="Filter by academic year"
-              className="px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs font-semibold rounded-xl border border-white/25 bg-white/15 backdrop-blur-md text-white focus:outline-none cursor-pointer [&>option]:text-gray-900"
-            >
-              <option value="">All Academic Years</option>
-              {years.map((y) => (
-                <option key={y._id} value={y._id}>
-                  {y.name}
-                </option>
-              ))}
-            </StyledSelect>
-
             <button
               type="button"
               onClick={() => setActiveTab('students')}
@@ -480,9 +477,9 @@ export default function FeesPage() {
 </div>
 
       {/* Banner */}
-      {loadError && (
+      {(loadError ?? periodError) && (
         <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          <span>{loadError}</span>
+          <span>{loadError ?? periodError}</span>
           <button onClick={() => setLoadError(null)} className="opacity-70 hover:opacity-100" aria-label="Dismiss">
             <X className="w-4 h-4" />
           </button>
@@ -513,7 +510,11 @@ export default function FeesPage() {
           value={<span title={formatMoney(totals?.totalBalance ?? 0)}>{formatMoneyCompact(totals?.totalBalance ?? 0)}</span>}
           icon={<CreditCard />}
           accent="amber"
-          description={`${studentStanding.unpaidCount + studentStanding.partialCount} student${studentStanding.unpaidCount + studentStanding.partialCount === 1 ? '' : 's'} owing`}
+          description={
+            <span title={`Owed in every year and term: ${formatMoney(totalOwed)}`}>
+              {owingCount} student{owingCount === 1 ? '' : 's'} owing · {formatMoneyCompact(totalOwed)} in all terms
+            </span>
+          }
           valueClassName="text-lg sm:text-xl"
           className="min-w-0"
         />
@@ -1055,7 +1056,7 @@ export default function FeesPage() {
           structures.length === 0 ? (
             <div className="bg-white rounded-3xl shadow-sm border border-gray-100 text-center py-16">
               <Layers className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-              <p className="text-sm text-gray-500 font-medium">No fee items yet</p>
+              <p className="text-sm text-gray-500 font-medium">{term ? `No fee items for ${term.name}` : 'No fee items'}</p>
               <p className="text-xs text-gray-400 mt-1">
                 Create a fee item (e.g. Term 1 Tuition for Grade 1, PTA Polytank Levy for All, or a student charge)
               </p>
@@ -1093,7 +1094,7 @@ export default function FeesPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <p className="text-xs font-medium text-gray-800">{yearLabel}</p>
-                          {termLabel && <p className="text-[11px] text-[var(--krakye-muted)]">{termLabel}</p>}
+                          <p className="text-[11px] text-[var(--krakye-muted)]">{termLabel ?? 'Full Year'}</p>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-600">
                           {s.dueDate ? formatDate(s.dueDate) : '—'}
@@ -1329,16 +1330,22 @@ export default function FeesPage() {
         )}
 
       {/* Create Fee Structure Modal */}
-      {showCreateStructure && (
+      {/* Opened from a link, it waits for the years, terms and grades it starts on. */}
+      {showCreateStructure && periodReady && (
         <CreateFeeStructureModal
+          defaults={newFeeDefaults ?? { academicYearId: yearId ?? '', termId: termId ?? '', gradeLevelIds: [] }}
           years={years}
           terms={terms}
           grades={grades}
-          onClose={() => setShowCreateStructure(false)}
-          onCreated={async () => {
+          onClose={() => {
             setShowCreateStructure(false);
-            showSuccess('Fee structure created.');
-            await loadAll();
+            setNewFeeDefaults(null);
+          }}
+          onCreated={async (addedYearId, addedTermId) => {
+            setShowCreateStructure(false);
+            showSuccess(newFeeDefaults ? 'Fee item created. Press Publish & Bill on it to bill the pupils.' : 'Fee structure created.');
+            setNewFeeDefaults(null);
+            await showAdded(addedYearId, addedTermId);
           }}
           onError={showError}
         />
@@ -1359,15 +1366,17 @@ export default function FeesPage() {
       )}
 
       {/* Ad-hoc Student Invoice Modal */}
-      {showAdHocInvoice && (
+      {showAdHocInvoice && periodReady && (
         <CreateAdHocInvoiceModal
+          defaultYearId={yearId ?? ''}
+          defaultTermId={termId ?? ''}
           years={years}
           terms={terms}
           onClose={() => setShowAdHocInvoice(false)}
-          onCreated={async () => {
+          onCreated={async (addedYearId, addedTermId) => {
             setShowAdHocInvoice(false);
             showSuccess('Student invoice created.');
-            await loadAll();
+            await showAdded(addedYearId, addedTermId);
             setStudentAccountRefreshKey((key) => key + 1);
           }}
           onError={showError}
@@ -1404,7 +1413,14 @@ export default function FeesPage() {
 
 // ─── Modals ───────────────────────────────────────────────────────────────────
 
+interface NewFeeDefaults {
+  academicYearId: string;
+  termId: string;
+  gradeLevelIds: string[];
+}
+
 function CreateFeeStructureModal({
+  defaults,
   years,
   terms,
   grades,
@@ -1412,19 +1428,21 @@ function CreateFeeStructureModal({
   onCreated,
   onError,
 }: {
+  /** The year, term and grades the form starts on. */
+  defaults: NewFeeDefaults;
   years: AcademicYear[];
   terms: Term[];
   grades: GradeLevel[];
   onClose: () => void;
-  onCreated: () => Promise<void>;
+  onCreated: (academicYearId: string, termId: string) => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [academicYearId, setAcademicYearId] = useState(years[0]?._id ?? '');
-  const [termId, setTermId] = useState('');
+  const [academicYearId, setAcademicYearId] = useState(defaults.academicYearId);
+  const [termId, setTermId] = useState(defaults.termId);
   const [scope, setScope] = useState<FeeScope>('grade_level');
-  const [gradeLevelIds, setGradeLevelIds] = useState<string[]>([]);
+  const [gradeLevelIds, setGradeLevelIds] = useState<string[]>(defaults.gradeLevelIds);
   // Chosen students, kept while the admin switches classes to pick from another one.
   const [chosenStudents, setChosenStudents] = useState<Map<string, { name: string; className: string }>>(new Map());
   const [dueDate, setDueDate] = useState('');
@@ -1465,7 +1483,7 @@ function CreateFeeStructureModal({
         studentIds: scope === 'student' ? [...chosenStudents.keys()] : undefined,
         dueDate: dueDate || undefined,
       });
-      await onCreated();
+      await onCreated(academicYearId, termId);
     } catch (err) {
       onError(err);
     } finally {
@@ -1669,6 +1687,7 @@ function CreateFeeStructureModal({
                 value={academicYearId}
                 onChange={(e) => {
                   setAcademicYearId(e.target.value);
+                  setTermId('');
                   setClassSectionId('');
                   setChosenStudents(new Map());
                 }}
@@ -1885,21 +1904,26 @@ function EditFeeStructureModal({
 }
 
 function CreateAdHocInvoiceModal({
+  defaultYearId,
+  defaultTermId,
   years,
   terms,
   onClose,
   onCreated,
   onError,
 }: {
+  /** The year and term chosen in the top bar. */
+  defaultYearId: string;
+  defaultTermId: string;
   years: AcademicYear[];
   terms: Term[];
   onClose: () => void;
-  onCreated: () => Promise<void>;
+  onCreated: (academicYearId: string, termId: string) => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const [studentId, setStudentId] = useState('');
-  const [academicYearId, setAcademicYearId] = useState(years[0]?._id ?? '');
-  const [termId, setTermId] = useState('');
+  const [academicYearId, setAcademicYearId] = useState(defaultYearId);
+  const [termId, setTermId] = useState(defaultTermId);
   const [dueDate, setDueDate] = useState('');
   const [items, setItems] = useState<FeeItem[]>([{ label: 'Damaged Property / Charge', amount: 0 }]);
   const [discount, setDiscount] = useState(0);
@@ -1932,7 +1956,7 @@ function CreateAdHocInvoiceModal({
         discount: discount > 0 ? discount : undefined,
         discountReason: discountReason.trim() || undefined,
       });
-      await onCreated();
+      await onCreated(academicYearId, termId);
     } catch (err) {
       onError(err);
     } finally {
@@ -2000,6 +2024,7 @@ function CreateAdHocInvoiceModal({
                 value={academicYearId}
                 onChange={(e) => {
                   setAcademicYearId(e.target.value);
+                  setTermId('');
                   setClassSectionId('');
                   setStudentId('');
                 }}

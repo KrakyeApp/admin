@@ -21,7 +21,7 @@ import {
 import NextImage from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { DatePicker } from '@/components/date-picker';
 import { KpiCard } from '@/components/kpi-card';
 import { ConfirmModal } from '@/components/confirm-modal';
@@ -31,7 +31,6 @@ import { ReportCardRoster } from '@/components/academics/report-card-roster';
 import {
   ApiClientError,
   createAssessment,
-  getAcademicYears,
   deleteAssessment,
   getAssessments,
   getClassResults,
@@ -42,11 +41,9 @@ import {
   getNextTermBills,
   getSubjectAssignments,
   getSubjects,
-  getTerms,
   releaseAllGradeSignoffs,
   releaseGradeSignoff,
   remindGradeSignoffs,
-  type AcademicYear,
   type Assessment,
   type AssessmentType,
   type ClassResultsResponse,
@@ -62,6 +59,8 @@ import { getAccessToken } from '@/lib/auth-storage';
 import { availableAssessmentTypes, isExamType } from '@/lib/assessment-types';
 import { toast } from '@/lib/toast';
 import { useAdmin } from '@/lib/admin-context';
+import { usePeriod } from '@/lib/period-context';
+import { NextTermFeesModal } from '@/components/academics/next-term-fees-modal';
 import { HeadteacherRemarks } from '@/components/academics/headteacher-remarks';
 import { canOptimizeImage } from '@/lib/images';
 import { GradeText } from '@/components/grade-text';
@@ -93,31 +92,6 @@ const RESULT_STATUS_COPY: Record<ClassResultsResponse['status'], string> = {
   released: 'Released.',
 };
 
-/**
- * The term to open the page on: the one in session today, else the one marked current, else the
- * latest that has started (in the holidays, the term that just ended).
- */
-function getDefaultTermId(terms: Term[]): string {
-  const today = new Date().toISOString().slice(0, 10);
-  return (
-    getInSessionTermId(terms)
-    || terms.find((term) => term.isCurrent)?._id
-    || [...terms]
-      .filter((term) => term.startDate.slice(0, 10) <= today)
-      .sort((a, b) => b.startDate.localeCompare(a.startDate))[0]?._id
-    || ''
-  );
-}
-
-function getInSessionTermId(terms: Term[]): string {
-  const today = new Date().toISOString().slice(0, 10);
-  return terms.find((term) => {
-    const startDate = term.startDate.slice(0, 10);
-    const endDate = term.endDate.slice(0, 10);
-    return term.status !== 'completed' && startDate <= today && today <= endDate;
-  })?._id ?? '';
-}
-
 function errorText(err: unknown) {
   return err instanceof ApiClientError || err instanceof Error ? err.message : 'Something went wrong';
 }
@@ -133,9 +107,9 @@ export default function AssessmentPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Reference data
-  const [years, setYears] = useState<AcademicYear[]>([]);
-  const [selectedYearId, setSelectedYearId] = useState('');
-  const [terms, setTerms] = useState<Term[]>([]);
+  const { year, term, yearTerms: terms, ready: periodReady, error: periodError, setPeriod } = usePeriod();
+  const selectedYearId = year?._id ?? '';
+  const termId = term?._id ?? '';
   const [classes, setClasses] = useState<ClassSection[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classSubjects, setClassSubjects] = useState<Array<Pick<Subject, '_id' | 'name' | 'code'>>>([]);
@@ -143,7 +117,6 @@ export default function AssessmentPage() {
   const [classSubjectsError, setClassSubjectsError] = useState<string | null>(null);
 
   // Filters
-  const [filterTermId, setFilterTermId] = useState('');
   const [filterClassId, setFilterClassId] = useState('');
   const [filterSubjectId, setFilterSubjectId] = useState('');
   const [assessmentDate, setAssessmentDate] = useState('');
@@ -187,8 +160,9 @@ export default function AssessmentPage() {
     });
   const [signoffLoading, setSignoffLoading] = useState(false);
   const [signoffBusyClassId, setSignoffBusyClassId] = useState('');
-  /** Whether next term's bill is set for each class: report cards carry it, so release warns without it. */
+  /** Who in each class has been billed for next term: report cards carry it, so release warns without it. */
   const [billCoverage, setBillCoverage] = useState<NextTermBillCoverage | null>(null);
+  /** The class being released: its next-term fees are shown first. */
   const [releaseTarget, setReleaseTarget] = useState<GradeSignoffWorkflow | null>(null);
   /** Classes whose release was refused, with the items still open in each. */
   const [releaseBlocked, setReleaseBlocked] = useState<{ className: string; issues: string[] }[] | null>(null);
@@ -199,7 +173,6 @@ export default function AssessmentPage() {
   const [rcSearchQuery, setRcSearchQuery] = useState('');
   const [rcView, setRcView] = useState<'cards' | 'remarks'>('cards');
   const [loadingRcRoster, setLoadingRcRoster] = useState(false);
-  const [rcTermId, setRcTermId] = useState('');
 
   // Modals
   const [showCreateAssessment, setShowCreateAssessment] = useState(false);
@@ -231,44 +204,27 @@ export default function AssessmentPage() {
   /** An action that failed: a toast. */
   const showActionError = (err: unknown) => toast.error(errorText(err));
 
+  // A link opens its tab and class; the top bar's selector opens its year and term.
+  useEffect(() => {
+    const search = new URLSearchParams(window.location.search);
+    const tab = search.get('tab');
+    const classId = search.get('classId');
+    void Promise.resolve().then(() => {
+      if (tab === 'assessments' || tab === 'results' || tab === 'report-cards' || tab === 'sign-offs') {
+        setActiveTab(tab);
+      }
+      if (classId) {
+        setFilterClassId(classId);
+        setRcClassId(classId);
+      }
+    });
+  }, []);
+
   const loadReferenceData = useCallback(async () => {
     const token = getAccessToken();
     if (!token) return;
     try {
-      const [yrRes, subRes] = await Promise.all([
-        getAcademicYears(token),
-        getSubjects(token),
-      ]);
-      setYears(yrRes.academicYears);
-      if (yrRes.academicYears.length > 0) {
-        const search =
-          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-        const paramYearId = search?.get('yearId');
-        const paramTermId = search?.get('termId');
-        const paramClassId = search?.get('classId');
-        const paramTab = search?.get('tab');
-        if (
-          paramTab === 'assessments'
-          || paramTab === 'results'
-          || paramTab === 'report-cards'
-          || paramTab === 'sign-offs'
-        ) {
-          setActiveTab(paramTab);
-        }
-        if (paramTermId) {
-          setFilterTermId(paramTermId);
-          setRcTermId(paramTermId);
-        }
-        if (paramClassId) {
-          setFilterClassId(paramClassId);
-        }
-        const matched = paramYearId
-          ? yrRes.academicYears.find((y) => y._id === paramYearId)
-          : undefined;
-        const current =
-          matched ?? yrRes.academicYears.find((y) => y.isCurrent) ?? yrRes.academicYears[0];
-        setSelectedYearId((prev) => prev || current._id);
-      }
+      const subRes = await getSubjects(token);
       setSubjects(subRes.subjects);
     } catch (err) {
       showError(err);
@@ -279,27 +235,24 @@ export default function AssessmentPage() {
     if (!selectedYearId) return;
     const token = getAccessToken();
     if (!token) return;
-    Promise.all([
-      getTerms(token, selectedYearId),
-      getClasses(token, { academicYearId: selectedYearId }),
-    ])
-      .then(([trmRes, clsRes]) => {
-        setTerms(trmRes.terms);
+    let active = true;
+    getClasses(token, { academicYearId: selectedYearId })
+      .then((clsRes) => {
+        if (!active) return;
         setClasses(clsRes.classes);
-        setFilterTermId((prev) =>
-          prev && trmRes.terms.some((t) => t._id === prev) ? prev : getDefaultTermId(trmRes.terms),
-        );
         setFilterClassId((prev) =>
           prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
-        );
-        setRcTermId((prev) =>
-          prev && trmRes.terms.some((t) => t._id === prev) ? prev : getDefaultTermId(trmRes.terms),
         );
         setRcClassId((prev) =>
           prev && clsRes.classes.some((c) => c._id === prev) ? prev : '',
         );
       })
-      .catch(showError);
+      .catch((err: unknown) => {
+        if (active) showError(err);
+      });
+    return () => {
+      active = false;
+    };
   }, [selectedYearId, showError]);
 
   useEffect(() => {
@@ -343,34 +296,39 @@ export default function AssessmentPage() {
     };
   }, [classSubjectsKey, filterClassId, selectedYearId, showError, subjects]);
 
+  /** Only the latest request may fill the lists: the term can change while one is loading. */
+  const assessmentRequest = useRef(0);
+  const signoffRequest = useRef(0);
   const loadAssessmentData = useCallback(async () => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token || !periodReady) return;
+    const request = ++assessmentRequest.current;
     setLoading(true);
     try {
       const [assRes, resRes] = await Promise.all([
         filterClassId
           ? getAssessments(token, {
-              termId: filterTermId || undefined,
+              termId: termId || undefined,
               classSectionId: filterClassId,
               subjectId: filterSubjectId || undefined,
             })
           : Promise.resolve({ assessments: [] as Assessment[] }),
-        filterTermId && filterClassId
+        termId && filterClassId
           ? getExamResults(token, {
-              termId: filterTermId,
+              termId: termId,
               classSectionId: filterClassId,
             })
           : Promise.resolve({ results: [] as GradeEntryResult[] }),
       ]);
+      if (request !== assessmentRequest.current) return;
       setAssessments(assRes.assessments);
       setResults(resRes.results);
     } catch (err) {
-      showError(err);
+      if (request === assessmentRequest.current) showError(err);
     } finally {
-      setLoading(false);
+      if (request === assessmentRequest.current) setLoading(false);
     }
-  }, [filterTermId, filterClassId, filterSubjectId, showError]);
+  }, [periodReady, termId, filterClassId, filterSubjectId, showError]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadReferenceData());
@@ -381,7 +339,7 @@ export default function AssessmentPage() {
   }, [loadAssessmentData]);
 
   useEffect(() => {
-    if (activeTab !== 'results' || !filterClassId || !filterTermId) {
+    if (activeTab !== 'results' || !filterClassId || !termId) {
       return;
     }
     const token = getAccessToken();
@@ -395,7 +353,7 @@ export default function AssessmentPage() {
       setResultsRosterLoading(true);
       setResultsRosterError(null);
       return getClassResults(token, {
-        termId: filterTermId,
+        termId: termId,
         classSectionId: filterClassId,
         subjectId: filterSubjectId || undefined,
       })
@@ -415,33 +373,35 @@ export default function AssessmentPage() {
     return () => {
       active = false;
     };
-  }, [activeTab, filterClassId, filterTermId, filterSubjectId, results, showError]);
+  }, [activeTab, filterClassId, termId, filterSubjectId, results, showError]);
 
   const loadGradeWorkflows = useCallback(async () => {
-    if (!filterTermId) {
+    if (!termId) {
       setGradeWorkflows([]);
       return;
     }
     const token = getAccessToken();
     if (!token) return;
+    const request = ++signoffRequest.current;
     setSignoffLoading(true);
     try {
       const [response, coverage] = await Promise.all([
         getGradeSignoffs(token, {
-          termId: filterTermId,
+          termId: termId,
           ...(filterClassId ? { classSectionId: filterClassId } : {}),
         }),
         // Only the school admin releases results, so only they need the bill check.
-        isFullAdmin ? getNextTermBills(token, filterTermId).catch(() => null) : Promise.resolve(null),
+        isFullAdmin ? getNextTermBills(token, termId).catch(() => null) : Promise.resolve(null),
       ]);
+      if (request !== signoffRequest.current) return;
       setGradeWorkflows(response.workflows);
       setBillCoverage(coverage);
     } catch (err) {
-      showError(err);
+      if (request === signoffRequest.current) showError(err);
     } finally {
-      setSignoffLoading(false);
+      if (request === signoffRequest.current) setSignoffLoading(false);
     }
-  }, [filterClassId, filterTermId, isFullAdmin, showError]);
+  }, [filterClassId, termId, isFullAdmin, showError]);
 
   useEffect(() => {
     if (activeTab === 'sign-offs') {
@@ -495,30 +455,19 @@ export default function AssessmentPage() {
     );
   }, [rcRoster, rcSearchQuery]);
 
-  /** Why a class's report cards would go out without next term's bill, or null when the bill is set. */
-  function missingBillNote(classSectionId: string): string | null {
-    if (!billCoverage?.feesEnabled) return null;
-    if (!billCoverage.nextTerm) return "Next term hasn't been set up yet, so there is no bill for it.";
-    const coverage = billCoverage.classes.find((c) => c.classSectionId === classSectionId);
-    if (!coverage || coverage.students === 0 || coverage.billed >= coverage.students) return null;
-    return coverage.billed === 0
-      ? `${billCoverage.nextTerm.name}'s bill hasn't been set for this class.`
-      : `${billCoverage.nextTerm.name}'s bill is set for only ${coverage.billed} of ${coverage.students} pupils.`;
-  }
+  /** A class's next-term fees; undefined when the school doesn't use fees (or they didn't load). */
+  const nextTermFeesFor = (classSectionId: string) =>
+    billCoverage?.feesEnabled ? billCoverage.classes.find((c) => c.classSectionId === classSectionId) : undefined;
 
   function requestRelease(workflow: GradeSignoffWorkflow) {
-    if (missingBillNote(workflow.classSectionId)) setReleaseTarget(workflow);
+    if (nextTermFeesFor(workflow.classSectionId)) setReleaseTarget(workflow);
     else void handleReleaseGradebook(workflow);
   }
 
-  const classesMissingBill = useMemo(
-    () =>
-      gradeWorkflows
-        .filter((w) => w.status === 'pending_release' && missingBillNote(w.classSectionId))
-        .map((w) => w.className),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- missingBillNote reads billCoverage
-    [gradeWorkflows, billCoverage],
-  );
+  const classesWithoutFees = gradeWorkflows
+    .filter((w) => w.status === 'pending_release' && nextTermFeesFor(w.classSectionId)?.ready === false)
+    .map((w) => w.className);
+  const releaseTargetFees = releaseTarget ? nextTermFeesFor(releaseTarget.classSectionId) : undefined;
 
   async function handleReleaseGradebook(workflow: GradeSignoffWorkflow) {
     const token = getAccessToken();
@@ -603,22 +552,6 @@ export default function AssessmentPage() {
     return { avg, passRate, total: scoredRows.length };
   }, [weightedResultRows]);
 
-  function handleYearChange(nextYearId: string) {
-    setSelectedYearId(nextYearId);
-    setFilterTermId('');
-    setFilterClassId('');
-    setFilterSubjectId('');
-    setAssessments([]);
-    setResults([]);
-    setClassSubjects([]);
-    setClassSubjectsLoadedFor('');
-    setClassSubjectsError(null);
-    setRcClassId('');
-    setRcTermId('');
-    setRcRoster([]);
-    setLoadingRcRoster(false);
-  }
-
   return (
     <div className="w-full space-y-6">
       {/* Top Hero Banner */}
@@ -681,9 +614,9 @@ export default function AssessmentPage() {
       )}
 
       {/* Banner */}
-        {loadError && (
+        {(loadError ?? periodError) && (
           <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-            <span>{loadError}</span>
+            <span>{loadError ?? periodError}</span>
             <button onClick={() => setLoadError(null)} className="opacity-70 hover:opacity-100" aria-label="Dismiss">
               <X className="w-4 h-4" />
             </button>
@@ -750,38 +683,6 @@ export default function AssessmentPage() {
         {/* Filters for Assessments & Results */}
         {(activeTab === 'assessments' || activeTab === 'results') && (
           <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
-            {years.length > 0 && (
-              <StyledSelect
-                value={selectedYearId}
-                onChange={(e) => handleYearChange(e.target.value)}
-                aria-label="Academic Year"
-                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-              >
-                {years.map((y) => (
-                  <option key={y._id} value={y._id}>
-                    {y.name} {y.isCurrent ? '(Current)' : ''}
-                  </option>
-                ))}
-              </StyledSelect>
-            )}
-
-            <StyledSelect
-              value={filterTermId}
-              onChange={(e) => {
-                setFilterTermId(e.target.value);
-                setAssessments([]);
-                setResults([]);
-              }}
-              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-            >
-              <option value="">{activeTab === 'results' ? 'Select term...' : 'All Terms'}</option>
-              {terms.map((t) => (
-                <option key={t._id} value={t._id}>
-                  {t.name}
-                </option>
-              ))}
-            </StyledSelect>
-
             <StyledSelect
               value={filterClassId}
               onChange={(e) => {
@@ -871,35 +772,6 @@ export default function AssessmentPage() {
         )}
         {activeTab === 'sign-offs' && (
           <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
-            {years.length > 0 && (
-              <StyledSelect
-                value={selectedYearId}
-                onChange={(e) => handleYearChange(e.target.value)}
-                aria-label="Academic Year for sign-offs"
-                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-              >
-                {years.map((y) => (
-                  <option key={y._id} value={y._id}>
-                    {y.name} {y.isCurrent ? '(Current)' : ''}
-                  </option>
-                ))}
-              </StyledSelect>
-            )}
-            <StyledSelect
-              value={filterTermId}
-              onChange={(e) => {
-                setFilterTermId(e.target.value);
-                setAssessments([]);
-                setResults([]);
-              }}
-              aria-label="Term for sign-offs"
-              className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-            >
-              <option value="">Select a term</option>
-              {terms.map((t) => (
-                <option key={t._id} value={t._id}>{t.name}</option>
-              ))}
-            </StyledSelect>
             <StyledSelect
               value={filterClassId}
               onChange={(e) => {
@@ -1038,7 +910,7 @@ export default function AssessmentPage() {
               <div className="flex items-center justify-center py-16">
                 <LoadingCap className="py-0" />
               </div>
-            ) : !filterTermId || !filterClassId ? (
+            ) : !termId || !filterClassId ? (
               <div className="text-center py-16">
                 <FileSpreadsheet className="w-10 h-10 mx-auto text-gray-300 mb-3" />
                 <p className="text-sm text-gray-600 font-medium">Select a term and class</p>
@@ -1172,7 +1044,7 @@ export default function AssessmentPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                {isFullAdmin && filterTermId && !signoffLoading && readyToRelease > 1 ? (
+                {isFullAdmin && termId && !signoffLoading && readyToRelease > 1 ? (
                   <button
                     type="button"
                     onClick={() => setReleaseAllOpen(true)}
@@ -1182,7 +1054,7 @@ export default function AssessmentPage() {
                     Release All Results ({readyToRelease})
                   </button>
                 ) : null}
-                {isFullAdmin && filterTermId && !signoffLoading && pendingGradebooks > 0 ? (
+                {isFullAdmin && termId && !signoffLoading && pendingGradebooks > 0 ? (
                   <button
                     type="button"
                     onClick={() => setRemindOpen(true)}
@@ -1199,7 +1071,7 @@ export default function AssessmentPage() {
               <div className="flex items-center justify-center py-16">
                 <LoadingCap className="py-0" />
               </div>
-            ) : !filterTermId ? (
+            ) : !termId ? (
               <div className="text-center py-14">
                 <ClipboardCheck className="w-10 h-10 mx-auto text-gray-300 mb-3" />
                 <p className="text-sm text-gray-600 font-medium">Select a term to review sign-offs</p>
@@ -1249,7 +1121,7 @@ export default function AssessmentPage() {
                             type="button"
                             onClick={() => requestRelease(workflow)}
                             disabled={signoffBusyClassId === workflow.classSectionId}
-                            title={missingBillNote(workflow.classSectionId) ?? RESULT_STATUS_COPY.pending_release}
+                            title={RESULT_STATUS_COPY.pending_release}
                             className="inline-flex items-center gap-1.5 rounded-full bg-[var(--krakye-purple)] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[var(--krakye-purple-deep)] disabled:opacity-60 transition cursor-pointer disabled:cursor-wait"
                           >
                             {signoffBusyClassId === workflow.classSectionId ? (
@@ -1489,20 +1361,6 @@ export default function AssessmentPage() {
               </div>
             ) : null}
             <div className="bg-white rounded-2xl p-3.5 border border-gray-100 shadow-sm flex flex-wrap items-center gap-2">
-              {years.length > 0 && (
-                <StyledSelect
-                  value={selectedYearId}
-                  onChange={(e) => handleYearChange(e.target.value)}
-                  aria-label="Academic Year for report cards"
-                  className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-                >
-                  {years.map((y) => (
-                    <option key={y._id} value={y._id}>
-                      {y.name} {y.isCurrent ? '(Current)' : ''}
-                    </option>
-                  ))}
-                </StyledSelect>
-              )}
               <StyledSelect
                 value={rcClassId}
                 onChange={(e) => {
@@ -1518,19 +1376,6 @@ export default function AssessmentPage() {
                 {classes.map((classSection) => (
                   <option key={classSection._id} value={classSection._id}>
                     {classSection.name}
-                  </option>
-                ))}
-              </StyledSelect>
-              <StyledSelect
-                value={rcTermId}
-                onChange={(e) => setRcTermId(e.target.value)}
-                aria-label="Term for report cards"
-                className="bg-gray-50 border border-gray-200 rounded-full px-4 py-2 text-xs font-semibold text-gray-700"
-              >
-                <option value="">Select term...</option>
-                {terms.map((t) => (
-                  <option key={t._id} value={t._id}>
-                    {t.name}
                   </option>
                 ))}
               </StyledSelect>
@@ -1550,7 +1395,7 @@ export default function AssessmentPage() {
             {isFullAdmin && rcView === 'remarks' ? (
               <HeadteacherRemarks
                 classId={rcClassId}
-                termId={rcTermId}
+                termId={termId}
                 students={filteredRcRoster}
                 rosterSize={rcRoster.length}
                 loading={loadingRcRoster}
@@ -1558,8 +1403,8 @@ export default function AssessmentPage() {
             ) : (
               <ReportCardRoster
                 classId={rcClassId}
-                termId={rcTermId}
-                academicYearName={years.find((y) => y._id === selectedYearId)?.name ?? ''}
+                termId={termId}
+                academicYearName={year?.name ?? ''}
                 students={filteredRcRoster}
                 rosterSize={rcRoster.length}
                 loading={loadingRcRoster}
@@ -1598,21 +1443,21 @@ export default function AssessmentPage() {
       <ConfirmModal
         open={releaseAllOpen}
         title="Release All Results?"
-        description={`Results for the ${readyToRelease} approved ${readyToRelease === 1 ? 'class' : 'classes'} in ${terms.find((term) => term._id === filterTermId)?.name ?? 'this term'} go out to parents, who get a notification on their phone. This can't be undone.${
-          classesMissingBill.length > 0
-            ? ` Next term's bill isn't fully set for ${classesMissingBill.join(', ')}, so their report cards will go out without it. You can set it under Fees first.`
+        description={`Results for the ${readyToRelease} approved ${readyToRelease === 1 ? 'class' : 'classes'} in ${term?.name ?? 'this term'} go out to parents, who get a notification on their phone. This can't be undone.${
+          classesWithoutFees.length > 0
+            ? ` Not every pupil has been billed for next term in ${classesWithoutFees.join(', ')}, so their report cards go out without those fees.`
             : ''
         }`}
-        confirmLabel={classesMissingBill.length > 0 ? 'Release Without Bill' : 'Release All'}
+        confirmLabel={classesWithoutFees.length > 0 ? 'Release Without Fees' : 'Release All'}
         busyLabel="Releasing..."
         busy={releasingAll}
         onCancel={() => setReleaseAllOpen(false)}
         onConfirm={async () => {
           const token = getAccessToken();
-          if (!token || !filterTermId) return;
+          if (!token || !termId) return;
           setReleasingAll(true);
           try {
-            const { released, blocked } = await releaseAllGradeSignoffs(token, { termId: filterTermId });
+            const { released, blocked } = await releaseAllGradeSignoffs(token, { termId: termId });
             setReleaseAllOpen(false);
             if (released.length > 0) {
               showSuccess(`Results released for ${released.length} ${released.length === 1 ? 'class' : 'classes'}.`);
@@ -1629,20 +1474,20 @@ export default function AssessmentPage() {
         }}
       />
 
-      <ConfirmModal
-        open={Boolean(releaseTarget)}
-        title={`Release ${releaseTarget?.className ?? ''} Results Without Next Term's Bill?`}
-        description={`${releaseTarget ? missingBillNote(releaseTarget.classSectionId) ?? '' : ''} Report cards will go out to parents without it, and this can't be undone. You can set the bill under Fees first.`}
-        confirmLabel="Release Without Bill"
-        busyLabel="Releasing..."
-        busy={Boolean(releaseTarget) && signoffBusyClassId === releaseTarget?.classSectionId}
-        onCancel={() => setReleaseTarget(null)}
-        onConfirm={async () => {
-          if (!releaseTarget) return;
-          await handleReleaseGradebook(releaseTarget);
-          setReleaseTarget(null);
-        }}
-      />
+      {releaseTarget && releaseTargetFees && billCoverage ? (
+        <NextTermFeesModal
+          className={releaseTarget.className}
+          termName={releaseTarget.termName}
+          coverage={billCoverage}
+          fees={releaseTargetFees}
+          releasing={signoffBusyClassId === releaseTarget.classSectionId}
+          onClose={() => setReleaseTarget(null)}
+          onRelease={async () => {
+            await handleReleaseGradebook(releaseTarget);
+            setReleaseTarget(null);
+          }}
+        />
+      ) : null}
 
       <Modal
         open={Boolean(releaseBlocked)}
@@ -1653,9 +1498,9 @@ export default function AssessmentPage() {
         subtitle="These classes still have open items. Their report cards stay unreleased until they're done."
         footer={
           <>
-            {filterTermId ? (
+            {termId ? (
               <Link
-                href={`/dashboard/academics-setup/terms/${filterTermId}`}
+                href={`/dashboard/academics-setup/terms/${termId}`}
                 className="rounded-full border border-purple-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--krakye-purple)] hover:border-[var(--krakye-purple)]"
               >
                 Open Term Completion
@@ -1685,17 +1530,17 @@ export default function AssessmentPage() {
       <ConfirmModal
         open={remindOpen}
         title="Remind Teachers?"
-        description={`Teachers with grades still to enter, sign off or review for ${terms.find((term) => term._id === filterTermId)?.name ?? 'this term'} get a reminder on their phone and in their notifications. ${pendingGradebooks} ${pendingGradebooks === 1 ? 'gradebook is' : 'gradebooks are'} still waiting on a teacher.`}
+        description={`Teachers with grades still to enter, sign off or review for ${term?.name ?? 'this term'} get a reminder on their phone and in their notifications. ${pendingGradebooks} ${pendingGradebooks === 1 ? 'gradebook is' : 'gradebooks are'} still waiting on a teacher.`}
         confirmLabel="Send Reminders"
         busyLabel="Sending..."
         busy={reminding}
         onCancel={() => setRemindOpen(false)}
         onConfirm={async () => {
           const token = getAccessToken();
-          if (!token || !filterTermId) return;
+          if (!token || !termId) return;
           setReminding(true);
           try {
-            const result = await remindGradeSignoffs(token, { termId: filterTermId });
+            const result = await remindGradeSignoffs(token, { termId: termId });
             const count = result.reminded.length;
             const noPhone = result.reminded.filter((r) => r.phonesReached === 0).length;
             const unassigned = result.subjectsWithoutTeacher
@@ -1741,13 +1586,16 @@ export default function AssessmentPage() {
       {showCreateAssessment && (
         <CreateAssessmentModal
           terms={terms}
+          defaultTermId={termId}
           classes={classes}
           subjects={subjects}
           onClose={() => setShowCreateAssessment(false)}
-          onCreated={async () => {
+          onCreated={async (createdTermId) => {
             setShowCreateAssessment(false);
             showSuccess('Assessment created.');
-            await loadAssessmentData();
+            // Show the term it was added to, so it can be seen.
+            if (createdTermId !== termId) setPeriod(selectedYearId, createdTermId);
+            else await loadAssessmentData();
           }}
           onError={showActionError}
         />
@@ -1761,6 +1609,7 @@ export default function AssessmentPage() {
 
 function CreateAssessmentModal({
   terms,
+  defaultTermId,
   classes,
   subjects,
   onClose,
@@ -1768,15 +1617,17 @@ function CreateAssessmentModal({
   onError,
 }: {
   terms: Term[];
+  /** The term chosen in the top bar. */
+  defaultTermId: string;
   classes: ClassSection[];
   subjects: Subject[];
   onClose: () => void;
-  onCreated: () => Promise<void>;
+  onCreated: (termId: string) => Promise<void>;
   onError: (err: unknown) => void;
 }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<AssessmentType>('class_test');
-  const [termId, setTermId] = useState(() => getInSessionTermId(terms));
+  const [termId, setTermId] = useState(defaultTermId);
   const [classSectionId, setClassSectionId] = useState(classes[0]?._id ?? '');
   const [subjectId, setSubjectId] = useState(subjects[0]?._id ?? '');
   const [maxScore, setMaxScore] = useState(100);
@@ -1826,7 +1677,7 @@ function CreateAssessmentModal({
         ...(assessmentWeight !== undefined ? { weight: assessmentWeight } : {}),
         date,
       });
-      await onCreated();
+      await onCreated(termId);
     } catch (err) {
       onError(err);
     } finally {

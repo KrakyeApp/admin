@@ -149,7 +149,7 @@ export function PaymentsTab({
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Payments</h3>
             <p className="mt-1 text-xs text-gray-500">
-              Payments made at the school and online. Online payments go to the bills the parent chose.
+              Payments from every term, made at the school and online. Online payments go to the bills the parent chose.
             </p>
           </div>
           <button
